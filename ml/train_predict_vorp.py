@@ -24,6 +24,7 @@ import pandas as pd
 from sklearn.dummy import DummyRegressor
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.impute import SimpleImputer
+from sklearn.inspection import permutation_importance
 from sklearn.linear_model import Ridge
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.model_selection import cross_val_score, train_test_split
@@ -52,6 +53,7 @@ RANDOM_STATE = 42
 # driver of a minutes-weighted target, so beating it is the bar the real model must clear.
 BASELINE_FEATURE = "min_per_game"
 CV_FOLDS = 5
+PERMUTATION_REPEATS = 10
 
 
 def _prepare_frame(df: pd.DataFrame) -> pd.DataFrame:
@@ -132,6 +134,42 @@ def _ridge_coefficients(ridge_pipeline: Pipeline) -> list[dict]:
         for name, c in zip(FEATURE_COLS, coefs)
     ]
     rows.sort(key=lambda r: -r["abs_coefficient"])
+    return rows
+
+
+def _permutation_importance(
+    fitted: Pipeline,
+    X_eval: pd.DataFrame,
+    y_eval: np.ndarray,
+    seed: int,
+) -> list[dict]:
+    """
+    Model-agnostic feature importance on held-out data, largest effect first.
+
+    Scored with neg-MAE, so each value is the MAE increase (in VORP) caused by
+    shuffling that column. Unlike raw Ridge coefficients this is robust to the
+    heavy collinearity among the box-score features, and it applies to whichever
+    model was selected.
+    """
+    result = permutation_importance(
+        fitted,
+        X_eval,
+        y_eval,
+        n_repeats=PERMUTATION_REPEATS,
+        random_state=seed,
+        scoring="neg_mean_absolute_error",
+    )
+    rows = [
+        {
+            "feature": name,
+            "mae_increase_mean": float(mean),
+            "mae_increase_std": float(std),
+        }
+        for name, mean, std in zip(
+            FEATURE_COLS, result.importances_mean, result.importances_std
+        )
+    ]
+    rows.sort(key=lambda r: -r["mae_increase_mean"])
     return rows
 
 
@@ -221,6 +259,10 @@ def train_and_export(
     ridge_coefficients = _ridge_coefficients(ridge)
     ridge_coef_scope = "train+val, the deployed model" if not use_rf else "train only; Ridge was not selected"
 
+    # Permutation importance for the deployed model, measured on the test split it
+    # never saw. Does not refit, so the locked test metrics above are unaffected.
+    perm_importance = _permutation_importance(best, X_test, y_test, seed)
+
     pred_all = best.predict(df[FEATURE_COLS])
     lo, hi = float(np.min(pred_all)), float(np.max(pred_all))
     span = hi - lo if hi - lo > 1e-9 else 1.0
@@ -271,6 +313,14 @@ def train_and_export(
             "mae_std": float(np.std(cv_scores)),
             "mae_folds": [float(s) for s in cv_scores],
         },
+        "permutation_importance": {
+            "model": best_name,
+            "split": "test",
+            "n_repeats": PERMUTATION_REPEATS,
+            "scoring": "neg_mean_absolute_error",
+            "units": "MAE increase in VORP when the column is shuffled",
+            "features": perm_importance,
+        },
         "ridge_coefficients": ridge_coefficients,
         "ridge_coefficients_note": (
             f"Standardized coefficients ({ridge_coef_scope}), sorted by absolute magnitude. "
@@ -312,6 +362,9 @@ def main() -> None:
     print("Top standardized Ridge coefficients:")
     for row in m["ridge_coefficients"][:5]:
         print(f"  {row['feature']:>24}  {row['coefficient']:+.4f}")
+    print("Top permutation importances (MAE increase when shuffled, test split):")
+    for row in m["permutation_importance"]["features"][:5]:
+        print(f"  {row['feature']:>24}  {row['mae_increase_mean']:+.4f} +/- {row['mae_increase_std']:.4f}")
     print(f"Wrote scores: {args.out_scores}")
     print(f"Wrote metrics: {args.out_metrics}")
 

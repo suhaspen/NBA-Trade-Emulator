@@ -29,7 +29,7 @@
     "r2": 0.6141961991612989
   },
   "random_forest_validation": {
-    "mae": 0.6080946947048392,
+    "mae": 0.6080946947048391,
     "rmse": 0.8977854762656833,
     "r2": 0.6429114937767526
   },
@@ -63,6 +63,70 @@
       0.6119660016988139,
       0.38169271955514467,
       0.5057264502830393
+    ]
+  },
+  "permutation_importance": {
+    "model": "ridge",
+    "split": "test",
+    "n_repeats": 10,
+    "scoring": "neg_mean_absolute_error",
+    "units": "MAE increase in VORP when the column is shuffled",
+    "features": [
+      {
+        "feature": "min_per_game",
+        "mae_increase_mean": 1.003881490608415,
+        "mae_increase_std": 0.07671622876093917
+      },
+      {
+        "feature": "pts",
+        "mae_increase_mean": 0.8830232732260421,
+        "mae_increase_std": 0.0656886438613863
+      },
+      {
+        "feature": "ts_pct",
+        "mae_increase_mean": 0.4642715412755048,
+        "mae_increase_std": 0.04666681767375708
+      },
+      {
+        "feature": "reb",
+        "mae_increase_mean": 0.4506472680406818,
+        "mae_increase_std": 0.020681729142960827
+      },
+      {
+        "feature": "ast",
+        "mae_increase_mean": 0.3090652768818674,
+        "mae_increase_std": 0.027394249245603616
+      },
+      {
+        "feature": "stl",
+        "mae_increase_mean": 0.05605137966896151,
+        "mae_increase_std": 0.009611573873971678
+      },
+      {
+        "feature": "games_played",
+        "mae_increase_mean": 0.01964853210411386,
+        "mae_increase_std": 0.005689656441637075
+      },
+      {
+        "feature": "age",
+        "mae_increase_mean": 0.01392087319380263,
+        "mae_increase_std": 0.006560574394614873
+      },
+      {
+        "feature": "blk",
+        "mae_increase_mean": 0.012181688834307458,
+        "mae_increase_std": 0.0054122851458561294
+      },
+      {
+        "feature": "salary_mm",
+        "mae_increase_mean": -0.0020996373529069356,
+        "mae_increase_std": 0.002386754448919195
+      },
+      {
+        "feature": "contract_years_remaining",
+        "mae_increase_mean": -0.005708435900696807,
+        "mae_increase_std": 0.002808189119914447
+      }
     ]
   },
   "ridge_coefficients": [

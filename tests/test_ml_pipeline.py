@@ -6,7 +6,13 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from ml.train_predict_vorp import BASELINE_FEATURE, CV_FOLDS, FEATURE_COLS, train_and_export
+from ml.train_predict_vorp import (
+    BASELINE_FEATURE,
+    CV_FOLDS,
+    FEATURE_COLS,
+    PERMUTATION_REPEATS,
+    train_and_export,
+)
 
 FIXTURE = Path(__file__).resolve().parent / "fixtures" / "ml_training_tiny.csv"
 
@@ -73,6 +79,22 @@ def test_cross_validation_block(trained):
     assert cv["mae_mean"] == pytest.approx(sum(cv["mae_folds"]) / CV_FOLDS)
     assert cv["mae_std"] >= 0.0
     assert meta["cross_validation"]["mae_mean"] == pytest.approx(cv["mae_mean"])
+
+
+def test_permutation_importance_block(trained):
+    payload, meta, _ = trained
+    perm = payload["permutation_importance"]
+    assert perm["model"] == payload["chosen_model"]
+    assert perm["split"] == "test", "importance must be measured on held-out data"
+    assert perm["n_repeats"] == PERMUTATION_REPEATS
+
+    feats = perm["features"]
+    assert {f["feature"] for f in feats} == set(FEATURE_COLS)
+    means = [f["mae_increase_mean"] for f in feats]
+    assert means == sorted(means, reverse=True), "features must be sorted by mean importance"
+    assert all(f["mae_increase_std"] >= 0.0 for f in feats)
+    assert max(means) > 0.0, "at least one feature must matter to the model"
+    assert meta["permutation_importance"]["features"][0]["feature"] == feats[0]["feature"]
 
 
 def test_ridge_coefficients_labeled_and_sorted(trained):
