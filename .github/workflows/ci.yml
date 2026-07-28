@@ -16,8 +16,12 @@ jobs:
           cache: pip
       - name: Install dependencies
         run: pip install -r requirements.txt
-      - name: Pytest
-        run: pytest tests/ -q
+      - name: Pytest with coverage
+        run: |
+          pytest tests/ -q \
+            --cov=. --cov-report=term-missing --cov-config=.coveragerc
+        # No --cov-fail-under yet: the number is reported, not enforced, until
+        # the gaps called out in the README are closed.
 
   frontend:
     runs-on: ubuntu-latest

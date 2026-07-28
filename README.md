@@ -212,6 +212,38 @@ cross-validation block, the coefficients, and permutation importance.
 API tests inject a synthetic pool through `app.dependency_overrides[get_player_pool]`, so
 they need no real data and touch no disk.
 
+### Coverage
+
+```bash
+pytest tests/ -q --cov=. --cov-report=term-missing --cov-config=.coveragerc
+```
+
+`.coveragerc` omits `.venv/`, `tests/`, and `scripts/experimental/`. Current numbers:
+
+| Module | Coverage |
+|---|---|
+| `cba_rules.py` | 100% |
+| `season_utils.py` | 100% |
+| `picks.py` | 97% |
+| `trade_logic.py` | 81% |
+| `ml/train_predict_vorp.py` | 79% |
+| `webapp.py` | 52% |
+| **Application total** | **77%** |
+| `fetch_nba_league_stats.py`, `merge_bref_salaries.py`, `salary_data.py` | 0% |
+| **Repo total including those** | **59%** |
+
+The offline data-refresh scripts have no tests; they hit the network and are run by hand.
+
+Known gaps, stated rather than papered over:
+
+- `webapp.py` is lowest because API tests override `get_player_pool`, which is what makes
+  them fast and data-free — but it means the real `get_pool()` path, including the
+  mtime-keyed cache, is never exercised. `api_players()` is also untested.
+- No test puts a *valid* draft pick in a trade, so both pick-row branches of
+  `analyze_trade` are uncovered. Only the unknown-pick error path is tested.
+- The uncovered part of `ml/train_predict_vorp.py` is almost entirely `main()`, the CLI
+  entry point; `train_and_export()` itself is covered.
+
 ## CI
 
 `.github/workflows/ci.yml` runs three independent jobs on every push to `main`/`master`

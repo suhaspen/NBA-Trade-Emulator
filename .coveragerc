@@ -1,0 +1,16 @@
+[run]
+branch = True
+omit =
+    .venv/*
+    tests/*
+    scripts/experimental/*
+    */site-packages/*
+    setup.py
+
+[report]
+show_missing = True
+skip_covered = False
+exclude_lines =
+    pragma: no cover
+    if __name__ == .__main__.:
+    raise NotImplementedError
