@@ -19,8 +19,6 @@ COPY webapp.py trade_logic.py cba_rules.py picks.py season_utils.py ./
 COPY ml ./ml
 COPY artifacts ./artifacts
 COPY data ./data
-COPY templates ./templates
-COPY static ./static
 COPY --from=frontend-build /fe/dist ./frontend/dist
 
 EXPOSE 8000

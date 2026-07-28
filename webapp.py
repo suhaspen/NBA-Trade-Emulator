@@ -19,7 +19,7 @@ from typing import Annotated, Any
 import pandas as pd
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -120,20 +120,17 @@ assets_dir = FRONTEND_DIST / "assets"
 if assets_dir.is_dir():
     app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="react_assets")
 
-static_dir = BASE_DIR / "static"
-if static_dir.is_dir():
-    app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
-
 
 @app.get("/")
 def index():
     react_index = FRONTEND_DIST / "index.html"
-    if react_index.is_file():
-        return FileResponse(react_index)
-    html_path = BASE_DIR / "templates" / "index.html"
-    if not html_path.exists():
-        raise HTTPException(500, "No UI: build frontend (npm run build) or add templates/index.html")
-    return HTMLResponse(html_path.read_text(encoding="utf-8"))
+    if not react_index.is_file():
+        raise HTTPException(
+            500,
+            "No UI build found. Run `cd frontend && npm install && npm run build`, "
+            "or use the Vite dev server on :5173 (see README).",
+        )
+    return FileResponse(react_index)
 
 
 @app.get("/api/health")
