@@ -19,7 +19,7 @@ from typing import Annotated, Any
 import pandas as pd
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -121,15 +121,29 @@ if assets_dir.is_dir():
     app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="react_assets")
 
 
+NO_BUILD_MESSAGE = """\
+UI not built.
+
+The API is running, but there is no frontend build to serve at this path.
+Build it once:
+
+    cd frontend && npm install && npm run build
+
+Or use the Vite dev server during development, which proxies /api to this port:
+
+    cd frontend && npm run dev        # http://localhost:5173
+
+The /api/* routes are unaffected and available now — try /api/health.
+"""
+
+
 @app.get("/")
 def index():
+    """Serve the built React app, or explain how to build it."""
     react_index = FRONTEND_DIST / "index.html"
     if not react_index.is_file():
-        raise HTTPException(
-            500,
-            "No UI build found. Run `cd frontend && npm install && npm run build`, "
-            "or use the Vite dev server on :5173 (see README).",
-        )
+        # 503 rather than 500: the service is fine, an artifact is just absent.
+        return PlainTextResponse(NO_BUILD_MESSAGE, status_code=503)
     return FileResponse(react_index)
 
 

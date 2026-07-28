@@ -166,9 +166,10 @@ uvicorn webapp:app --reload --host 127.0.0.1 --port 8000
 
 This serves `/api/*` immediately.
 
-**`GET /` returns 500 until you build the frontend.** The app serves `frontend/dist/index.html`
+**`GET /` returns 503 until you build the frontend.** The app serves `frontend/dist/index.html`
 and there is no server-rendered fallback, so a fresh clone has nothing to serve at `/` until
-`npm run build` has run at least once. Use the Vite dev server during development, or build
+`npm run build` has run at least once. The 503 body is plain text explaining how to build;
+the `/api/*` routes are unaffected. Use the Vite dev server during development, or build
 once for single-port mode.
 
 ### Frontend (dev server, proxies `/api` to :8000)
