@@ -4,27 +4,86 @@ import json
 from pathlib import Path
 
 import pandas as pd
+import pytest
 
-from ml.train_predict_vorp import train_and_export
+from ml.train_predict_vorp import BASELINE_FEATURE, CV_FOLDS, FEATURE_COLS, train_and_export
 
 FIXTURE = Path(__file__).resolve().parent / "fixtures" / "ml_training_tiny.csv"
 
 
-def test_train_and_export_fixture(tmp_path):
+@pytest.fixture
+def trained(tmp_path) -> tuple[dict, dict, pd.DataFrame]:
+    """Train once on the tiny fixture; return payload, on-disk metrics, and scores."""
     out_scores = tmp_path / "ml_player_scores.csv"
     out_metrics = tmp_path / "ml_metrics.json"
     out_model = tmp_path / "model.joblib"
     payload = train_and_export(FIXTURE, out_scores, out_metrics, out_model, seed=42)
+    meta = json.loads(out_metrics.read_text(encoding="utf-8"))
+    return payload, meta, pd.read_csv(out_scores)
+
+
+def test_train_and_export_fixture(trained):
+    payload, meta, scores = trained
 
     assert payload["n_rows_used"] >= 30
     assert payload["chosen_model"] in ("ridge", "random_forest")
     assert "ridge_test" in payload and "random_forest_test" in payload
 
-    scores = pd.read_csv(out_scores)
     assert list(scores.columns) == ["player_id", "ml_vorp_predicted", "ml_value_score"]
     assert len(scores) == payload["n_rows_used"]
     assert scores["ml_value_score"].between(0, 100).all()
 
-    meta = json.loads(out_metrics.read_text(encoding="utf-8"))
     assert meta["target"] == "vorp"
     assert len(meta["feature_columns"]) >= 8
+
+
+def test_baselines_scored_on_test_set(trained):
+    """Both baselines report the same metric keys as the real models."""
+    payload, meta, _ = trained
+    for key in ("baseline_mean_test", "baseline_single_feature_test"):
+        assert key in payload and key in meta
+        for metric in ("mae", "rmse", "r2"):
+            assert isinstance(payload[key][metric], float)
+    assert payload["baseline_single_feature_test"]["feature"] == BASELINE_FEATURE
+    assert BASELINE_FEATURE in FEATURE_COLS
+
+
+def test_selected_model_beats_mean_baseline(trained):
+    """The headline claim on the resume: MAE reduction over predicting the mean."""
+    payload, meta, _ = trained
+    best_key = "random_forest_test" if payload["chosen_model"] == "random_forest" else "ridge_test"
+    best_mae = payload[best_key]["mae"]
+    mean_mae = payload["baseline_mean_test"]["mae"]
+    assert best_mae < mean_mae
+
+    pct = payload["selected_vs_mean_baseline_mae_reduction_pct"]
+    assert pct == pytest.approx(100.0 * (mean_mae - best_mae) / mean_mae)
+    assert 0.0 < pct < 100.0
+    assert meta["selected_vs_mean_baseline_mae_reduction_pct"] == pytest.approx(pct)
+
+
+def test_cross_validation_block(trained):
+    payload, meta, _ = trained
+    cv = payload["cross_validation"]
+    assert cv["model"] == payload["chosen_model"]
+    assert cv["folds"] == CV_FOLDS
+    assert cv["split"] == "train only"
+    assert len(cv["mae_folds"]) == CV_FOLDS
+    assert all(s > 0 for s in cv["mae_folds"]), "cross_val_score sign must be flipped to positive MAE"
+    assert cv["mae_mean"] == pytest.approx(sum(cv["mae_folds"]) / CV_FOLDS)
+    assert cv["mae_std"] >= 0.0
+    assert meta["cross_validation"]["mae_mean"] == pytest.approx(cv["mae_mean"])
+
+
+def test_ridge_coefficients_labeled_and_sorted(trained):
+    payload, meta, _ = trained
+    coefs = payload["ridge_coefficients"]
+    assert len(coefs) == len(FEATURE_COLS)
+    assert [c["feature"] for c in coefs] == [c["feature"] for c in meta["ridge_coefficients"]]
+    assert {c["feature"] for c in coefs} == set(FEATURE_COLS)
+
+    mags = [c["abs_coefficient"] for c in coefs]
+    assert mags == sorted(mags, reverse=True), "coefficients must be sorted by |magnitude|"
+    for c in coefs:
+        assert c["abs_coefficient"] == pytest.approx(abs(c["coefficient"]))
+    assert "standard deviation" in meta["ridge_coefficients_note"]

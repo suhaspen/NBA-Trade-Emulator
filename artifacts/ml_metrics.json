@@ -38,5 +38,90 @@
     "rmse": 1.1499028749820992,
     "r2": 0.6146375150353027
   },
-  "note": "Test metrics are from models fit on train only. Chosen model was refit on train+val before generating ml_player_scores.csv; scores are offline, not live inference."
+  "baseline_mean_test": {
+    "mae": 1.1290353656990746,
+    "rmse": 1.8968810775612273,
+    "r2": -0.04864218029877021
+  },
+  "baseline_single_feature_test": {
+    "mae": 0.9444863593247114,
+    "rmse": 1.608228892434158,
+    "r2": 0.2462230819937189,
+    "feature": "min_per_game"
+  },
+  "selected_vs_mean_baseline_mae_reduction_pct": 54.77031753427107,
+  "cross_validation": {
+    "model": "ridge",
+    "folds": 5,
+    "scoring": "neg_mean_absolute_error",
+    "split": "train only",
+    "mae_mean": 0.5213440028088783,
+    "mae_std": 0.08304882587850106,
+    "mae_folds": [
+      0.506565430345929,
+      0.6007694121614647,
+      0.6119660016988139,
+      0.38169271955514467,
+      0.5057264502830393
+    ]
+  },
+  "ridge_coefficients": [
+    {
+      "feature": "min_per_game",
+      "coefficient": -1.3955696073300903,
+      "abs_coefficient": 1.3955696073300903
+    },
+    {
+      "feature": "pts",
+      "coefficient": 1.0700382821417316,
+      "abs_coefficient": 1.0700382821417316
+    },
+    {
+      "feature": "reb",
+      "coefficient": 0.7189687370948133,
+      "abs_coefficient": 0.7189687370948133
+    },
+    {
+      "feature": "ts_pct",
+      "coefficient": 0.6729802833378866,
+      "abs_coefficient": 0.6729802833378866
+    },
+    {
+      "feature": "ast",
+      "coefficient": 0.5210461441985862,
+      "abs_coefficient": 0.5210461441985862
+    },
+    {
+      "feature": "stl",
+      "coefficient": 0.14754362498482712,
+      "abs_coefficient": 0.14754362498482712
+    },
+    {
+      "feature": "games_played",
+      "coefficient": 0.060007318869631204,
+      "abs_coefficient": 0.060007318869631204
+    },
+    {
+      "feature": "blk",
+      "coefficient": 0.058726849930281474,
+      "abs_coefficient": 0.058726849930281474
+    },
+    {
+      "feature": "age",
+      "coefficient": 0.05602749911195025,
+      "abs_coefficient": 0.05602749911195025
+    },
+    {
+      "feature": "salary_mm",
+      "coefficient": -0.04561103080086378,
+      "abs_coefficient": 0.04561103080086378
+    },
+    {
+      "feature": "contract_years_remaining",
+      "coefficient": -0.04171833791967588,
+      "abs_coefficient": 0.04171833791967588
+    }
+  ],
+  "ridge_coefficients_note": "Standardized coefficients (train+val, the deployed model), sorted by absolute magnitude. StandardScaler runs upstream, so each value is the change in predicted VORP per 1 standard deviation of that feature and magnitudes are directly comparable.",
+  "note": "Test metrics are from models fit on train only. Chosen model was refit on train+val before generating ml_player_scores.csv; scores are offline, not live inference. Baselines are fit on train only and scored on the same locked test set."
 }

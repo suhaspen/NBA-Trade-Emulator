@@ -3,7 +3,8 @@ Offline training: predict VORP from box/minutes/salary features (VORP not in X).
 
 Outputs:
   - data/ml_player_scores.csv — player_id, ml_vorp_predicted, ml_value_score
-  - artifacts/ml_metrics.json — split sizes, Ridge + RF val/test metrics, chosen model
+  - artifacts/ml_metrics.json — split sizes, Ridge + RF val/test metrics, chosen model,
+    naive baselines on the same test set, 5-fold CV spread, standardized Ridge coefficients
   - artifacts/ml_vorp_model.joblib — fitted sklearn Pipeline (optional load for re-inference)
 
 Run from repo root:
@@ -20,11 +21,12 @@ from pathlib import Path
 import joblib
 import numpy as np
 import pandas as pd
+from sklearn.dummy import DummyRegressor
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import Ridge
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
-from sklearn.model_selection import train_test_split
+from sklearn.model_selection import cross_val_score, train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
@@ -45,6 +47,11 @@ FEATURE_COLS = [
 ]
 
 RANDOM_STATE = 42
+
+# Naive reference point for the one-feature baseline: minutes is the strongest single
+# driver of a minutes-weighted target, so beating it is the bar the real model must clear.
+BASELINE_FEATURE = "min_per_game"
+CV_FOLDS = 5
 
 
 def _prepare_frame(df: pd.DataFrame) -> pd.DataFrame:
@@ -92,6 +99,42 @@ def _make_rf() -> Pipeline:
     )
 
 
+def _make_mean_baseline() -> Pipeline:
+    """Predict the training-set mean VORP regardless of input."""
+    return Pipeline(
+        steps=[
+            ("imputer", SimpleImputer(strategy="median")),
+            ("model", DummyRegressor(strategy="mean")),
+        ]
+    )
+
+
+def _make_single_feature_ridge() -> Pipeline:
+    """Same Ridge recipe as the real model, restricted to one feature upstream."""
+    return _make_ridge()
+
+
+def _make_model(name: str) -> Pipeline:
+    """Fresh unfitted pipeline by name — used for CV so no fitted state leaks in."""
+    return _make_rf() if name == "random_forest" else _make_ridge()
+
+
+def _ridge_coefficients(ridge_pipeline: Pipeline) -> list[dict]:
+    """
+    Standardized Ridge coefficients, largest absolute effect first.
+
+    StandardScaler runs upstream, so magnitudes are directly comparable across features:
+    each is the change in predicted VORP per 1 SD of that feature.
+    """
+    coefs = np.asarray(ridge_pipeline.named_steps["model"].coef_, dtype=float).ravel()
+    rows = [
+        {"feature": name, "coefficient": float(c), "abs_coefficient": float(abs(c))}
+        for name, c in zip(FEATURE_COLS, coefs)
+    ]
+    rows.sort(key=lambda r: -r["abs_coefficient"])
+    return rows
+
+
 def _metrics_dict(y_true: np.ndarray, y_pred: np.ndarray) -> dict:
     return {
         "mae": float(mean_absolute_error(y_true, y_pred)),
@@ -135,14 +178,48 @@ def train_and_export(
     ridge_test = _metrics_dict(y_test, ridge.predict(X_test))
     rf_test = _metrics_dict(y_test, rf.predict(X_test))
 
+    # Baselines: fit on train only and scored on the same locked test set as the real
+    # models, so the comparison is apples-to-apples.
+    mean_baseline = _make_mean_baseline()
+    mean_baseline.fit(X_train, y_train)
+    mean_test = _metrics_dict(y_test, mean_baseline.predict(X_test))
+
+    X_train_1f = X_train[[BASELINE_FEATURE]]
+    X_test_1f = X_test[[BASELINE_FEATURE]]
+    single_baseline = _make_single_feature_ridge()
+    single_baseline.fit(X_train_1f, y_train)
+    single_test = _metrics_dict(y_test, single_baseline.predict(X_test_1f))
+
     use_rf = rf_val["mae"] <= ridge_val["mae"]
     best_name = "random_forest" if use_rf else "ridge"
     best = rf if use_rf else ridge
+    best_test = rf_test if use_rf else ridge_test
+
+    # How much the selected model actually buys over predicting the mean.
+    mae_reduction_pct = (
+        100.0 * (mean_test["mae"] - best_test["mae"]) / mean_test["mae"]
+        if mean_test["mae"] > 1e-12
+        else 0.0
+    )
+
+    # 5-fold CV on the training split only — a fresh pipeline so no fitted state leaks in.
+    cv_scores = -cross_val_score(
+        _make_model(best_name),
+        X_train,
+        y_train,
+        cv=CV_FOLDS,
+        scoring="neg_mean_absolute_error",
+    )
 
     # Refit on train+val for deployment predictions; test metrics already locked above.
     X_tv = pd.concat([X_train, X_val], axis=0)
     y_tv = np.concatenate([y_train, y_val])
     best.fit(X_tv, y_tv)
+
+    # Ridge is the same object as ``best`` when it wins selection, so this reads the
+    # deployed coefficients; otherwise it stays at the train-only fit.
+    ridge_coefficients = _ridge_coefficients(ridge)
+    ridge_coef_scope = "train+val, the deployed model" if not use_rf else "train only; Ridge was not selected"
 
     pred_all = best.predict(df[FEATURE_COLS])
     lo, hi = float(np.min(pred_all)), float(np.max(pred_all))
@@ -182,9 +259,28 @@ def train_and_export(
         "ridge_test": ridge_test,
         "random_forest_validation": rf_val,
         "random_forest_test": rf_test,
+        "baseline_mean_test": mean_test,
+        "baseline_single_feature_test": {**single_test, "feature": BASELINE_FEATURE},
+        "selected_vs_mean_baseline_mae_reduction_pct": float(mae_reduction_pct),
+        "cross_validation": {
+            "model": best_name,
+            "folds": CV_FOLDS,
+            "scoring": "neg_mean_absolute_error",
+            "split": "train only",
+            "mae_mean": float(np.mean(cv_scores)),
+            "mae_std": float(np.std(cv_scores)),
+            "mae_folds": [float(s) for s in cv_scores],
+        },
+        "ridge_coefficients": ridge_coefficients,
+        "ridge_coefficients_note": (
+            f"Standardized coefficients ({ridge_coef_scope}), sorted by absolute magnitude. "
+            "StandardScaler runs upstream, so each value is the change in predicted VORP "
+            "per 1 standard deviation of that feature and magnitudes are directly comparable."
+        ),
         "note": (
             "Test metrics are from models fit on train only. Chosen model was refit on train+val "
-            "before generating ml_player_scores.csv; scores are offline, not live inference."
+            "before generating ml_player_scores.csv; scores are offline, not live inference. "
+            "Baselines are fit on train only and scored on the same locked test set."
         ),
     }
     out_metrics_json.parent.mkdir(parents=True, exist_ok=True)
@@ -202,7 +298,20 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=RANDOM_STATE)
     args = ap.parse_args()
     m = train_and_export(args.input, args.out_scores, args.out_metrics, args.out_model, seed=args.seed)
-    print(json.dumps({k: m[k] for k in ("chosen_model", "n_rows_used", "ridge_test", "random_forest_test")}, indent=2))
+    summary_keys = (
+        "chosen_model",
+        "n_rows_used",
+        "ridge_test",
+        "random_forest_test",
+        "baseline_mean_test",
+        "baseline_single_feature_test",
+        "selected_vs_mean_baseline_mae_reduction_pct",
+        "cross_validation",
+    )
+    print(json.dumps({k: m[k] for k in summary_keys}, indent=2))
+    print("Top standardized Ridge coefficients:")
+    for row in m["ridge_coefficients"][:5]:
+        print(f"  {row['feature']:>24}  {row['coefficient']:+.4f}")
     print(f"Wrote scores: {args.out_scores}")
     print(f"Wrote metrics: {args.out_metrics}")
 
