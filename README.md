@@ -225,12 +225,12 @@ pytest tests/ -q --cov=. --cov-report=term-missing --cov-config=.coveragerc
 | `cba_rules.py` | 100% |
 | `season_utils.py` | 100% |
 | `picks.py` | 97% |
-| `trade_logic.py` | 81% |
+| `trade_logic.py` | 87% |
 | `ml/train_predict_vorp.py` | 79% |
 | `webapp.py` | 52% |
-| **Application total** | **77%** |
+| **Application total** | **80%** |
 | `fetch_nba_league_stats.py`, `merge_bref_salaries.py`, `salary_data.py` | 0% |
-| **Repo total including those** | **59%** |
+| **Repo total including those** | **61%** |
 
 The offline data-refresh scripts have no tests; they hit the network and are run by hand.
 
@@ -239,8 +239,13 @@ Known gaps, stated rather than papered over:
 - `webapp.py` is lowest because API tests override `get_player_pool`, which is what makes
   them fast and data-free — but it means the real `get_pool()` path, including the
   mtime-keyed cache, is never exercised. `api_players()` is also untested.
-- No test puts a *valid* draft pick in a trade, so both pick-row branches of
-  `analyze_trade` are uncovered. Only the unknown-pick error path is tested.
+- Draft-pick valuation is covered end-to-end by `tests/test_pick_valuation.py`. One of
+  those tests, `test_KNOWN_BUG_expired_pick_accepted_at_full_value`, asserts *incorrect*
+  current behavior on purpose: `resolve_pick` floors its discount with
+  `max(0, draft_year - league_year)`, so a pick whose draft has already happened keeps its
+  full catalog price, while `list_pick_options` hides it. At `league_year=2027` an expired
+  2025 first is worth 30.0 — more than the best genuinely available asset (24.0). Fixing
+  it means rejecting or zeroing expired ids, and updating that test.
 - The uncovered part of `ml/train_predict_vorp.py` is almost entirely `main()`, the CLI
   entry point; `train_and_export()` itself is covered.
 
