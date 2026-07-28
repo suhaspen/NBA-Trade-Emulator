@@ -239,13 +239,14 @@ Known gaps, stated rather than papered over:
 - `webapp.py` is lowest because API tests override `get_player_pool`, which is what makes
   them fast and data-free — but it means the real `get_pool()` path, including the
   mtime-keyed cache, is never exercised. `api_players()` is also untested.
-- Draft-pick valuation is covered end-to-end by `tests/test_pick_valuation.py`. One of
-  those tests, `test_KNOWN_BUG_expired_pick_accepted_at_full_value`, asserts *incorrect*
-  current behavior on purpose: `resolve_pick` floors its discount with
-  `max(0, draft_year - league_year)`, so a pick whose draft has already happened keeps its
-  full catalog price, while `list_pick_options` hides it. At `league_year=2027` an expired
-  2025 first is worth 30.0 — more than the best genuinely available asset (24.0). Fixing
-  it means rejecting or zeroing expired ids, and updating that test.
+- Draft-pick valuation is covered end-to-end by `tests/test_pick_valuation.py`, including
+  the expiry boundary: `draft_year == league_year` is valid at full value, anything earlier
+  raises `ValueError` and surfaces as a 400.
+- `build_balance_suggestions` is **not** league-year aware. `_greedy_pick_labels` reads
+  `PICK_CATALOG` directly at undiscounted values, so at a late league year it can suggest
+  adding a pick that `/api/analyze` would now reject. The suggestion text is advisory prose,
+  not selectable ids, so it cannot produce a failed request on its own — but the advice is
+  wrong. Fixing it means threading `league_year` into the suggestion builder.
 - The uncovered part of `ml/train_predict_vorp.py` is almost entirely `main()`, the CLI
   entry point; `train_and_export()` itself is covered.
 

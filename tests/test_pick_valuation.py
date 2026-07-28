@@ -176,35 +176,93 @@ def test_ml_totals_include_picks_at_heuristic_value(monkeypatch, tmp_path):
     assert tv["team_a_from_picks"] == pytest.approx(pick_tv, abs=0.01)
 
 
-def test_KNOWN_BUG_expired_pick_accepted_at_full_value(minimal_pool_df: pd.DataFrame):
+def test_expired_pick_is_rejected(minimal_pool_df: pd.DataFrame):
     """
-    KNOWN BUG — this test asserts current (wrong) behavior so a fix trips it deliberately.
+    A pick whose draft has already happened is not a tradeable asset.
 
-    resolve_pick floors the discount with max(0, draft_year - league_year), so a pick whose
-    draft already happened gets years_ahead=0 and keeps its full catalog price. Meanwhile
-    list_pick_options hides it, so /api/picks and /api/analyze disagree: at league_year=2027
-    an already-drafted 2025 first is worth 30.0, more than the best genuinely available
-    asset (2027 1st, 24.0).
-
-    Fix would be to reject expired ids in resolve_pick, or value them at 0. When that lands,
-    update this test to assert the new behavior.
+    Previously resolve_pick floored the discount with max(0, draft_year - league_year), so
+    an expired pick kept full catalog value while list_pick_options hid it — at
+    league_year=2027 an already-drafted 2025 first was worth 30.0, outranking the best
+    genuinely available asset (2027 1st, 24.0). Both paths now enforce the same rule.
     """
     from picks import list_pick_options
 
     offered = {r["id"] for r in list_pick_options(league_year=2027)}
     assert "2025_1st_unprotected" not in offered, "a 2025 pick should not be offered in 2027"
 
-    out = analyze_trade(
-        minimal_pool_df,
-        _side("AAA", [], ["2025_1st_unprotected"]),
-        _side("BBB", [], []),
-        league_year=2027,
-    )
-    assert out["trade_value"]["team_a_from_picks"] == pytest.approx(30.0, abs=0.01)
+    with pytest.raises(ValueError, match="already happened"):
+        resolve_pick("2025_1st_unprotected", league_year=2027)
 
-    best_available = max(
-        resolve_pick(p, league_year=2027)["trade_value"] for p in offered
-    )
-    assert out["trade_value"]["team_a_from_picks"] > best_available, (
-        "the expired pick currently outranks every legitimate asset"
-    )
+    with pytest.raises(ValueError, match="already happened"):
+        analyze_trade(
+            minimal_pool_df,
+            _side("AAA", [], ["2025_1st_unprotected"]),
+            _side("BBB", [], []),
+            league_year=2027,
+        )
+
+
+def test_expired_pick_error_names_the_pick_and_year(minimal_pool_df: pd.DataFrame):
+    """The message has to be actionable, not just a type."""
+    with pytest.raises(ValueError) as exc:
+        resolve_pick("2026_2nd", league_year=2028)
+    msg = str(exc.value)
+    assert "2026_2nd" in msg
+    assert "2028" in msg
+    assert "/api/picks?league_year=2028" in msg
+
+
+def test_pick_for_current_league_year_is_valid(minimal_pool_df: pd.DataFrame):
+    """
+    Boundary: draft_year == league_year is NOT expired.
+
+    years_ahead is 0, so the pick keeps full catalog value and must not be rejected. This
+    is the case most likely to break when adding the expiry check.
+    """
+    for ly, pid, expected in [
+        (2025, "2025_1st_unprotected", 30.0),
+        (2026, "2026_1st_unprotected", 27.0),
+        (2027, "2027_1st_unprotected", 24.0),
+        (2028, "2028_1st_unprotected", 21.0),
+    ]:
+        r = resolve_pick(pid, league_year=ly)
+        assert r["trade_value"] == pytest.approx(expected, abs=0.01), f"{pid} at ly={ly}"
+        assert pid in {o["id"] for o in picks_mod.list_pick_options(league_year=ly)}
+
+        out = analyze_trade(
+            minimal_pool_df, _side("AAA", [], [pid]), _side("BBB", [], []), league_year=ly
+        )
+        assert out["trade_value"]["team_a_from_picks"] == pytest.approx(expected, abs=0.01)
+
+
+def test_expired_pick_returns_400_not_500(minimal_pool_df: pd.DataFrame):
+    """ValueError must reach the HTTP layer as a 400, matching the unknown-pick path."""
+    from fastapi.testclient import TestClient
+
+    from webapp import app, get_player_pool
+
+    app.dependency_overrides[get_player_pool] = lambda: minimal_pool_df
+    try:
+        client = TestClient(app)
+        body = {
+            "league_year": 2027,
+            "team_a": {
+                "label": "AAA",
+                "salary_bracket": "below_first_apron",
+                "players": [{"player_id": 101, "query": ""}],
+                "picks": ["2025_1st_unprotected"],
+            },
+            "team_b": {
+                "label": "BBB",
+                "salary_bracket": "below_first_apron",
+                "players": [{"player_id": 202, "query": ""}],
+                "picks": [],
+            },
+        }
+        r = client.post("/api/analyze", json=body)
+        assert r.status_code == 400, r.text
+        detail = r.json()["detail"]
+        assert "2025_1st_unprotected" in detail
+        assert "2027" in detail
+    finally:
+        app.dependency_overrides.clear()

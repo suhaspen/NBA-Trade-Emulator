@@ -87,13 +87,29 @@ def list_pick_options(league_year: int = 2025):
 
 
 def resolve_pick(pick_id: str, *, league_year: int = 2025) -> dict:
+    """
+    Value one pick for a given season-end year.
+
+    Raises ValueError for an unknown id, and for a draft that has already happened —
+    the same rule ``list_pick_options`` applies, so /api/picks and /api/analyze agree
+    on which picks exist. A pick for the current league year is *not* expired: it
+    resolves at full catalog value with no discount.
+    """
     if pick_id not in PICK_CATALOG:
         raise ValueError(f"Unknown pick id: {pick_id}")
     base = PICK_CATALOG[pick_id]
     tv = float(base["trade_value"])
     dy = base.get("draft_year")
     if dy is not None:
-        years_ahead = max(0, int(dy) - int(league_year))
+        ly = int(league_year)
+        if int(dy) < ly:
+            raise ValueError(
+                f"Pick {pick_id!r} is from the {int(dy)} draft, which has already "
+                f"happened for league year {ly}, so it is not a tradeable asset. "
+                f"See GET /api/picks?league_year={ly} for the picks available."
+            )
+        # Guaranteed non-negative by the check above; no flooring needed.
+        years_ahead = int(dy) - ly
         tv = tv * (PICK_FUTURE_DECAY**years_ahead)
     return {
         "id": pick_id,
