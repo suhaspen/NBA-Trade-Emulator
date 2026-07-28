@@ -15,6 +15,8 @@ Full-stack **hypothetical NBA trade explorer**: pick two teams, choose **educati
 | `cba_rules.py` | Three **preset** aggregation bands; not a full CBA simulator. |
 | `picks.py` | Static pick catalog + future-year discount. |
 | `season_utils.py` | Calendar-derived NBA season id / league year. |
+| `fetch_nba_league_stats.py`, `merge_bref_salaries.py`, `salary_data.py` | Offline data refresh: build `data/players.csv`, then merge contract dollars. |
+| `scripts/experimental/` | **Archived** notebook exports — not imported by the app, not in the Docker image, not run by CI. See that directory's README. |
 
 
 ### ML training workflow
@@ -50,6 +52,10 @@ Image includes `ml/` (training module), `artifacts/`, and `data/` (player CSV + 
 - **Pool:** `POST /api/reload-pool` or UI “Reload data”.
 - **Stats CSV:** `fetch_nba_league_stats.py`, `merge_bref_salaries.py` (see script headers).
 - **After changing `players.csv`, re-run `python -m ml.train_predict_vorp`** so ML columns stay aligned.
+
+Earlier scraping and analysis attempts live in **`scripts/experimental/`** and are
+**archived, not maintained** — they are notebook exports that depend on notebook-session
+state, and nothing in the app imports them.
 
 ## Optional future improvements
 
