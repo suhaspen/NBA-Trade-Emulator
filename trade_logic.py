@@ -11,6 +11,14 @@ import pandas as pd
 
 from cba_rules import get_band, side_is_legal
 from picks import PICK_CATALOG, resolve_pick
+from value_stats import (
+    NET_RATING_PRIOR_MINUTES,
+    adjusted_net_rating,
+    adjusted_pie,
+    require_value_columns,
+    shrink_to_replacement,
+    total_minutes,
+)
 
 # Distinct series colors for charts (high contrast, color-blind friendly lean).
 CHART_PALETTE = [
@@ -23,6 +31,10 @@ CHART_PALETTE = [
 ]
 PACKAGE_COLOR_A = "#0891b2"
 PACKAGE_COLOR_B = "#4f46e5"
+
+# About the 2025-26 veteran-minimum cap charge. Salaries below it are two-way or
+# part-season deals, so dividing by them overstates how good the contract is.
+MIN_SALARY_FOR_EFFICIENCY_MM = 2.3
 
 RADAR_LABELS = [
     "Scoring",
@@ -65,7 +77,7 @@ def load_ml_score_lookup() -> pd.DataFrame | None:
     m["player_id"] = pd.to_numeric(m["player_id"], errors="coerce").astype("Int64")
     m = m.dropna(subset=["player_id"])
     m["player_id"] = m["player_id"].astype(int)
-    keep = ["player_id", "ml_vorp_predicted", "ml_value_score"]
+    keep = ["player_id", "ml_pie_predicted", "ml_value_score"]
     for c in keep:
         if c not in m.columns:
             return None
@@ -74,7 +86,19 @@ def load_ml_score_lookup() -> pd.DataFrame | None:
 
 def enrich_player_pool(raw: pd.DataFrame) -> pd.DataFrame:
     """Add salary_mm, health, age curve, contract_efficiency, trade_value_score."""
+    require_value_columns(raw)
     df = raw.copy()
+
+    minutes = total_minutes(df)
+    df["minutes"] = minutes
+    df["net_rating_adj"] = adjusted_net_rating(df["net_rating"], minutes)
+    df["pie_adj"] = adjusted_pie(df["pie"], minutes)
+    # Same treatment as net rating, which is off_rating minus def_rating.
+    def_rating = _safe_series(df, "def_rating", np.nan)
+    league_def = float(def_rating.median()) if def_rating.notna().any() else 0.0
+    df["def_rating_adj"] = shrink_to_replacement(
+        def_rating, minutes, league_def, NET_RATING_PRIOR_MINUTES
+    )
 
     sal = _safe_series(df, "salary_2023_24")
     df["salary_mm"] = sal / 1_000_000.0
@@ -86,18 +110,15 @@ def enrich_player_pool(raw: pd.DataFrame) -> pd.DataFrame:
     age = _safe_series(df, "age", 26.0)
     df["age_multiplier"] = np.clip(1.15 - (age - 22) * 0.018, 0.55, 1.15)
 
-    yrs = _safe_series(df, "contract_years_remaining", 1.0)
-    tv_proxy = _safe_series(df, "bpm") * 2.5 + _safe_series(df, "vorp") * 5.0
-    sal_m = df["salary_mm"].replace(0, np.nan)
+    tv_proxy = df["net_rating_adj"] * 2.5 + df["pie_adj"] * 200.0
+    sal_m = df["salary_mm"].replace(0, np.nan).clip(lower=MIN_SALARY_FOR_EFFICIENCY_MM)
     eff = (tv_proxy / sal_m).replace([np.inf, -np.inf], np.nan)
     med = float(eff.median(skipna=True) or 1.0)
     ce = eff.fillna(med).clip(0.05, 50.0)
     df["contract_efficiency"] = ce
 
-    bpm = _safe_series(df, "bpm")
-    vorp = _safe_series(df, "vorp")
     pts = _safe_series(df, "pts")
-    ws = _safe_series(df, "ws")
+    pie_volume = (df["pie_adj"] * gp).clip(lower=0.0)
 
     def _norm(s: pd.Series) -> pd.Series:
         lo, hi = float(s.min()), float(s.max())
@@ -107,10 +128,10 @@ def enrich_player_pool(raw: pd.DataFrame) -> pd.DataFrame:
 
     # On-court “talent” vs contract / durability — reported separately + blended
     talent_comp = (
-        0.38 * _norm(bpm)
-        + 0.22 * _norm(vorp)
+        0.38 * _norm(df["net_rating_adj"])
+        + 0.22 * _norm(df["pie_adj"])
         + 0.22 * _norm(pts)
-        + 0.18 * _norm(ws)
+        + 0.18 * _norm(pie_volume)
     )
     tmax = float(talent_comp.max()) or 1.0
     df["talent_score"] = (100.0 * talent_comp / tmax).clip(0, 100)
@@ -128,10 +149,10 @@ def enrich_player_pool(raw: pd.DataFrame) -> pd.DataFrame:
     if ml is not None and "player_id" in df.columns:
         pid = pd.to_numeric(df["player_id"], errors="coerce")
         idx = ml.set_index("player_id")
-        df["ml_vorp_predicted"] = pid.map(idx["ml_vorp_predicted"])
+        df["ml_pie_predicted"] = pid.map(idx["ml_pie_predicted"])
         df["ml_value_score"] = pid.map(idx["ml_value_score"])
     else:
-        df["ml_vorp_predicted"] = np.nan
+        df["ml_pie_predicted"] = np.nan
         df["ml_value_score"] = np.nan
 
     hv = 0.5 * df["trade_value_score"] + 0.5 * pd.to_numeric(df["ml_value_score"], errors="coerce")
@@ -141,15 +162,11 @@ def enrich_player_pool(raw: pd.DataFrame) -> pd.DataFrame:
         "pts",
         "ast",
         "reb",
-        "bpm",
-        "vorp",
+        "net_rating",
+        "pie",
         "stl",
         "blk",
         "ts_pct",
-        "dbpm",
-        "obpm",
-        "per",
-        "ws",
     ]:
         if c not in df.columns:
             df[c] = 0.0
@@ -231,7 +248,7 @@ def _norm100(val: float, series: pd.Series) -> float:
 def radar_dimensions(player_row: pd.Series, pool: pd.DataFrame) -> list[float]:
     scoring = _norm100(float(player_row["pts"]), pool["pts"])
     playmaking = _norm100(float(player_row["ast"]), pool["ast"])
-    defense = _norm100(float(player_row.get("dbpm", 0)), pool["dbpm"])
+    defense = 100.0 - _norm100(float(player_row["def_rating_adj"]), pool["def_rating_adj"])
     efficiency = _norm100(float(player_row.get("ts_pct", 0)), pool["ts_pct"])
     contract_val = _norm100(float(player_row["contract_efficiency"]), pool["contract_efficiency"])
     longevity_raw = float(player_row["age_multiplier"]) * float(player_row["health_score"])
@@ -511,8 +528,8 @@ def analyze_trade(
                 "pts": None,
                 "ast": None,
                 "reb": None,
-                "bpm": None,
-                "vorp": None,
+                "net_rating": None,
+                "pie": None,
                 "health_score": None,
                 "contract_efficiency": None,
                 "talent_score": None,
@@ -522,7 +539,7 @@ def analyze_trade(
                 "chart_color": colors[idx % len(colors)],
                 "short_label": pr["label"][:28],
                 "ml_value_score": None,
-                "ml_vorp_predicted": None,
+                "ml_pie_predicted": None,
                 "trade_value_hybrid": float(pr["trade_value"]),
             }
         )
@@ -543,8 +560,8 @@ def analyze_trade(
                 "pts": None,
                 "ast": None,
                 "reb": None,
-                "bpm": None,
-                "vorp": None,
+                "net_rating": None,
+                "pie": None,
                 "health_score": None,
                 "contract_efficiency": None,
                 "talent_score": None,
@@ -554,7 +571,7 @@ def analyze_trade(
                 "chart_color": colors[idx % len(colors)],
                 "short_label": pr["label"][:28],
                 "ml_value_score": None,
-                "ml_vorp_predicted": None,
+                "ml_pie_predicted": None,
                 "trade_value_hybrid": float(pr["trade_value"]),
             }
         )
@@ -625,7 +642,7 @@ def analyze_trade(
         "PTS": [_fv("pts", r) for r in bar_players],
         "AST": [_fv("ast", r) for r in bar_players],
         "REB": [_fv("reb", r) for r in bar_players],
-        "BPM": [_fv("bpm", r) for r in bar_players],
+        "Net rating (minutes-adjusted)": [_fv("net_rating_adj", r) for r in bar_players],
     }
     if ml_scores_loaded:
         bar_metrics["ML value (0–100)"] = [_fv("ml_value_score", r) for r in bar_players]
@@ -727,8 +744,8 @@ def analyze_trade(
                 "ml_value_score": round(float(p["ml_value_score"]), 2)
                 if p.get("ml_value_score") is not None and not pd.isna(p.get("ml_value_score"))
                 else None,
-                "ml_vorp_predicted": round(float(p["ml_vorp_predicted"]), 3)
-                if p.get("ml_vorp_predicted") is not None and not pd.isna(p.get("ml_vorp_predicted"))
+                "ml_pie_predicted": round(float(p["ml_pie_predicted"]), 3)
+                if p.get("ml_pie_predicted") is not None and not pd.isna(p.get("ml_pie_predicted"))
                 else None,
                 "trade_value_hybrid": round(float(p.get("trade_value_hybrid", p.get("trade_value_score", 0))), 2)
                 if p.get("trade_value_hybrid") is not None and not pd.isna(p.get("trade_value_hybrid"))
@@ -740,8 +757,8 @@ def analyze_trade(
                 "pts": p.get("pts"),
                 "ast": p.get("ast"),
                 "reb": p.get("reb"),
-                "bpm": p.get("bpm"),
-                "vorp": p.get("vorp"),
+                "net_rating": p.get("net_rating"),
+                "pie": p.get("pie"),
                 "health_score": p.get("health_score"),
                 "contract_efficiency": p.get("contract_efficiency"),
                 "side": p.get("side"),
@@ -779,7 +796,8 @@ def analyze_trade(
             "trade_value_blend": "62% talent / 38% contract value (on-court vs deal shape)",
             "ml_scores_loaded": ml_scores_loaded,
             "ml_model_note": (
-                "ml_value_score is from an offline model predicting VORP from box/minutes/salary features; "
+                "ml_value_score is from an offline model predicting PIE (NBA.com Player Impact Estimate) from "
+                "box/minutes/salary features, pulled toward replacement level for low-minute players; "
                 "see artifacts/ml_metrics.json. Not live inference."
             ),
             "trade_value_hybrid_note": (

@@ -186,7 +186,7 @@ def api_cba_brackets():
 
 @app.get("/api/ml-metrics")
 def api_ml_metrics():
-    """Offline training summary (written by ``python -m ml.train_predict_vorp``)."""
+    """Offline training summary (written by ``python -m ml.train_predict_pie``)."""
     if not ML_METRICS_PATH.is_file():
         return {
             "available": False,
@@ -240,8 +240,8 @@ def api_players(
             entry["player_id"] = int(r["player_id"])
         if "ml_value_score" in r.index and pd.notna(r["ml_value_score"]):
             entry["ml_value_score"] = round(float(r["ml_value_score"]), 2)
-        if "ml_vorp_predicted" in r.index and pd.notna(r["ml_vorp_predicted"]):
-            entry["ml_vorp_predicted"] = round(float(r["ml_vorp_predicted"]), 3)
+        if "ml_pie_predicted" in r.index and pd.notna(r["ml_pie_predicted"]):
+            entry["ml_pie_predicted"] = round(float(r["ml_pie_predicted"]), 3)
         if "trade_value_hybrid" in r.index and pd.notna(r["trade_value_hybrid"]):
             entry["trade_value_hybrid"] = round(float(r["trade_value_hybrid"]), 2)
         out.append(entry)
