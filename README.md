@@ -158,7 +158,7 @@ chosen. Test **MAE 0.0076 PIE** (0.76 points on NBA.com's percentage scale), **R
 
 That is a **73.6% MAE reduction over the mean baseline**. Five-fold CV on the training
 split gives **0.0070 ± 0.0008**. Over 20 different random splits, test R² averaged 0.90 and
-ranged from about 0.85 up, so the headline split is slightly on the lucky side.
+ranged from 0.85 to 0.94, so the headline split is slightly on the lucky side.
 
 **Do not read R² 0.93 as predictive skill.** PIE is calculated from the same box score the
 features come from, so the model is mostly re-deriving a formula. The figure is higher than
