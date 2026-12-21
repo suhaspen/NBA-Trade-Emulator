@@ -87,11 +87,11 @@ class SideInput(BaseModel):
     label: str = "Team A"
     salary_bracket: str = Field(
         "below_first_apron",
-        description="below_first_apron | first_apron | second_apron",
+        description="Tier after the trade: below_first_apron | first_apron | second_apron",
     )
     players: list[PlayerSpec] = Field(default_factory=list)
     picks: list[str] = Field(default_factory=list)
-    league_year: int | None = Field(None, description="Season end year for pick discounting")
+    league_year: int | None = Field(None, description="Season end year")
 
 
 class TradeRequest(BaseModel):
@@ -99,7 +99,7 @@ class TradeRequest(BaseModel):
     team_b: SideInput
     league_year: int = Field(
         default_factory=nba_season_end_calendar_year,
-        description="Calendar year the season ends; drives pick TV decay",
+        description="Calendar year the season ends; drives pick TV decay and salary matching",
     )
 
 
@@ -175,8 +175,7 @@ def api_cba_brackets():
             {
                 "id": k,
                 "short_label": v.short_label,
-                "multiplier": v.multiplier,
-                "cushion_mm": v.cushion_mm,
+                "rule": v.rule,
                 "explanation": v.explanation,
             }
             for k, v in BRACKETS.items()

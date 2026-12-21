@@ -1,10 +1,10 @@
 # NBA Trade Emulator
 
-A hypothetical NBA trade explorer. Pick two teams, choose a salary-matching preset, add
+A hypothetical NBA trade explorer. Pick two teams, choose each team's apron tier, add
 players and draft picks, and get back a salary-legality check, a heuristic trade value,
 an optional offline ML value, and charts comparing the two packages.
 
-Educational only. The salary rules are simplified presets, not the CBA, and the ML model
+Educational only. The salary rules are a simplified version of the CBA, and the ML model
 is a within-season regression, not a forecasting system. See [Limitations](#limitations).
 
 - **Backend:** FastAPI + Pydantic, pandas, 10 routes, CSV player pool with an mtime-keyed cache.
@@ -16,7 +16,7 @@ is a within-season regression, not a forecasting system. See [Limitations](#limi
 ```
 webapp.py                    FastAPI app: 10 routes, pool caching, dependency injection
 trade_logic.py               Pool enrichment, player resolution, analyze_trade()
-cba_rules.py                 Three aggregation-band presets
+cba_rules.py                 Salary matching by apron tier
 picks.py                     Draft-pick catalog with a future-year discount
 season_utils.py              Calendar to NBA season id / league year
 value_stats.py               NBA.com value stats and the small-sample adjustment
@@ -24,7 +24,7 @@ fetch_nba_league_stats.py    Build data/players.csv from the NBA Stats API
 merge_bref_salaries.py       Merge contract dollars into that CSV
 salary_data.py               Basketball-Reference contract parsing used by the above
 ml/train_predict_pie.py     Offline training; writes scores CSV, metrics JSON, joblib
-tests/                       60 pytest cases across 10 files
+tests/                       83 pytest cases across 10 files
 frontend/                    React + Vite UI (built to frontend/dist)
 data/                        players.csv, ml_player_scores.csv
 artifacts/                   ml_metrics.json, ml_pie_model.joblib
@@ -39,7 +39,7 @@ scripts/experimental/        Archived notebook exports; nothing imports them
 | `webapp.py` | Routes under `/api/*`; serves the built React app at `GET /` and mounts `frontend/dist/assets`. `get_player_pool()` is a FastAPI dependency so tests can inject a synthetic pool. |
 | `trade_logic.py` | Load CSV → `enrich_player_pool` (heuristic scores + merge `data/ml_player_scores.csv`) → `analyze_trade` (heuristic and ML package totals). |
 | `ml/train_predict_pie.py` | Offline only: 60/20/20 split, Ridge vs Random Forest, two baselines, cross-validation, coefficients, permutation importance. |
-| `cba_rules.py` | Three preset aggregation bands. Not a CBA simulator. |
+| `cba_rules.py` | Limit on incoming salary for each apron tier. Not a CBA simulator. |
 | `picks.py` | Static pick catalog plus a future-year discount. |
 | `season_utils.py` | Calendar-derived NBA season id and league year. |
 | `value_stats.py` | Replacement levels and the minutes adjustment shared by the app and the training script. |
@@ -51,7 +51,8 @@ scripts/experimental/        Archived notebook exports; nothing imports them
    team disambiguation, falling back to a Unicode-normalized match.
 2. Salary for matching: `aggregation_salary_mm`, which defaults to the cap hit but can be
    overridden per player with `match_salary_mm` for BYC / poison-pill cases.
-3. Legality, per side: `outgoing <= incoming * multiplier + cushion`.
+3. Legality, per side: incoming salary must be within the limit set by outgoing salary
+   (see [Salary matching](#salary-matching)).
 4. Heuristic trade value: sum of `trade_value_score` (62% talent, 38% contract) plus pick values.
 5. ML trade value, when `data/ml_player_scores.csv` exists: sum of per-player
    `ml_value_score`; picks still use the catalog. The API returns both verdicts.
@@ -90,6 +91,30 @@ constant. Scores use the adjusted values; the API returns the raw `net_rating` a
 
 Contract efficiency also treats any salary below $2.3M, about the 2025-26 veteran-minimum
 cap charge, as $2.3M, so part-season and two-way pay does not look like a huge bargain.
+
+### Salary matching
+
+A team's outgoing salary limits what it can take back. The tier is the team's position
+**after** the trade, and you choose it; the app does not have team payrolls.
+
+| Tier | Most it can take back |
+|---|---|
+| Below first apron | The larger of (a) 125% + $0.25M and (b) the smaller of 200% + $0.25M and outgoing + the seasonal allowance |
+| Over first apron | 100% of outgoing |
+| Over second apron | 100% of outgoing, and outgoing salaries cannot be combined: each incoming player must fit under one outgoing player's salary |
+
+| Season | `league_year` | Allowance | First apron | Second apron |
+|---|---|---|---|---|
+| 2025-26 | 2026 | $8.527M | $195.945M | $207.824M |
+| 2026-27 | 2027 | $9.096M | $209.015M | $221.686M |
+
+Other league years use the nearest season's allowance.
+
+Sources: [NBA/NBPA CBA key points](https://s3.documentcloud.org/documents/23796130/nba-cba-keypoints.pdf),
+[The CBA Guide on traded player exceptions](https://cbaguide.com/transactions/trades/tpe/),
+[NBA.com 2026-27 cap figures](https://www.nba.com/news/2026-27-salary-cap), and Hoops Rumors for
+[2025-26](https://www.hoopsrumors.com/2025/06/salary-cap-tax-line-set-for-2025-26-nba-season.html) and
+[2026-27](https://www.hoopsrumors.com/2026/06/salary-cap-tax-line-set-for-2026-27-nba-season.html).
 
 ### Heuristic vs offline ML
 
@@ -185,7 +210,8 @@ barely register, so the model is close to blind on defense.
 
 ## Limitations
 
-- Salary matching uses three preset bands. It does not model exceptions, BYC, sign-and-trade
+- Salary matching covers the three apron tiers only. It does not model cap room, minimum or
+  mid-level exceptions, previously generated trade exceptions, hard caps, BYC, sign-and-trade
   restrictions, real team cap sheets, or multi-team steps.
 - The API does not use live NBA data. `data/players.csv` is a static snapshot.
 - The ML model is a single-season cross-section with a random split, so it measures
@@ -252,7 +278,7 @@ uvicorn webapp:app --host 127.0.0.1 --port 8000   # http://127.0.0.1:8000
 pytest tests/ -q
 ```
 
-60 tests across 10 files. They cover aggregation-band boundaries, pick catalog filtering and
+83 tests across 10 files. They cover salary-matching limits for each apron tier, pick catalog filtering and
 decay, season rollover, player resolution including duplicate names and Unicode fallback,
 HTTP 400 paths, the ML CSV merge, and a full offline training run against
 `tests/fixtures/ml_training_tiny.csv` with schema assertions on the baselines, the
@@ -273,16 +299,16 @@ pytest tests/ -q --cov=. --cov-report=term-missing --cov-config=.coveragerc
 
 | Module | Coverage |
 |---|---|
-| `cba_rules.py` | 100% |
+| `cba_rules.py` | 97% |
 | `season_utils.py` | 100% |
 | `picks.py` | 97% |
 | `value_stats.py` | 100% |
 | `trade_logic.py` | 88% |
-| `ml/train_predict_pie.py` | 79% |
+| `ml/train_predict_pie.py` | 80% |
 | `fetch_nba_league_stats.py` | 73% |
-| `webapp.py` | 51% |
+| `webapp.py` | 52% |
 | `merge_bref_salaries.py`, `salary_data.py` | 0% |
-| **Repo total** | **67%** |
+| **Repo total** | **68%** |
 
 The salary-merge scripts have no tests; they hit the network and are run by hand. The stats
 fetch is tested with canned responses, not against NBA.com.
