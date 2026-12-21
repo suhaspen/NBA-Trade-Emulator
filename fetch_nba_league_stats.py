@@ -5,7 +5,7 @@ Use this when Basketball-Reference blocks you with HTTP 403. The league stats
 endpoint is official NBA data and is usually reachable from the same machine.
 
 Limitations vs the BRef pipeline:
-  - No salary or contract length: ``salary_2023_24`` / years are left blank (0 in the app).
+  - No salary or contract length: ``salary_2023_24`` / years are left blank (shown as unknown in the app).
     Merge salaries later from a spreadsheet or another allowed source if you need cap math.
 
 Run (from project root):
@@ -27,6 +27,7 @@ from pathlib import Path
 import pandas as pd
 from nba_api.stats.endpoints import leaguedashplayerstats
 
+from salary_data import record_data_season
 from season_utils import nba_season_id
 
 # NBA.com uses a few abbreviations that differ from Basketball-Reference.
@@ -145,8 +146,9 @@ def main() -> None:
     df = build_player_table(season)
     OUT_CSV.parent.mkdir(parents=True, exist_ok=True)
     df.to_csv(OUT_CSV, index=False)
+    record_data_season(OUT_CSV, stats_season=season)
     print(f"Wrote {OUT_CSV.resolve()}  ({len(df)} players)")
-    print("Note: salaries are blank — trade salary checks will be 0 until you merge contract data.")
+    print("Note: salaries are blank — the app shows them as unknown until you merge contract data.")
 
 
 if __name__ == "__main__":
