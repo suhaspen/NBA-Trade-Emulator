@@ -4,7 +4,13 @@ const json = <T>(r: Response): Promise<T> => {
 };
 
 export async function getSeasonConfig() {
-  return json<{ nba_season_id: string; league_year_end: number }>(await fetch("/api/season-config"));
+  return json<{
+    nba_season_id: string;
+    league_year_end: number;
+    /** Season the bundled CSV covers; null when not recorded */
+    stats_season: string | null;
+    salary_season: string | null;
+  }>(await fetch("/api/season-config"));
 }
 
 export async function getMlMetrics() {
@@ -60,7 +66,8 @@ export type RosterPlayer = {
   trade_value_score: number;
   talent_score: number;
   contract_value_score: number;
-  salary_mm: number;
+  /** null when no contract was found; never treat as $0 */
+  salary_mm: number | null;
   player_id?: number;
   /** Offline ML 0–100 (VORP regression); optional */
   ml_value_score?: number;

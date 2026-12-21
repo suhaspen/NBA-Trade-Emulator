@@ -17,6 +17,7 @@ import { teamOptionLabel } from "./teamMeta";
 
 export default function App() {
   const [leagueYear, setLeagueYear] = useState(2025);
+  const [dataNote, setDataNote] = useState("");
   const [brackets, setBrackets] = useState<
     Array<{ id: string; short_label: string; multiplier: number; cushion_mm: number }>
   >([]);
@@ -54,7 +55,10 @@ export default function App() {
 
   useEffect(() => {
     getSeasonConfig()
-      .then((c) => setLeagueYear(c.league_year_end))
+      .then((c) => {
+        setLeagueYear(c.league_year_end);
+        setDataNote(staleDataNote(c));
+      })
       .catch(() => {});
   }, []);
 
@@ -322,6 +326,11 @@ export default function App() {
                 <span className="font-medium text-ink2">Season end year</span> filters draft picks to future classes
                 only.
               </p>
+              {dataNote && (
+                <p className="mt-2 text-xs text-amber-300" role="status">
+                  {dataNote}
+                </p>
+              )}
             </div>
             <label className="flex flex-col gap-1.5 text-sm">
               <span className="font-medium text-muted">Season end year (pick TV)</span>
@@ -422,6 +431,15 @@ export default function App() {
       </main>
     </div>
   );
+}
+
+/** Empty when the data matches the current season or its season was not recorded. */
+function staleDataNote(c: Awaited<ReturnType<typeof getSeasonConfig>>): string {
+  const old = [
+    c.stats_season && c.stats_season !== c.nba_season_id ? `stats are from ${c.stats_season}` : "",
+    c.salary_season && c.salary_season !== c.nba_season_id ? `salaries are from ${c.salary_season}` : "",
+  ].filter(Boolean);
+  return old.length > 0 ? `It is now ${c.nba_season_id}, but player ${old.join(" and ")}.` : "";
 }
 
 function SidePanel({
@@ -538,7 +556,7 @@ function SidePanel({
             {rosterWithIds.map((p) => (
               <option key={p.player_id} value={String(p.player_id)}>
                 {p.player_name} · H {p.trade_value_score}
-                {p.ml_value_score != null ? ` · ML ${p.ml_value_score}` : ""} · ${p.salary_mm}M
+                {p.ml_value_score != null ? ` · ML ${p.ml_value_score}` : ""} · {p.salary_mm != null ? `$${p.salary_mm}M` : "salary unknown"}
               </option>
             ))}
           </select>

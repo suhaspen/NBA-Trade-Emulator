@@ -104,8 +104,10 @@ jobs:
 
           def first_id(team):
               players = get(f"/api/players?team={team}&roster=true")["players"]
-              ids = [p["player_id"] for p in players if p.get("player_id") is not None]
-              assert ids, f"no player_id rows for {team}"
+              # An unknown salary (null) makes trade_legal null by design, so pick known ones.
+              ids = [p["player_id"] for p in players
+                     if p.get("player_id") is not None and p.get("salary_mm") is not None]
+              assert ids, f"no player_id rows with a known salary for {team}"
               return ids[0]
 
           a, b = teams[0], teams[1]
