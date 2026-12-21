@@ -19,14 +19,15 @@ trade_logic.py               Pool enrichment, player resolution, analyze_trade()
 cba_rules.py                 Salary matching by apron tier
 picks.py                     Draft picks: who holds which first, expiry, future-year discount
 season_utils.py              Calendar to NBA season id / league year
+value_stats.py               NBA.com value stats and the small-sample adjustment
 fetch_nba_league_stats.py    Build data/players.csv from the NBA Stats API
 merge_bref_salaries.py       Merge contract dollars into that CSV
 salary_data.py               Basketball-Reference contract parsing used by the above
-ml/train_predict_vorp.py     Offline training; writes scores CSV, metrics JSON, joblib
-tests/                       123 pytest cases across 10 files
+ml/train_predict_pie.py      Offline training; writes scores CSV, metrics JSON, joblib
+tests/                       137 pytest cases across 11 files
 frontend/                    React + Vite UI (built to frontend/dist)
 data/                        players.csv, ml_player_scores.csv
-artifacts/                   ml_metrics.json, ml_vorp_model.joblib
+artifacts/                   ml_metrics.json, ml_pie_model.joblib
 scripts/experimental/        Archived notebook exports; nothing imports them
 .github/workflows/ci.yml     Three CI jobs: backend, frontend, docker
 ```
@@ -37,10 +38,11 @@ scripts/experimental/        Archived notebook exports; nothing imports them
 |---|---|
 | `webapp.py` | Routes under `/api/*`; serves the built React app at `GET /` and mounts `frontend/dist/assets`. `get_player_pool()` is a FastAPI dependency so tests can inject a synthetic pool. |
 | `trade_logic.py` | Load CSV → `enrich_player_pool` (heuristic scores + merge `data/ml_player_scores.csv`) → `analyze_trade` (heuristic and ML package totals). |
-| `ml/train_predict_vorp.py` | Offline only: 60/20/20 split, Ridge vs Random Forest, two baselines, cross-validation, coefficients, permutation importance. |
+| `ml/train_predict_pie.py` | Offline only: 60/20/20 split, Ridge vs Random Forest, two baselines, cross-validation, coefficients, permutation importance. |
 | `cba_rules.py` | Limit on incoming salary for each apron tier. Not a CBA simulator. |
 | `picks.py` | Generic pick presets, a table of which team holds which first, date-based expiry, a future-year discount, and the picks the balancing tips may suggest. |
 | `season_utils.py` | Calendar-derived NBA season id and league year. |
+| `value_stats.py` | Replacement levels and the minutes adjustment shared by the app and the training script. |
 | `scripts/experimental/` | Archived notebook exports. Not imported by the app, not in the Docker image, not run by CI. See that directory's README. |
 
 ### How trade analysis works
@@ -54,6 +56,41 @@ scripts/experimental/        Archived notebook exports; nothing imports them
 4. Heuristic trade value: sum of `trade_value_score` (62% talent, 38% contract) plus pick values.
 5. ML trade value, when `data/ml_player_scores.csv` exists: sum of per-player
    `ml_value_score`; picks still use the catalog. The API returns both verdicts.
+
+### Value stats
+
+The bundled data comes from NBA.com, which does not publish BPM, VORP or win shares.
+Earlier versions of this repo stored net rating as `bpm` and PIE × 40 as `vorp`, and
+described the model as predicting VORP. That was wrong. The columns now carry their real
+names, and a CSV with the old names is rejected with an error.
+
+| Column | What it is |
+|---|---|
+| `net_rating` | Team point margin per 100 possessions with the player on court. Depends heavily on teammates. |
+| `pie` | Player Impact Estimate: the player's share of box-score events in his games, as a fraction. About 0.10 is average. |
+| `off_rating`, `def_rating` | The two halves of net rating. Lower `def_rating` is better. |
+
+Real BPM and VORP are published by Basketball-Reference, but Sports Reference's
+[data use policy](https://www.sports-reference.com/data_use.html) rules out building tools
+on data scraped from its sites. No licensed alternative was found.
+
+**Small samples.** Both rates are unstable over few minutes: the raw data has a +80 net
+rating from one 7-minute game. Each rate is averaged with a replacement-level value,
+weighted by minutes:
+
+`adjusted = (minutes × observed + K × replacement) / (minutes + K)`
+
+| Stat | Replacement level | K (minutes) |
+|---|---|---|
+| `pie` | 0.077 | 100 |
+| `net_rating` | −4.1 | 300 |
+
+Replacement levels are the minutes-weighted averages of players under 500 minutes. K is a
+rough fit of noise against between-player spread on the bundled data, not a published
+constant. Scores use the adjusted values; the API returns the raw `net_rating` and `pie`.
+
+Contract efficiency also treats any salary below $2.3M, about the 2025-26 veteran-minimum
+cap charge, as $2.3M, so part-season and two-way pay does not look like a huge bargain.
 
 ### Salary matching
 
@@ -83,8 +120,8 @@ Sources: [NBA/NBPA CBA key points](https://s3.documentcloud.org/documents/237961
 
 | | Heuristic `trade_value_score` | Offline ML `ml_value_score` |
 |---|---|---|
-| Where computed | Every `enrich_player_pool` call | Precomputed by `python -m ml.train_predict_vorp` |
-| What it is | Talent and contract blend, rule-based | Ridge regression on VORP, box/minutes/salary features |
+| Where computed | Every `enrich_player_pool` call | Precomputed by `python -m ml.train_predict_pie` |
+| What it is | Talent and contract blend, rule-based | Ridge regression on PIE, box/minutes/salary features |
 | Live inference | Not a model | No — scores are merged from CSV |
 
 `trade_value_hybrid` is 50% heuristic and 50% ML when an ML row exists.
@@ -100,7 +137,7 @@ generic second-round and swap presets. Without `team` it lists generic presets o
   so June 26 is used as an estimate.
 - **Ownership** of firsts for 2027 to 2033 is a hand-checked snapshot dated 2026-12-21, from
   RealGM, ESPN and MassiveBall (links in `picks.py`). It does not update itself: refresh
-  `OW10IRSTS`, `ACQUIRED_FIRSTS` and `OWNERSHIP_AS_OF` after trades, and add a year after
+  `OWN_FIRSTS`, `ACQUIRED_FIRSTS` and `OWNERSHIP_AS_OF` after trades, and add a year after
   each draft.
 - **Uncertain picks are marked.** Picks with protections or swap rights, or on which sources
   conflict, are labelled "conditional" and valued at 70% of a clean first. That 70% is a
@@ -118,32 +155,39 @@ firsts was not confirmed; the tips treat those years as having no first.
 ## ML training
 
 ```bash
-python -m ml.train_predict_vorp
-python -m ml.train_predict_vorp --input data/players.csv --seed 42
+python -m ml.train_predict_pie
+python -m ml.train_predict_pie --input data/players.csv --seed 42
 ```
 
-Reads `data/players.csv`, drops rows without `vorp`, and uses 11 features: age, pts, ast,
+Reads `data/players.csv`, keeps players with at least 500 minutes for
+fitting and testing, and uses 11 features: age, pts, ast,
 reb, stl, blk, ts_pct, games_played, min_per_game, salary_mm, contract_years_remaining.
 
-**BPM, VORP, WS, PER, OBPM, and DBPM are deliberately excluded from the feature set.** The
-target is VORP, and those columns would make the problem trivial.
+**Net, offensive and defensive rating are deliberately excluded from the feature set.** The
+target is PIE, so the model sees only box stats, minutes, age and contract.
 
-Split is 60/20/20 (343/115/115 on the bundled data). Ridge and Random Forest are both fit
+Split is 60/20/20 (220/73/74 on the bundled data). Ridge and Random Forest are both fit
 on train only; the model is chosen on **validation** MAE; test metrics are locked from the
 train-only fits. The winner is then refit on train+val to generate the deployed scores.
 
+Blank salaries count as unknown: the pipeline fills them with the training median, not $0.
+
+All 573 players get a score. Each prediction goes through the same minutes adjustment as
+`pie`, so low-minute players end up near replacement level.
+
 ### Outputs
 
-- `data/ml_player_scores.csv` — `player_id`, `ml_vorp_predicted`, `ml_value_score`
+- `data/ml_player_scores.csv` — `player_id`, `ml_pie_predicted`, `ml_value_score`
   (0–100 min–max over the full prediction set, for display).
-- `artifacts/ml_vorp_model.joblib` — the fitted pipeline.
+- `artifacts/ml_pie_model.joblib` — the fitted pipeline.
 - `artifacts/ml_metrics.json` — see below.
 
 ### What is in `ml_metrics.json`
 
 | Key | Contents |
 |---|---|
-| `n_rows_used`, `n_train`, `n_val`, `n_test` | Split sizes. |
+| `n_rows_scored`, `n_rows_used`, `n_train`, `n_val`, `n_test` | Players scored, players over the minutes cutoff, and split sizes. |
+| `target_units`, `min_training_minutes` | Units of the target and the minutes cutoff. |
 | `ridge_validation`, `ridge_test`, `random_forest_validation`, `random_forest_test` | MAE, RMSE, R² for each model on each split. |
 | `chosen_model` | Which model won on validation MAE. |
 | `baseline_mean_test` | `DummyRegressor(strategy="mean")`, fit on train, scored on the same test set. |
@@ -155,36 +199,40 @@ train-only fits. The winner is then refit on train+val to generate the deployed 
 
 ### Results on the bundled data
 
-573 players. Ridge chosen. Test **MAE 0.51 VORP**, **R² 0.61**.
+367 players with 500+ minutes, from the 2025-26 snapshot in `data/players.csv`. Ridge
+chosen. Test **MAE 0.0076 PIE** (0.76 points on NBA.com's percentage scale), **R² 0.93**.
 
-| Model | Test MAE |
+| Model | Test MAE (PIE) |
 |---|---|
-| Mean baseline | 1.13 |
-| `min_per_game` only | 0.94 |
-| **Ridge (selected)** | **0.51** |
+| Mean baseline | 0.0287 |
+| `min_per_game` only | 0.0221 |
+| Random Forest | 0.0114 |
+| **Ridge (selected)** | **0.0076** |
 
-That is a **54.8% MAE reduction over the mean baseline**. Five-fold CV on the training
-split gives **0.52 ± 0.08**, so the test figure is not a lucky split.
+That is a **73.6% MAE reduction over the mean baseline**. Five-fold CV on the training
+split gives **0.0070 ± 0.0008**. Over 20 different random splits, test R² averaged 0.90 and
+ranged from 0.85 to 0.94, so the headline split is slightly on the lucky side.
 
-Top features by permutation importance (MAE increase when shuffled): `min_per_game` 1.00,
-`pts` 0.88, `ts_pct` 0.46, `reb` 0.45, `ast` 0.31.
+**Do not read R² 0.93 as predictive skill.** PIE is calculated from the same box score the
+features come from, so the model is mostly re-deriving a formula. The figure is higher than
+the 0.61 reported before because players with few minutes, whose PIE is mostly noise, are no
+longer in the training or test data. The two numbers cover different players and are not a
+like-for-like improvement.
 
-**Reading the coefficients.** `min_per_game` has the largest standardized Ridge
-coefficient, but it is **negative** (−1.40) even though minutes correlate *positively*
-with VORP on their own (+0.81 standardized, r = +0.47). This is a units artifact, not a
-finding that minutes hurt: VORP is built from a per-possession rate, while `pts`/`ast`/`reb`
-are per-game counting stats, which are roughly rate × minutes. A linear model recovers the
-rate by pairing positive counting-stat coefficients with a negative minutes term. The
-correct reading is that at fixed per-game production, needing more minutes to get there
-means lower per-minute efficiency.
+Top features by permutation importance (MAE increase when shuffled): `pts` 0.027,
+`min_per_game` 0.022, `reb` 0.011, `ast` 0.007, `ts_pct` 0.003.
 
-Note also that `min_per_game` correlates 0.88 with `pts` and 0.70–0.72 with `reb`/`ast`.
-Under collinearity that strong, individual coefficients are not stable attributions, which
-is why permutation importance is reported alongside them.
+**Reading the coefficients.** `min_per_game` has a **negative** standardized Ridge
+coefficient (−0.023) even though minutes correlate *positively* with PIE on their own
+(r = +0.53). This is a units artifact, not a finding that minutes hurt: PIE is a rate,
+while `pts`/`ast`/`reb` are per-game counting stats, roughly rate × minutes. At fixed
+per-game production, needing more minutes to get there means lower per-minute output.
 
-Two other results worth stating: `salary_mm` contributes essentially nothing once box
-stats are present (coefficient −0.05, despite r = +0.45 on its own), and defensive box
-stats barely register (`stl` +0.15, `blk` +0.06), so the model is close to blind on defense.
+`min_per_game` also correlates 0.86 with `pts`, so individual coefficients are not stable
+attributions, which is why permutation importance is reported alongside them.
+
+`salary_mm` contributes almost nothing once box stats are present, and `stl` and `blk`
+barely register, so the model is close to blind on defense.
 
 ## Limitations
 
@@ -194,10 +242,11 @@ stats barely register (`stl` +0.15, `blk` +0.06), so the model is close to blind
 - The API does not use live NBA data. `data/players.csv` is a static snapshot.
 - The ML model is a single-season cross-section with a random split, so it measures
   within-season fit, not forecasting. There is no walk-forward validation in the repo.
-- VORP derives from BPM, which is itself fit on box-score stats. Excluding BPM/VORP/WS
-  removes the trivial path, but the remaining box features still partly reconstruct the
-  target's own construction. Treat R² 0.61 as "box-score signal explains most of VORP,"
-  not as predictive power.
+- PIE and net rating are not BPM or VORP. PIE gives little credit for defense, and net
+  rating reflects teammates, so role players on strong teams score high.
+- PIE is itself built from box-score stats, so the model partly reconstructs its target.
+- The heuristic rewards cheap contracts strongly: a productive minimum-salary player can
+  rank next to a star on a maximum contract.
 - Trade fairness is a linear sum of scores, not market pricing.
 
 ## Prerequisites
@@ -255,14 +304,16 @@ uvicorn webapp:app --host 127.0.0.1 --port 8000   # http://127.0.0.1:8000
 pytest tests/ -q
 ```
 
-123 tests across 10 files. They cover salary-matching limits for each apron tier, pick ownership, expiry and
+137 tests across 11 files. They cover salary-matching limits for each apron tier, pick ownership, expiry and
 decay, season rollover, player resolution including duplicate names and Unicode fallback,
 HTTP 400 paths, the ML CSV merge, and a full offline training run against
 `tests/fixtures/ml_training_tiny.csv` with schema assertions on the baselines, the
 cross-validation block, the coefficients, and permutation importance.
 
 API tests inject a synthetic pool through `app.dependency_overrides[get_player_pool]`, so
-they need no real data and touch no disk.
+they need no real data and touch no disk. `tests/test_value_stats.py` covers the column
+names, the small-sample adjustment, and that no player under 250 minutes reaches the top 20
+of any ranking in the bundled data.
 
 ### Coverage
 
@@ -274,17 +325,19 @@ pytest tests/ -q --cov=. --cov-report=term-missing --cov-config=.coveragerc
 
 | Module | Coverage |
 |---|---|
-| `cba_rules.py` | 100% |
+| `cba_rules.py` | 97% |
 | `season_utils.py` | 100% |
 | `picks.py` | 100% |
-| `trade_logic.py` | 87% |
-| `ml/train_predict_vorp.py` | 79% |
+| `value_stats.py` | 100% |
+| `trade_logic.py` | 89% |
+| `ml/train_predict_pie.py` | 80% |
+| `fetch_nba_league_stats.py` | 73% |
 | `webapp.py` | 52% |
-| **Application total** | **80%** |
-| `fetch_nba_league_stats.py`, `merge_bref_salaries.py`, `salary_data.py` | 0% |
-| **Repo total including those** | **61%** |
+| `merge_bref_salaries.py`, `salary_data.py` | 0% |
+| **Repo total** | **71%** |
 
-The offline data-refresh scripts have no tests; they hit the network and are run by hand.
+The salary-merge scripts have no tests; they hit the network and are run by hand. The stats
+fetch is tested with canned responses, not against NBA.com.
 
 Known gaps, stated rather than papered over:
 
@@ -294,7 +347,7 @@ Known gaps, stated rather than papered over:
 - Draft-pick valuation is covered end-to-end by `tests/test_pick_valuation.py`, including
   the expiry boundary: `draft_year == league_year` is valid at full value, anything earlier
   (or any draft that is over by today's date) raises `ValueError` and surfaces as a 400.
-- The uncovered part of `ml/train_predict_vorp.py` is almost entirely `main()`, the CLI
+- The uncovered part of `ml/train_predict_pie.py` is almost entirely `main()`, the CLI
   entry point; `train_and_export()` itself is covered.
 
 ## CI
@@ -321,7 +374,7 @@ docker run --rm -p 8000:8000 nba-trade-emulator
 
 Multi-stage: `node:20-alpine` builds the React bundle, then `python:3.12-slim` runs
 uvicorn and serves that bundle, so the whole app is on port 8000 with no Node at runtime.
-The image contains `webapp.py` and its four local modules, `ml/`, `artifacts/`, `data/`,
+The image contains `webapp.py` and its five local modules, `ml/`, `artifacts/`, `data/`,
 and `frontend/dist`.
 
 ## Refreshing player data
@@ -329,7 +382,7 @@ and `frontend/dist`.
 ```bash
 python fetch_nba_league_stats.py     # stats -> data/players.csv (salaries blank)
 python merge_bref_salaries.py        # merge contract dollars into that CSV
-python -m ml.train_predict_vorp      # regenerate ML scores so columns stay aligned
+python -m ml.train_predict_pie      # regenerate ML scores so columns stay aligned
 ```
 
 At runtime, `POST /api/reload-pool` (or the UI's "Reload data") clears the cache so the

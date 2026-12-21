@@ -15,7 +15,7 @@ ENV PYTHONUNBUFFERED=1
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY webapp.py trade_logic.py cba_rules.py picks.py season_utils.py ./
+COPY webapp.py trade_logic.py cba_rules.py picks.py season_utils.py value_stats.py ./
 COPY ml ./ml
 COPY artifacts ./artifacts
 COPY data ./data
