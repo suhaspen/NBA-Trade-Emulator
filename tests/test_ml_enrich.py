@@ -16,7 +16,7 @@ def test_load_ml_score_lookup_missing_file(monkeypatch, tmp_path):
 def test_enrich_merges_ml_scores(monkeypatch, tmp_path):
     p = tmp_path / "scores.csv"
     p.write_text(
-        "player_id,ml_vorp_predicted,ml_value_score\n"
+        "player_id,ml_pie_predicted,ml_value_score\n"
         "101,2.5,88.5\n"
         "202,1.0,42.0\n",
         encoding="utf-8",

@@ -160,7 +160,7 @@ def test_ml_totals_include_picks_at_heuristic_value(monkeypatch, tmp_path):
 
     scores = tmp_path / "ml.csv"
     scores.write_text(
-        "player_id,ml_vorp_predicted,ml_value_score\n101,3.0,95.0\n202,2.0,55.0\n",
+        "player_id,ml_pie_predicted,ml_value_score\n101,3.0,95.0\n202,2.0,55.0\n",
         encoding="utf-8",
     )
     monkeypatch.setenv("TRADE_EMULATOR_ML_SCORES", str(scores))
