@@ -33,12 +33,12 @@ export function ResultsView({
         <section className="rounded-2xl border border-white/[0.06] bg-surface/80 p-5 shadow-card backdrop-blur-sm">
           <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">Salary matching</h3>
           <dl className="mt-4 grid gap-2 text-sm sm:grid-cols-2">
-            <Stat k="Side A band" v={`${String(sal.team_a_band)} (${sal.team_a_multiplier}× + $${sal.team_a_cushion_mm}M)`} />
-            <Stat k="Side B band" v={`${String(sal.team_b_band)} (${sal.team_b_multiplier}× + $${sal.team_b_cushion_mm}M)`} />
+            <Stat k="Side A rule" v={`${String(sal.team_a_band)} (${sal.team_a_rule})`} />
+            <Stat k="Side B rule" v={`${String(sal.team_b_band)} (${sal.team_b_rule})`} />
             <Stat k={`${data.team_a_label} outgoing`} v={`$${sal.team_a_outgoing_mm}M`} />
             <Stat k={`${data.team_b_label} outgoing`} v={`$${sal.team_b_outgoing_mm}M`} />
-            <Stat k={`${data.team_a_label} max send`} v={`$${sal.team_a_max_outgoing_mm}M`} />
-            <Stat k={`${data.team_b_label} max send`} v={`$${sal.team_b_max_outgoing_mm}M`} />
+            <Stat k={`${data.team_a_label} max take back`} v={`$${sal.team_a_max_incoming_mm}M`} />
+            <Stat k={`${data.team_b_label} max take back`} v={`$${sal.team_b_max_incoming_mm}M`} />
           </dl>
           <p
             className={`mt-4 rounded-xl border px-3 py-3 text-sm leading-snug ${
@@ -47,7 +47,7 @@ export function ResultsView({
                 : "border-red-500/35 bg-red-500/10 text-red-200"
             }`}
           >
-            {String(sal.disclaimer ?? (legal ? "Bands satisfied on this model." : "At least one side fails its band."))}
+            {String(sal.disclaimer ?? (legal ? "Salary matching works on this model." : "At least one side takes back too much salary."))}
           </p>
         </section>
 
