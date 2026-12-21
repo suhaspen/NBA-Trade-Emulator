@@ -12,6 +12,7 @@ from ml.train_predict_pie import (
     FEATURE_COLS,
     MIN_TRAINING_MINUTES,
     PERMUTATION_REPEATS,
+    _prepare_frame,
     train_and_export,
 )
 
@@ -138,3 +139,19 @@ def test_one_game_wonder_does_not_top_the_ml_scores(tmp_path):
     train_and_export(src, tmp_path / "s.csv", tmp_path / "m.json", tmp_path / "m.joblib")
     scores = pd.read_csv(tmp_path / "s.csv").set_index("player_id")["ml_value_score"]
     assert scores[1] < 0.6 * scores[int(star["player_id"])]
+
+
+def test_unknown_salary_is_missing_not_free():
+    raw = pd.read_csv(FIXTURE)
+    raw.loc[0, ["salary_2023_24", "contract_years_remaining"]] = [None, 0]
+    out = _prepare_frame(raw)
+    assert out.loc[0, ["salary_mm", "contract_years_remaining"]].isna().all()
+    assert out["salary_mm"].isna().sum() == raw["salary_2023_24"].isna().sum()
+
+
+def test_trains_when_every_salary_is_blank(tmp_path):
+    """The stats fetch writes blank salaries until contracts are merged."""
+    src = tmp_path / "in.csv"
+    pd.read_csv(FIXTURE).assign(salary_2023_24=None).to_csv(src, index=False)
+    payload = train_and_export(src, tmp_path / "s.csv", tmp_path / "m.json", tmp_path / "m.joblib")
+    assert len(payload["ridge_coefficients"]) == len(FEATURE_COLS)

@@ -24,7 +24,7 @@ fetch_nba_league_stats.py    Build data/players.csv from the NBA Stats API
 merge_bref_salaries.py       Merge contract dollars into that CSV
 salary_data.py               Basketball-Reference contract parsing used by the above
 ml/train_predict_pie.py     Offline training; writes scores CSV, metrics JSON, joblib
-tests/                       58 pytest cases across 10 files
+tests/                       60 pytest cases across 10 files
 frontend/                    React + Vite UI (built to frontend/dist)
 data/                        players.csv, ml_player_scores.csv
 artifacts/                   ml_metrics.json, ml_pie_model.joblib
@@ -119,6 +119,8 @@ Split is 60/20/20 (220/73/74 on the bundled data). Ridge and Random Forest are b
 on train only; the model is chosen on **validation** MAE; test metrics are locked from the
 train-only fits. The winner is then refit on train+val to generate the deployed scores.
 
+Blank salaries count as unknown: the pipeline fills them with the training median, not $0.
+
 All 573 players get a score. Each prediction goes through the same minutes adjustment as
 `pie`, so low-minute players end up near replacement level.
 
@@ -153,7 +155,7 @@ chosen. Test **MAE 0.0076 PIE** (0.76 points on NBA.com's percentage scale), **R
 |---|---|
 | Mean baseline | 0.0287 |
 | `min_per_game` only | 0.0221 |
-| Random Forest | 0.0115 |
+| Random Forest | 0.0114 |
 | **Ridge (selected)** | **0.0076** |
 
 That is a **73.6% MAE reduction over the mean baseline**. Five-fold CV on the training
@@ -250,7 +252,7 @@ uvicorn webapp:app --host 127.0.0.1 --port 8000   # http://127.0.0.1:8000
 pytest tests/ -q
 ```
 
-58 tests across 10 files. They cover aggregation-band boundaries, pick catalog filtering and
+60 tests across 10 files. They cover aggregation-band boundaries, pick catalog filtering and
 decay, season rollover, player resolution including duplicate names and Unicode fallback,
 HTTP 400 paths, the ML CSV merge, and a full offline training run against
 `tests/fixtures/ml_training_tiny.csv` with schema assertions on the baselines, the
@@ -258,7 +260,7 @@ cross-validation block, the coefficients, and permutation importance.
 
 API tests inject a synthetic pool through `app.dependency_overrides[get_player_pool]`, so
 they need no real data and touch no disk. `tests/test_value_stats.py` covers the column
-names, the small-sample adjustment, and that no player under 500 minutes reaches the top 20
+names, the small-sample adjustment, and that no player under 250 minutes reaches the top 20
 of any ranking in the bundled data.
 
 ### Coverage

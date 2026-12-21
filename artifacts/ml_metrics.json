@@ -22,24 +22,24 @@
   "n_test": 74,
   "chosen_model": "ridge",
   "ridge_validation": {
-    "mae": 0.007277067497151614,
-    "rmse": 0.009149170364463853,
-    "r2": 0.8939039706117424
+    "mae": 0.007255353743177611,
+    "rmse": 0.009112423225988979,
+    "r2": 0.8947545167969292
   },
   "ridge_test": {
-    "mae": 0.007550819725159188,
-    "rmse": 0.009882863500612975,
-    "r2": 0.9281887646689675
+    "mae": 0.007573578911388023,
+    "rmse": 0.009871672786527133,
+    "r2": 0.9283513013709374
   },
   "random_forest_validation": {
-    "mae": 0.01066832694448698,
-    "rmse": 0.013597457045002958,
-    "r2": 0.7656574816099142
+    "mae": 0.010679734194280697,
+    "rmse": 0.013466858586175422,
+    "r2": 0.7701374072283589
   },
   "random_forest_test": {
-    "mae": 0.011536658866780371,
-    "rmse": 0.017445077524157245,
-    "r2": 0.7762450709221604
+    "mae": 0.01144751120841885,
+    "rmse": 0.017389715180789637,
+    "r2": 0.7776629999670023
   },
   "baseline_mean_test": {
     "mae": 0.02865257985257985,
@@ -52,20 +52,20 @@
     "r2": 0.25884695701784277,
     "feature": "min_per_game"
   },
-  "selected_vs_mean_baseline_mae_reduction_pct": 73.64698130496852,
+  "selected_vs_mean_baseline_mae_reduction_pct": 73.56754976216877,
   "cross_validation": {
     "model": "ridge",
     "folds": 5,
     "scoring": "neg_mean_absolute_error",
     "split": "train only",
-    "mae_mean": 0.0069993579413867,
-    "mae_std": 0.0008051188450186874,
+    "mae_mean": 0.007012267681305642,
+    "mae_std": 0.0007960349460187788,
     "mae_folds": [
-      0.00794603652739048,
-      0.007476568325712336,
-      0.007411427864889624,
-      0.00644330219163475,
-      0.005719454797306306
+      0.007936722697988518,
+      0.007471927375240269,
+      0.007440629384643835,
+      0.006477798851669273,
+      0.005734260096986315
     ]
   },
   "permutation_importance": {
@@ -77,116 +77,116 @@
     "features": [
       {
         "feature": "pts",
-        "mae_increase_mean": 0.027174721587837035,
-        "mae_increase_std": 0.002225787392554375
+        "mae_increase_mean": 0.027034884923413265,
+        "mae_increase_std": 0.0022207922996127704
       },
       {
         "feature": "min_per_game",
-        "mae_increase_mean": 0.022324912380975198,
-        "mae_increase_std": 0.0017320827716274208
+        "mae_increase_mean": 0.022530487906877367,
+        "mae_increase_std": 0.0017369485328669655
       },
       {
         "feature": "reb",
-        "mae_increase_mean": 0.011095149289144022,
-        "mae_increase_std": 0.001423476174062807
+        "mae_increase_mean": 0.010965906310236336,
+        "mae_increase_std": 0.0014005183585156155
       },
       {
         "feature": "ast",
-        "mae_increase_mean": 0.006568520402267827,
-        "mae_increase_std": 0.001216560187749088
+        "mae_increase_mean": 0.006465873515106224,
+        "mae_increase_std": 0.0012265269971352476
       },
       {
         "feature": "ts_pct",
-        "mae_increase_mean": 0.002901361286071391,
-        "mae_increase_std": 0.0005213038102698504
+        "mae_increase_mean": 0.002870973246283918,
+        "mae_increase_std": 0.0005218912528309372
       },
       {
         "feature": "stl",
-        "mae_increase_mean": 0.0009614878660486095,
-        "mae_increase_std": 0.0003089429753600214
+        "mae_increase_mean": 0.0009918534851468795,
+        "mae_increase_std": 0.00031895630638542014
       },
       {
         "feature": "blk",
-        "mae_increase_mean": 0.000728588213891718,
-        "mae_increase_std": 0.00032654080290377076
+        "mae_increase_mean": 0.0006276565756391614,
+        "mae_increase_std": 0.0003031915694167916
       },
       {
         "feature": "age",
-        "mae_increase_mean": 0.000352008141272456,
-        "mae_increase_std": 0.00021100847738673298
+        "mae_increase_mean": 0.0003483122312658136,
+        "mae_increase_std": 0.0002432342728196711
       },
       {
         "feature": "salary_mm",
-        "mae_increase_mean": 0.00023287722451066214,
-        "mae_increase_std": 0.00018910325311734835
+        "mae_increase_mean": 0.00014283588860409586,
+        "mae_increase_std": 0.00018339771289092234
       },
       {
         "feature": "contract_years_remaining",
-        "mae_increase_mean": -9.013086182867342e-06,
-        "mae_increase_std": 2.5096668753295655e-05
+        "mae_increase_mean": 1.1008082843902769e-05,
+        "mae_increase_std": 6.396831385203455e-05
       },
       {
         "feature": "games_played",
-        "mae_increase_mean": -7.023769868773135e-05,
-        "mae_increase_std": 4.013794328254002e-05
+        "mae_increase_mean": -6.147110334464206e-05,
+        "mae_increase_std": 3.69134947840331e-05
       }
     ]
   },
   "ridge_coefficients": [
     {
       "feature": "pts",
-      "coefficient": 0.02516932237295286,
-      "abs_coefficient": 0.02516932237295286
+      "coefficient": 0.02511549551711347,
+      "abs_coefficient": 0.02511549551711347
     },
     {
       "feature": "min_per_game",
-      "coefficient": -0.022656023913553678,
-      "abs_coefficient": 0.022656023913553678
+      "coefficient": -0.02292294762847124,
+      "abs_coefficient": 0.02292294762847124
     },
     {
       "feature": "reb",
-      "coefficient": 0.013973871030587936,
-      "abs_coefficient": 0.013973871030587936
+      "coefficient": 0.013975190469638084,
+      "abs_coefficient": 0.013975190469638084
     },
     {
       "feature": "ast",
-      "coefficient": 0.010249394470485293,
-      "abs_coefficient": 0.010249394470485293
+      "coefficient": 0.010185799479363555,
+      "abs_coefficient": 0.010185799479363555
     },
     {
       "feature": "ts_pct",
-      "coefficient": 0.0070425015981527405,
-      "abs_coefficient": 0.0070425015981527405
+      "coefficient": 0.007132114102529775,
+      "abs_coefficient": 0.007132114102529775
     },
     {
       "feature": "stl",
-      "coefficient": 0.0030918507498745845,
-      "abs_coefficient": 0.0030918507498745845
-    },
-    {
-      "feature": "salary_mm",
-      "coefficient": -0.002408859190114024,
-      "abs_coefficient": 0.002408859190114024
+      "coefficient": 0.0031681718702170104,
+      "abs_coefficient": 0.0031681718702170104
     },
     {
       "feature": "age",
-      "coefficient": 0.002299710986085541,
-      "abs_coefficient": 0.002299710986085541
+      "coefficient": 0.0024683669911114343,
+      "abs_coefficient": 0.0024683669911114343
+    },
+    {
+      "feature": "salary_mm",
+      "coefficient": -0.002289237016571934,
+      "abs_coefficient": 0.002289237016571934
     },
     {
       "feature": "blk",
-      "coefficient": 0.00210603818345113,
-      "abs_coefficient": 0.00210603818345113
-    },
-    {
-      "feature": "games_played",
-      "coefficient": 0.000496768707884039,
-      "abs_coefficient": 0.000496768707884039
+      "coefficient": 0.0020120721151044157,
+      "abs_coefficient": 0.0020120721151044157
     },
     {
       "feature": "contract_years_remaining",
-      "coefficient": 0.00022732155525624837,
-      "abs_coefficient": 0.00022732155525624837
+      "coefficient": 0.000854822839471733,
+      "abs_coefficient": 0.000854822839471733
+    },
+    {
+      "feature": "games_played",
+      "coefficient": 0.0005025018331541682,
+      "abs_coefficient": 0.0005025018331541682
     }
   ],
   "ridge_coefficients_note": "Standardized coefficients (train+val, the deployed model), sorted by absolute magnitude. StandardScaler runs upstream, so each value is the change in predicted PIE per 1 standard deviation of that feature and magnitudes are directly comparable.",

@@ -66,11 +66,14 @@ PERMUTATION_REPEATS = 10
 
 def _prepare_frame(df: pd.DataFrame) -> pd.DataFrame:
     out = df.copy()
-    sal = pd.to_numeric(out.get("salary_2023_24"), errors="coerce").fillna(0.0) / 1_000_000.0
-    out["salary_mm"] = sal
-    if "contract_years_remaining" not in out.columns:
-        out["contract_years_remaining"] = 0.0
-    out["contract_years_remaining"] = pd.to_numeric(out["contract_years_remaining"], errors="coerce").fillna(0.0)
+    # A blank salary means unknown, not free: leave it (and the contract length) missing so
+    # the pipeline's median imputer handles it.
+    for c in ("salary_2023_24", "contract_years_remaining"):
+        if c not in out.columns:
+            out[c] = np.nan
+        out[c] = pd.to_numeric(out[c], errors="coerce")
+    out["salary_mm"] = out["salary_2023_24"] / 1_000_000.0
+    out.loc[out["salary_mm"].isna(), "contract_years_remaining"] = np.nan
     for c in FEATURE_COLS:
         if c not in out.columns:
             out[c] = 0.0
@@ -84,7 +87,7 @@ def _prepare_frame(df: pd.DataFrame) -> pd.DataFrame:
 def _make_ridge() -> Pipeline:
     return Pipeline(
         steps=[
-            ("imputer", SimpleImputer(strategy="median")),
+            ("imputer", SimpleImputer(strategy="median", keep_empty_features=True)),
             ("scaler", StandardScaler()),
             ("model", Ridge(alpha=2.0)),
         ]
@@ -94,7 +97,7 @@ def _make_ridge() -> Pipeline:
 def _make_rf() -> Pipeline:
     return Pipeline(
         steps=[
-            ("imputer", SimpleImputer(strategy="median")),
+            ("imputer", SimpleImputer(strategy="median", keep_empty_features=True)),
             (
                 "model",
                 RandomForestRegressor(
@@ -113,7 +116,7 @@ def _make_mean_baseline() -> Pipeline:
     """Predict the training-set mean PIE regardless of input."""
     return Pipeline(
         steps=[
-            ("imputer", SimpleImputer(strategy="median")),
+            ("imputer", SimpleImputer(strategy="median", keep_empty_features=True)),
             ("model", DummyRegressor(strategy="mean")),
         ]
     )

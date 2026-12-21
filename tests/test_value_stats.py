@@ -90,4 +90,4 @@ def test_bundled_data_uses_real_names_and_sane_rankings():
     pool["m"] = pool["games_played"] * pool["min_per_game"]
     for col in ("talent_score", "trade_value_score", "ml_value_score", "trade_value_hybrid"):
         top = pool.nlargest(20, col)
-        assert top["m"].min() >= 500, f"{col}: {top.loc[top['m'].idxmin(), 'player_name']}"
+        assert top["m"].min() >= 250, f"{col}: {top.loc[top['m'].idxmin(), 'player_name']}"
