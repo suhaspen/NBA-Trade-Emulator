@@ -9,8 +9,16 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from cba_rules import get_band, side_is_legal
+from cba_rules import SideCheck, check_side, min_outgoing_mm
 from picks import PICK_CATALOG, resolve_pick
+from value_stats import (
+    NET_RATING_PRIOR_MINUTES,
+    adjusted_net_rating,
+    adjusted_pie,
+    require_value_columns,
+    shrink_to_replacement,
+    total_minutes,
+)
 
 # Distinct series colors for charts (high contrast, color-blind friendly lean).
 CHART_PALETTE = [
@@ -23,6 +31,10 @@ CHART_PALETTE = [
 ]
 PACKAGE_COLOR_A = "#0891b2"
 PACKAGE_COLOR_B = "#4f46e5"
+
+# About the 2025-26 veteran-minimum cap charge. Salaries below it are two-way or
+# part-season deals, so dividing by them overstates how good the contract is.
+MIN_SALARY_FOR_EFFICIENCY_MM = 2.3
 
 RADAR_LABELS = [
     "Scoring",
@@ -65,7 +77,7 @@ def load_ml_score_lookup() -> pd.DataFrame | None:
     m["player_id"] = pd.to_numeric(m["player_id"], errors="coerce").astype("Int64")
     m = m.dropna(subset=["player_id"])
     m["player_id"] = m["player_id"].astype(int)
-    keep = ["player_id", "ml_vorp_predicted", "ml_value_score"]
+    keep = ["player_id", "ml_pie_predicted", "ml_value_score"]
     for c in keep:
         if c not in m.columns:
             return None
@@ -79,7 +91,19 @@ def enrich_player_pool(raw: pd.DataFrame) -> pd.DataFrame:
     ``salary_mm`` is NaN when the salary is unknown. Nobody plays for $0, so a blank or
     non-positive cell means the contract was never found, not that the player is free.
     """
+    require_value_columns(raw)
     df = raw.copy()
+
+    minutes = total_minutes(df)
+    df["minutes"] = minutes
+    df["net_rating_adj"] = adjusted_net_rating(df["net_rating"], minutes)
+    df["pie_adj"] = adjusted_pie(df["pie"], minutes)
+    # Same treatment as net rating, which is off_rating minus def_rating.
+    def_rating = _safe_series(df, "def_rating", np.nan)
+    league_def = float(def_rating.median()) if def_rating.notna().any() else 0.0
+    df["def_rating_adj"] = shrink_to_replacement(
+        def_rating, minutes, league_def, NET_RATING_PRIOR_MINUTES
+    )
 
     sal = _safe_series(df, "salary_2023_24", np.nan)
     df["salary_mm"] = sal.where(sal > 0) / 1_000_000.0
@@ -90,18 +114,16 @@ def enrich_player_pool(raw: pd.DataFrame) -> pd.DataFrame:
     age = _safe_series(df, "age", 26.0)
     df["age_multiplier"] = np.clip(1.15 - (age - 22) * 0.018, 0.55, 1.15)
 
-    yrs = _safe_series(df, "contract_years_remaining", 1.0)
-    tv_proxy = _safe_series(df, "bpm") * 2.5 + _safe_series(df, "vorp") * 5.0
+    tv_proxy = df["net_rating_adj"] * 2.5 + df["pie_adj"] * 200.0
     # Unknown salaries stay NaN here and take the pool median below, i.e. a neutral contract.
-    eff = (tv_proxy / df["salary_mm"]).replace([np.inf, -np.inf], np.nan)
+    sal_m = df["salary_mm"].clip(lower=MIN_SALARY_FOR_EFFICIENCY_MM)
+    eff = (tv_proxy / sal_m).replace([np.inf, -np.inf], np.nan)
     med = float(eff.median(skipna=True)) if eff.notna().any() else 1.0
     ce = eff.fillna(med).clip(0.05, 50.0)
     df["contract_efficiency"] = ce
 
-    bpm = _safe_series(df, "bpm")
-    vorp = _safe_series(df, "vorp")
     pts = _safe_series(df, "pts")
-    ws = _safe_series(df, "ws")
+    pie_volume = (df["pie_adj"] * gp).clip(lower=0.0)
 
     def _norm(s: pd.Series) -> pd.Series:
         lo, hi = float(s.min()), float(s.max())
@@ -111,10 +133,10 @@ def enrich_player_pool(raw: pd.DataFrame) -> pd.DataFrame:
 
     # On-court “talent” vs contract / durability — reported separately + blended
     talent_comp = (
-        0.38 * _norm(bpm)
-        + 0.22 * _norm(vorp)
+        0.38 * _norm(df["net_rating_adj"])
+        + 0.22 * _norm(df["pie_adj"])
         + 0.22 * _norm(pts)
-        + 0.18 * _norm(ws)
+        + 0.18 * _norm(pie_volume)
     )
     tmax = float(talent_comp.max()) or 1.0
     df["talent_score"] = (100.0 * talent_comp / tmax).clip(0, 100)
@@ -132,10 +154,10 @@ def enrich_player_pool(raw: pd.DataFrame) -> pd.DataFrame:
     if ml is not None and "player_id" in df.columns:
         pid = pd.to_numeric(df["player_id"], errors="coerce")
         idx = ml.set_index("player_id")
-        df["ml_vorp_predicted"] = pid.map(idx["ml_vorp_predicted"])
+        df["ml_pie_predicted"] = pid.map(idx["ml_pie_predicted"])
         df["ml_value_score"] = pid.map(idx["ml_value_score"])
     else:
-        df["ml_vorp_predicted"] = np.nan
+        df["ml_pie_predicted"] = np.nan
         df["ml_value_score"] = np.nan
 
     hv = 0.5 * df["trade_value_score"] + 0.5 * pd.to_numeric(df["ml_value_score"], errors="coerce")
@@ -145,15 +167,11 @@ def enrich_player_pool(raw: pd.DataFrame) -> pd.DataFrame:
         "pts",
         "ast",
         "reb",
-        "bpm",
-        "vorp",
+        "net_rating",
+        "pie",
         "stl",
         "blk",
         "ts_pct",
-        "dbpm",
-        "obpm",
-        "per",
-        "ws",
     ]:
         if c not in df.columns:
             df[c] = 0.0
@@ -235,7 +253,7 @@ def _norm100(val: float, series: pd.Series) -> float:
 def radar_dimensions(player_row: pd.Series, pool: pd.DataFrame) -> list[float]:
     scoring = _norm100(float(player_row["pts"]), pool["pts"])
     playmaking = _norm100(float(player_row["ast"]), pool["ast"])
-    defense = _norm100(float(player_row.get("dbpm", 0)), pool["dbpm"])
+    defense = 100.0 - _norm100(float(player_row["def_rating_adj"]), pool["def_rating_adj"])
     efficiency = _norm100(float(player_row.get("ts_pct", 0)), pool["ts_pct"])
     contract_val = _norm100(float(player_row["contract_efficiency"]), pool["contract_efficiency"])
     longevity_raw = float(player_row["age_multiplier"]) * float(player_row["health_score"])
@@ -292,32 +310,66 @@ def _greedy_pick_labels(target_tv: float) -> list[str]:
     return chosen[:4]
 
 
+def _salary_suggestion(
+    label: str,
+    outgoing_mm: float,
+    incoming_mm: float,
+    check: SideCheck,
+    bracket: str | None,
+    league_year: int,
+) -> dict[str, str]:
+    """Explain why one side fails salary matching and what would fix it."""
+    if check.aggregation_blocked:
+        return {
+            "category": "salary",
+            "title": f"{label} can't combine salaries ({check.band.short_label})",
+            "detail": (
+                f"Totals fit (${outgoing_mm:.1f}M out, ${incoming_mm:.1f}M in), but each player {label} takes back "
+                f"must fit under one outgoing player's salary. Take back smaller contracts or send a larger single one."
+            ),
+        }
+    over = incoming_mm - check.max_incoming_mm
+    more_out = min_outgoing_mm(incoming_mm, bracket, league_year) - outgoing_mm
+    detail = (
+        f"{label} sends ${outgoing_mm:.1f}M, so it can take back at most ${check.max_incoming_mm:.1f}M, "
+        f"but ${incoming_mm:.1f}M is coming in (~${over:.1f}M over). "
+        f"Take back ~${over:.1f}M less or send ~${more_out:.1f}M more."
+    )
+    if not check.band.can_aggregate:
+        detail += " Each incoming player must also fit under one outgoing player's salary."
+    return {
+        "category": "salary",
+        "title": f"{label} takes back too much salary ({check.band.short_label})",
+        "detail": detail,
+    }
+
+
 def build_balance_suggestions(
     label_a: str,
     label_b: str,
     sal_a: float,
     sal_b: float,
-    ok_a: bool | None,
-    ok_b: bool | None,
-    max_a: float,
-    max_b: float,
+    check_a: SideCheck,
+    check_b: SideCheck,
     tv_a: float,
     tv_b: float,
     bracket_a: str | None,
     bracket_b: str | None,
+    league_year: int,
     tv_threshold: float = 5.0,
     unknown_salary_players: list[str] | None = None,
 ) -> list[dict[str, str]]:
     """
     Actionable (but simplified) ideas when salary or trade value is lopsided.
-    Real trades need CBA nuance (apron, aggregating, STs, etc.).
+    Real trades need CBA nuance (exceptions, hard caps, STs, etc.).
     """
     out: list[dict[str, str]] = []
     surplus_a_vs_b = tv_a - tv_b
-    ba = get_band(bracket_a)
-    bb = get_band(bracket_b)
+    ok_a, ok_b = check_a.ok, check_b.ok
 
     if unknown_salary_players:
+        # The checks ran on known salaries only, so they decide nothing.
+        ok_a = ok_b = None
         out.append(
             {
                 "category": "salary",
@@ -330,34 +382,9 @@ def build_balance_suggestions(
         )
 
     if ok_a is False:
-        over = max(0.0, sal_a - max_a)
-        min_incoming_b = (max(0.0, sal_a - ba.cushion_mm) / ba.multiplier) if sal_a > ba.cushion_mm else 0.0
-        extra_b = max(0.0, min_incoming_b - sal_b)
-        out.append(
-            {
-                "category": "salary",
-                "title": f"{label_a} exceeds its aggregation band ({ba.short_label})",
-                "detail": (
-                    f"Preset uses up to ~{ba.multiplier:g}× incoming + ${ba.cushion_mm:.2f}M cushion. "
-                    f"At ${sal_b:.1f}M incoming, max send ≈ ${max_a:.1f}M, but {label_a} sends ${sal_a:.1f}M (~${over:.1f}M over). "
-                    f"Raise incoming by ~${extra_b:.1f}M, trim outgoing, add a TPE/ST exception in a real cap tool, or change apron preset."
-                ),
-            }
-        )
+        out.append(_salary_suggestion(label_a, sal_a, sal_b, check_a, bracket_a, league_year))
     if ok_b is False:
-        over = max(0.0, sal_b - max_b)
-        min_incoming_a = (max(0.0, sal_b - bb.cushion_mm) / bb.multiplier) if sal_b > bb.cushion_mm else 0.0
-        extra_a = max(0.0, min_incoming_a - sal_a)
-        out.append(
-            {
-                "category": "salary",
-                "title": f"{label_b} exceeds its aggregation band ({bb.short_label})",
-                "detail": (
-                    f"Preset up to ~{bb.multiplier:g}× incoming + ${bb.cushion_mm:.2f}M. "
-                    f"Over by ~${over:.1f}M; needs ~${extra_a:.1f}M more incoming from {label_a} or less outgoing."
-                ),
-            }
-        )
+        out.append(_salary_suggestion(label_b, sal_b, sal_a, check_b, bracket_b, league_year))
 
     if surplus_a_vs_b > tv_threshold:
         bundle = _greedy_pick_labels(surplus_a_vs_b)
@@ -395,7 +422,7 @@ def build_balance_suggestions(
                 "title": "Large salary imbalance but rule check passes",
                 "detail": (
                     f"Salary differs by ~${abs(sal_gap):.1f}M. One side may want cash considerations (where allowed), pick swaps, or "
-                    f"extra minimum deals to align incentives even when aggregation math works on paper."
+                    f"extra minimum deals to align incentives even when salary matching works on paper."
                 ),
             }
         )
@@ -451,12 +478,12 @@ def build_verdict(
         )
     elif trade_legal:
         cap_note = (
-            f"Both sides pass their chosen aggregation presets ({band_a_label} / {band_b_label}). "
+            f"Both sides pass salary matching for their chosen apron tier ({band_a_label} / {band_b_label}). "
             f"Still not a full CBA, BYC, or multi-team validation."
         )
     else:
         cap_note = (
-            f"Fails at least one side's aggregation preset ({band_a_label} / {band_b_label}). "
+            f"At least one side takes back more salary than its apron tier allows ({band_a_label} / {band_b_label}). "
             f"Adjust salaries (or match-salary overrides for BYC), apron tier, or use professional cap software."
         )
     return {
@@ -549,8 +576,8 @@ def analyze_trade(
                 "pts": None,
                 "ast": None,
                 "reb": None,
-                "bpm": None,
-                "vorp": None,
+                "net_rating": None,
+                "pie": None,
                 "health_score": None,
                 "contract_efficiency": None,
                 "talent_score": None,
@@ -560,7 +587,7 @@ def analyze_trade(
                 "chart_color": colors[idx % len(colors)],
                 "short_label": pr["label"][:28],
                 "ml_value_score": None,
-                "ml_vorp_predicted": None,
+                "ml_pie_predicted": None,
                 "trade_value_hybrid": float(pr["trade_value"]),
             }
         )
@@ -581,8 +608,8 @@ def analyze_trade(
                 "pts": None,
                 "ast": None,
                 "reb": None,
-                "bpm": None,
-                "vorp": None,
+                "net_rating": None,
+                "pie": None,
                 "health_score": None,
                 "contract_efficiency": None,
                 "talent_score": None,
@@ -592,7 +619,7 @@ def analyze_trade(
                 "chart_color": colors[idx % len(colors)],
                 "short_label": pr["label"][:28],
                 "ml_value_score": None,
-                "ml_vorp_predicted": None,
+                "ml_pie_predicted": None,
                 "trade_value_hybrid": float(pr["trade_value"]),
             }
         )
@@ -642,11 +669,16 @@ def analyze_trade(
         float(r["salary_mm"]) for r in pick_rows_b
     )
 
-    ok_a, max_a, band_a = side_is_legal(sal_a, sal_b, bracket_a)
-    ok_b, max_b, band_b = side_is_legal(sal_b, sal_a, bracket_b)
+    out_a = [r["aggregation_salary_mm"] for r in rows_a if r["aggregation_salary_mm"] is not None]
+    out_b = [r["aggregation_salary_mm"] for r in rows_b if r["aggregation_salary_mm"] is not None]
+    check_a = check_side(out_a, out_b, bracket_a, ly)
+    check_b = check_side(out_b, out_a, bracket_b, ly)
+    band_a, band_b = check_a.band, check_b.band
+    ok_a: bool | None = check_a.ok
+    ok_b: bool | None = check_b.ok
     trade_legal: bool | None = ok_a and ok_b
     if unknown_salary_players:
-        # Each side's test uses both totals, so one missing salary leaves both undecided.
+        # Each side's test uses both sides' salaries, so one missing leaves both undecided.
         ok_a = ok_b = trade_legal = None
 
     all_profile = rows_a + pick_rows_a + rows_b + pick_rows_b
@@ -668,7 +700,7 @@ def analyze_trade(
         "PTS": [_fv("pts", r) for r in bar_players],
         "AST": [_fv("ast", r) for r in bar_players],
         "REB": [_fv("reb", r) for r in bar_players],
-        "BPM": [_fv("bpm", r) for r in bar_players],
+        "Net rating (minutes-adjusted)": [_fv("net_rating_adj", r) for r in bar_players],
     }
     if ml_scores_loaded:
         bar_metrics["ML value (0–100)"] = [_fv("ml_value_score", r) for r in bar_players]
@@ -744,14 +776,13 @@ def analyze_trade(
         label_b,
         sal_a,
         sal_b,
-        ok_a,
-        ok_b,
-        max_a,
-        max_b,
+        check_a,
+        check_b,
         tv_a,
         tv_b,
         bracket_a,
         bracket_b,
+        ly,
         unknown_salary_players=unknown_salary_players,
     )
 
@@ -774,8 +805,8 @@ def analyze_trade(
                 "ml_value_score": round(float(p["ml_value_score"]), 2)
                 if p.get("ml_value_score") is not None and not pd.isna(p.get("ml_value_score"))
                 else None,
-                "ml_vorp_predicted": round(float(p["ml_vorp_predicted"]), 3)
-                if p.get("ml_vorp_predicted") is not None and not pd.isna(p.get("ml_vorp_predicted"))
+                "ml_pie_predicted": round(float(p["ml_pie_predicted"]), 3)
+                if p.get("ml_pie_predicted") is not None and not pd.isna(p.get("ml_pie_predicted"))
                 else None,
                 "trade_value_hybrid": round(float(p.get("trade_value_hybrid", p.get("trade_value_score", 0))), 2)
                 if p.get("trade_value_hybrid") is not None and not pd.isna(p.get("trade_value_hybrid"))
@@ -787,8 +818,8 @@ def analyze_trade(
                 "pts": p.get("pts"),
                 "ast": p.get("ast"),
                 "reb": p.get("reb"),
-                "bpm": p.get("bpm"),
-                "vorp": p.get("vorp"),
+                "net_rating": p.get("net_rating"),
+                "pie": p.get("pie"),
                 "health_score": p.get("health_score"),
                 "contract_efficiency": p.get("contract_efficiency"),
                 "side": p.get("side"),
@@ -801,26 +832,24 @@ def analyze_trade(
             "team_b_bracket": bracket_b,
             "team_a_band": band_a.short_label,
             "team_b_band": band_b.short_label,
-            "team_a_multiplier": band_a.multiplier,
-            "team_b_multiplier": band_b.multiplier,
-            "team_a_cushion_mm": band_a.cushion_mm,
-            "team_b_cushion_mm": band_b.cushion_mm,
+            "team_a_rule": band_a.rule,
+            "team_b_rule": band_b.rule,
             "team_a_band_note": band_a.explanation,
             "team_b_band_note": band_b.explanation,
             "team_a_outgoing_mm": round(sal_a, 2),
             "team_b_outgoing_mm": round(sal_b, 2),
             "team_a_incoming_mm": round(sal_b, 2),
             "team_b_incoming_mm": round(sal_a, 2),
-            # A side's ceiling depends on the other side's total, so it is only known if that is.
-            "team_a_max_outgoing_mm": None if unknown_b else round(max_a, 2),
-            "team_b_max_outgoing_mm": None if unknown_a else round(max_b, 2),
+            # A side's limit follows from what it sends, so it is only known if that is.
+            "team_a_max_incoming_mm": None if unknown_a else round(check_a.max_incoming_mm, 2),
+            "team_b_max_incoming_mm": None if unknown_b else round(check_b.max_incoming_mm, 2),
             "team_a_unknown_salaries": unknown_a,
             "team_b_unknown_salaries": unknown_b,
             "team_a_ok": ok_a,
             "team_b_ok": ok_b,
             "trade_legal": trade_legal,
             "disclaimer": (
-                "Aggregation presets are educational. Real legality requires team cap sheets, "
+                "Salary matching here is educational. Real legality requires team cap sheets, "
                 "exceptions, BYC, S&T rules, and multi-team stepping."
             ),
         },
@@ -829,7 +858,8 @@ def analyze_trade(
             "trade_value_blend": "62% talent / 38% contract value (on-court vs deal shape)",
             "ml_scores_loaded": ml_scores_loaded,
             "ml_model_note": (
-                "ml_value_score is from an offline model predicting VORP from box/minutes/salary features; "
+                "ml_value_score is from an offline model predicting PIE (NBA.com Player Impact Estimate) from "
+                "box/minutes/salary features, pulled toward replacement level for low-minute players; "
                 "see artifacts/ml_metrics.json. Not live inference."
             ),
             "trade_value_hybrid_note": (

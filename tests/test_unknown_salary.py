@@ -45,10 +45,11 @@ def test_trade_is_undecided_not_passed_or_failed(pool, unknown_on_a):
     assert sal[f"team_{side}_unknown_salaries"] == ["Alice Ace"]
     assert sal[f"team_{foe}_unknown_salaries"] == []
     assert sal[f"team_{side}_outgoing_mm"] == 8.0  # Carl only
-    assert sal[f"team_{foe}_max_outgoing_mm"] is None
+    assert sal[f"team_{side}_max_incoming_mm"] is None
+    assert sal[f"team_{foe}_max_incoming_mm"] is not None
     assert "Alice Ace" in out["verdict"]["salary_cap_note"]
     assert out["balance_suggestions"][0]["title"] == "Salary check not possible"
-    assert not any("exceeds its aggregation band" in s["title"] for s in out["balance_suggestions"])
+    assert not any("too much salary" in s["title"] for s in out["balance_suggestions"])
 
 
 def test_match_salary_override_decides_the_check(pool):
