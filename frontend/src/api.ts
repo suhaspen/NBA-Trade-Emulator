@@ -61,9 +61,9 @@ export type RosterPlayer = {
   contract_value_score: number;
   salary_mm: number;
   player_id?: number;
-  /** Offline ML 0–100 (VORP regression); optional */
+  /** Offline ML 0–100 (PIE regression); optional */
   ml_value_score?: number;
-  ml_vorp_predicted?: number;
+  ml_pie_predicted?: number;
   trade_value_hybrid?: number;
 };
 
