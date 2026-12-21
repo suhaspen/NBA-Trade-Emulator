@@ -3,7 +3,6 @@
 import pandas as pd
 import pytest
 
-from cba_rules import get_band, side_is_legal
 from picks import PICK_FUTURE_DECAY, resolve_pick
 from trade_logic import analyze_trade, find_player_row
 
@@ -88,10 +87,59 @@ def test_analyze_trade_second_apron_fails(minimal_pool_df: pd.DataFrame, minimal
     assert out["verdict"]["salary_cap_note"]  # non-empty failure note
 
 
-def test_unknown_bracket_defaults_to_lenient_multiplier():
-    ok_loose, _, b = side_is_legal(50.0, 40.0, "totally_fake_bracket")
-    assert b.multiplier == get_band("below_first_apron").multiplier
-    assert ok_loose is True
+def _side(label: str, bracket: str, *players: tuple[int, float]) -> dict:
+    """Players given as (player_id, matching salary in $M)."""
+    return {
+        "label": label,
+        "salary_bracket": bracket,
+        "players": [{"player_id": pid, "query": "", "match_salary_mm": mm} for pid, mm in players],
+        "picks": [],
+    }
+
+
+def _salary_tips(out: dict) -> list[dict]:
+    return [s for s in out["balance_suggestions"] if s["category"] == "salary"]
+
+
+def test_second_apron_okc_cannot_send_sga_for_mitchell(minimal_pool_df: pd.DataFrame):
+    out = analyze_trade(
+        minimal_pool_df,
+        _side("OKC", "second_apron", (101, 38.33305)),
+        _side("CLE", "second_apron", (202, 46.3941)),
+        league_year=2026,
+    )
+    sal = out["salary"]
+    assert sal["trade_legal"] is False
+    assert sal["team_a_ok"] is False
+    assert sal["team_b_ok"] is True
+    assert sal["team_a_max_incoming_mm"] == pytest.approx(38.33)
+    tips = _salary_tips(out)
+    assert len(tips) == 1
+    assert tips[0]["title"].startswith("OKC takes back too much salary")
+    assert "Take back ~$8.1M less or send ~$8.1M more" in tips[0]["detail"]
+
+
+def test_tip_amounts_below_first_apron(minimal_pool_df: pd.DataFrame):
+    # 30M out allows 38.527M in. Taking back 60M needs (60 - 0.25) / 1.25 = 47.8M out.
+    out = analyze_trade(
+        minimal_pool_df,
+        _side("AAA", "below_first_apron", (101, 30.0)),
+        _side("BBB", "below_first_apron", (202, 60.0)),
+        league_year=2026,
+    )
+    assert "Take back ~$21.5M less or send ~$17.8M more" in _salary_tips(out)[0]["detail"]
+
+
+def test_second_apron_tip_explains_combining_salaries(minimal_pool_df: pd.DataFrame):
+    out = analyze_trade(
+        minimal_pool_df,
+        _side("AAA", "second_apron", (101, 20.0), (303, 20.0)),
+        _side("BBB", "below_first_apron", (202, 35.0)),
+        league_year=2026,
+    )
+    assert out["salary"]["team_a_ok"] is False
+    assert out["salary"]["team_b_ok"] is True
+    assert "can't combine salaries" in _salary_tips(out)[0]["title"]
 
 
 def test_match_salary_override_for_aggregation(minimal_pool_df: pd.DataFrame):
@@ -112,5 +160,6 @@ def test_match_salary_override_for_aggregation(minimal_pool_df: pd.DataFrame):
     prof = {p["player_name"]: p for p in out["profiles"]}
     assert prof["Alice Ace"]["salary_mm"] == pytest.approx(40.0)
     assert prof["Alice Ace"]["aggregation_salary_mm"] == pytest.approx(60.0)
-    # 60M outgoing vs 35M incoming should break loose band on side A
-    assert out["salary"]["team_a_ok"] is False
+    # B sends 35M, so taking back 60M is too much; A sheds salary, which is fine.
+    assert out["salary"]["team_a_ok"] is True
+    assert out["salary"]["team_b_ok"] is False

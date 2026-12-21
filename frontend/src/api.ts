@@ -26,8 +26,7 @@ export async function getBrackets() {
     brackets: Array<{
       id: string;
       short_label: string;
-      multiplier: number;
-      cushion_mm: number;
+      rule: string;
       explanation: string;
     }>;
   }>(await fetch("/api/cba-brackets"));
@@ -69,9 +68,9 @@ export type RosterPlayer = {
   /** null when no contract was found; never treat as $0 */
   salary_mm: number | null;
   player_id?: number;
-  /** Offline ML 0–100 (VORP regression); optional */
+  /** Offline ML 0–100 (PIE regression); optional */
   ml_value_score?: number;
-  ml_vorp_predicted?: number;
+  ml_pie_predicted?: number;
   trade_value_hybrid?: number;
 };
 

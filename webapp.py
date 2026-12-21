@@ -93,11 +93,11 @@ class SideInput(BaseModel):
     label: str = "Team A"
     salary_bracket: str = Field(
         "below_first_apron",
-        description="below_first_apron | first_apron | second_apron",
+        description="Tier after the trade: below_first_apron | first_apron | second_apron",
     )
     players: list[PlayerSpec] = Field(default_factory=list)
     picks: list[str] = Field(default_factory=list)
-    league_year: int | None = Field(None, description="Season end year for pick discounting")
+    league_year: int | None = Field(None, description="Season end year")
 
 
 class TradeRequest(BaseModel):
@@ -105,7 +105,7 @@ class TradeRequest(BaseModel):
     team_b: SideInput
     league_year: int = Field(
         default_factory=nba_season_end_calendar_year,
-        description="Calendar year the season ends; drives pick TV decay",
+        description="Calendar year the season ends; drives pick TV decay and salary matching",
     )
 
 
@@ -184,8 +184,7 @@ def api_cba_brackets():
             {
                 "id": k,
                 "short_label": v.short_label,
-                "multiplier": v.multiplier,
-                "cushion_mm": v.cushion_mm,
+                "rule": v.rule,
                 "explanation": v.explanation,
             }
             for k, v in BRACKETS.items()
@@ -195,7 +194,7 @@ def api_cba_brackets():
 
 @app.get("/api/ml-metrics")
 def api_ml_metrics():
-    """Offline training summary (written by ``python -m ml.train_predict_vorp``)."""
+    """Offline training summary (written by ``python -m ml.train_predict_pie``)."""
     if not ML_METRICS_PATH.is_file():
         return {
             "available": False,
@@ -250,8 +249,8 @@ def api_players(
             entry["player_id"] = int(r["player_id"])
         if "ml_value_score" in r.index and pd.notna(r["ml_value_score"]):
             entry["ml_value_score"] = round(float(r["ml_value_score"]), 2)
-        if "ml_vorp_predicted" in r.index and pd.notna(r["ml_vorp_predicted"]):
-            entry["ml_vorp_predicted"] = round(float(r["ml_vorp_predicted"]), 3)
+        if "ml_pie_predicted" in r.index and pd.notna(r["ml_pie_predicted"]):
+            entry["ml_pie_predicted"] = round(float(r["ml_pie_predicted"]), 3)
         if "trade_value_hybrid" in r.index and pd.notna(r["trade_value_hybrid"]):
             entry["trade_value_hybrid"] = round(float(r["trade_value_hybrid"]), 2)
         out.append(entry)

@@ -19,7 +19,7 @@ export default function App() {
   const [leagueYear, setLeagueYear] = useState(2025);
   const [dataNote, setDataNote] = useState("");
   const [brackets, setBrackets] = useState<
-    Array<{ id: string; short_label: string; multiplier: number; cushion_mm: number }>
+    Array<{ id: string; short_label: string; rule: string }>
   >([]);
   const [pickOptions, setPickOptions] = useState<{ id: string; label: string; trade_value: number }[]>([]);
   const [teams, setTeams] = useState<string[]>([]);
@@ -285,11 +285,11 @@ export default function App() {
                 Professional <span className="text-gradient-brand">Trade Analyzer</span>
               </h1>
               <p className="mt-3 text-sm leading-relaxed text-muted">
-                Salary-band checks, pick trade value, roster-aware packaging, and balance notes—modeled on your player
+                Salary-matching checks, pick trade value, roster-aware packaging, and balance notes—modeled on your player
                 pool.
                 {mlMetricsAvailable && (
                   <span className="mt-2 block text-accentdim">
-                    Offline ML scores (VORP regression) are merged into the pool—compare heuristic vs ML columns in
+                    Offline ML scores (PIE regression) are merged into the pool—compare heuristic vs ML columns in
                     results.
                   </span>
                 )}
@@ -468,7 +468,7 @@ function SidePanel({
   teamsLoading: boolean;
   bracket: string;
   onBracket: (v: string) => void;
-  brackets: Array<{ id: string; short_label: string; multiplier: number; cushion_mm: number }>;
+  brackets: Array<{ id: string; short_label: string; rule: string }>;
   rosterPlayers: RosterPlayer[];
   rosterLoading: boolean;
   rosterSelectedIds: number[];
@@ -527,7 +527,7 @@ function SidePanel({
         </p>
 
         <label className="mt-5 block text-sm font-medium text-ink2">
-          Salary band
+          Apron tier after the trade
           <select
             value={bracket}
             onChange={(e) => onBracket(e.target.value)}
@@ -535,7 +535,7 @@ function SidePanel({
           >
             {brackets.map((b) => (
               <option key={b.id} value={b.id}>
-                {b.short_label} (~{b.multiplier}× + ${b.cushion_mm}M)
+                {b.short_label} ({b.rule})
               </option>
             ))}
           </select>

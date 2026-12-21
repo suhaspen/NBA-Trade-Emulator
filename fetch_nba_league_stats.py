@@ -4,6 +4,9 @@ Build data/players.csv from stats.nba.com via the ``nba_api`` package.
 Use this when Basketball-Reference blocks you with HTTP 403. The league stats
 endpoint is official NBA data and is usually reachable from the same machine.
 
+Value stats are stored under their NBA.com names: ``net_rating``, ``pie`` (a fraction),
+``off_rating`` and ``def_rating``. NBA.com does not publish BPM, VORP, win shares or PER.
+
 Limitations vs the BRef pipeline:
   - No salary or contract length: ``salary_2023_24`` / years are left blank (shown as unknown in the app).
     Merge salaries later from a spreadsheet or another allowed source if you need cap math.
@@ -73,15 +76,8 @@ def build_player_table(season: str = DEFAULT_SEASON) -> pd.DataFrame:
     pie = pd.to_numeric(merged.get("PIE"), errors="coerce").fillna(0.0)
     gp = pd.to_numeric(merged.get("GP"), errors="coerce").fillna(0.0)
     net = pd.to_numeric(merged.get("NET_RATING"), errors="coerce").fillna(0.0)
-    offr = pd.to_numeric(merged.get("OFF_RATING"), errors="coerce").fillna(110.0)
-    defr = pd.to_numeric(merged.get("DEF_RATING"), errors="coerce").fillna(110.0)
-
-    # Align with trade_logic / radar-ish columns (NBA does not publish BPM/VORP/WS).
-    bpm = net
-    vorp = pie * 40.0
-    ws = (pie * gp * 0.18).clip(lower=0.0)
-    obpm = (offr - 110.0) / 2.0
-    dbpm = (110.0 - defr) / 2.0
+    offr = pd.to_numeric(merged.get("OFF_RATING"), errors="coerce")
+    defr = pd.to_numeric(merged.get("DEF_RATING"), errors="coerce")
 
     out = pd.DataFrame(
         {
@@ -92,18 +88,16 @@ def build_player_table(season: str = DEFAULT_SEASON) -> pd.DataFrame:
             "pts": pts,
             "ast": pd.to_numeric(merged.get("AST"), errors="coerce").fillna(0.0),
             "reb": pd.to_numeric(merged.get("REB"), errors="coerce").fillna(0.0),
-            "bpm": bpm,
-            "vorp": vorp,
+            "net_rating": net,
+            "pie": pie,
             "salary_2023_24": pd.NA,
             "contract_years_remaining": 0,
             "games_played": gp,
             "ts_pct": pd.to_numeric(merged.get("TS_PCT"), errors="coerce").fillna(0.0),
-            "obpm": obpm,
-            "dbpm": dbpm,
+            "off_rating": offr,
+            "def_rating": defr,
             "stl": pd.to_numeric(merged.get("STL"), errors="coerce").fillna(0.0),
             "blk": pd.to_numeric(merged.get("BLK"), errors="coerce").fillna(0.0),
-            "ws": ws,
-            "per": 0.0,
         }
     )
     if "MIN" in merged.columns:
@@ -119,18 +113,16 @@ def build_player_table(season: str = DEFAULT_SEASON) -> pd.DataFrame:
         "pts",
         "ast",
         "reb",
-        "bpm",
-        "vorp",
+        "net_rating",
+        "pie",
         "salary_2023_24",
         "contract_years_remaining",
         "games_played",
         "ts_pct",
-        "obpm",
-        "dbpm",
+        "off_rating",
+        "def_rating",
         "stl",
         "blk",
-        "ws",
-        "per",
     ]
     if "min_per_game" in out.columns:
         cols.append("min_per_game")
