@@ -285,7 +285,7 @@ export default function App() {
                 pool.
                 {mlMetricsAvailable && (
                   <span className="mt-2 block text-accentdim">
-                    Offline ML scores (VORP regression) are merged into the pool—compare heuristic vs ML columns in
+                    Offline ML scores (PIE regression) are merged into the pool—compare heuristic vs ML columns in
                     results.
                   </span>
                 )}
