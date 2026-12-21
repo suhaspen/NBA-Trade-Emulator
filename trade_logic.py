@@ -9,7 +9,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from cba_rules import get_band, side_is_legal
+from cba_rules import SideCheck, check_side, min_outgoing_mm
 from picks import OWNERSHIP_AS_OF, normalize_team, resolve_pick, suggest_picks
 
 # Distinct series colors for charts (high contrast, color-blind friendly lean).
@@ -270,63 +270,69 @@ def _pick_tip(team: str, gap: float, league_year: int, already_sent: list[str]) 
     )
 
 
+def _salary_suggestion(
+    label: str,
+    outgoing_mm: float,
+    incoming_mm: float,
+    check: SideCheck,
+    bracket: str | None,
+    league_year: int,
+) -> dict[str, str]:
+    """Explain why one side fails salary matching and what would fix it."""
+    if check.aggregation_blocked:
+        return {
+            "category": "salary",
+            "title": f"{label} can't combine salaries ({check.band.short_label})",
+            "detail": (
+                f"Totals fit (${outgoing_mm:.1f}M out, ${incoming_mm:.1f}M in), but each player {label} takes back "
+                f"must fit under one outgoing player's salary. Take back smaller contracts or send a larger single one."
+            ),
+        }
+    over = incoming_mm - check.max_incoming_mm
+    more_out = min_outgoing_mm(incoming_mm, bracket, league_year) - outgoing_mm
+    detail = (
+        f"{label} sends ${outgoing_mm:.1f}M, so it can take back at most ${check.max_incoming_mm:.1f}M, "
+        f"but ${incoming_mm:.1f}M is coming in (~${over:.1f}M over). "
+        f"Take back ~${over:.1f}M less or send ~${more_out:.1f}M more."
+    )
+    if not check.band.can_aggregate:
+        detail += " Each incoming player must also fit under one outgoing player's salary."
+    return {
+        "category": "salary",
+        "title": f"{label} takes back too much salary ({check.band.short_label})",
+        "detail": detail,
+    }
+
+
 def build_balance_suggestions(
     label_a: str,
     label_b: str,
     sal_a: float,
     sal_b: float,
-    ok_a: bool,
-    ok_b: bool,
-    max_a: float,
-    max_b: float,
+    check_a: SideCheck,
+    check_b: SideCheck,
     tv_a: float,
     tv_b: float,
     bracket_a: str | None,
     bracket_b: str | None,
+    league_year: int,
     tv_threshold: float = 5.0,
     *,
-    league_year: int,
     picks_a: list[str] | None = None,
     picks_b: list[str] | None = None,
 ) -> list[dict[str, str]]:
     """
     Actionable (but simplified) ideas when salary or trade value is lopsided.
-    Real trades need CBA nuance (apron, aggregating, STs, etc.).
+    Real trades need CBA nuance (exceptions, hard caps, STs, etc.).
     """
     out: list[dict[str, str]] = []
     surplus_a_vs_b = tv_a - tv_b
-    ba = get_band(bracket_a)
-    bb = get_band(bracket_b)
+    ok_a, ok_b = check_a.ok, check_b.ok
 
     if not ok_a:
-        over = max(0.0, sal_a - max_a)
-        min_incoming_b = (max(0.0, sal_a - ba.cushion_mm) / ba.multiplier) if sal_a > ba.cushion_mm else 0.0
-        extra_b = max(0.0, min_incoming_b - sal_b)
-        out.append(
-            {
-                "category": "salary",
-                "title": f"{label_a} exceeds its aggregation band ({ba.short_label})",
-                "detail": (
-                    f"Preset uses up to ~{ba.multiplier:g}× incoming + ${ba.cushion_mm:.2f}M cushion. "
-                    f"At ${sal_b:.1f}M incoming, max send ≈ ${max_a:.1f}M, but {label_a} sends ${sal_a:.1f}M (~${over:.1f}M over). "
-                    f"Raise incoming by ~${extra_b:.1f}M, trim outgoing, add a TPE/ST exception in a real cap tool, or change apron preset."
-                ),
-            }
-        )
+        out.append(_salary_suggestion(label_a, sal_a, sal_b, check_a, bracket_a, league_year))
     if not ok_b:
-        over = max(0.0, sal_b - max_b)
-        min_incoming_a = (max(0.0, sal_b - bb.cushion_mm) / bb.multiplier) if sal_b > bb.cushion_mm else 0.0
-        extra_a = max(0.0, min_incoming_a - sal_a)
-        out.append(
-            {
-                "category": "salary",
-                "title": f"{label_b} exceeds its aggregation band ({bb.short_label})",
-                "detail": (
-                    f"Preset up to ~{bb.multiplier:g}× incoming + ${bb.cushion_mm:.2f}M. "
-                    f"Over by ~${over:.1f}M; needs ~${extra_a:.1f}M more incoming from {label_a} or less outgoing."
-                ),
-            }
-        )
+        out.append(_salary_suggestion(label_b, sal_b, sal_a, check_b, bracket_b, league_year))
 
     if surplus_a_vs_b > tv_threshold:
         pick_tip = _pick_tip(label_b, surplus_a_vs_b, league_year, picks_b or [])
@@ -361,7 +367,7 @@ def build_balance_suggestions(
                 "title": "Large salary imbalance but rule check passes",
                 "detail": (
                     f"Salary differs by ~${abs(sal_gap):.1f}M. One side may want cash considerations (where allowed), pick swaps, or "
-                    f"extra minimum deals to align incentives even when aggregation math works on paper."
+                    f"extra minimum deals to align incentives even when salary matching works on paper."
                 ),
             }
         )
@@ -411,11 +417,11 @@ def build_verdict(
         reason = "Trade values are close — fair territory for both sides."
 
     cap_note = (
-        f"Both sides pass their chosen aggregation presets ({band_a_label} / {band_b_label}). "
+        f"Both sides pass salary matching for their chosen apron tier ({band_a_label} / {band_b_label}). "
         f"Still not a full CBA, BYC, or multi-team validation."
         if trade_legal
         else (
-            f"Fails at least one side's aggregation preset ({band_a_label} / {band_b_label}). "
+            f"At least one side takes back more salary than its apron tier allows ({band_a_label} / {band_b_label}). "
             f"Adjust salaries (or match-salary overrides for BYC), apron tier, or use professional cap software."
         )
     )
@@ -603,9 +609,12 @@ def analyze_trade(
         float(r["salary_mm"]) for r in pick_rows_b
     )
 
-    ok_a, max_a, band_a = side_is_legal(sal_a, sal_b, bracket_a)
-    ok_b, max_b, band_b = side_is_legal(sal_b, sal_a, bracket_b)
-    trade_legal = ok_a and ok_b
+    out_a = [float(r["aggregation_salary_mm"]) for r in rows_a]
+    out_b = [float(r["aggregation_salary_mm"]) for r in rows_b]
+    check_a = check_side(out_a, out_b, bracket_a, ly)
+    check_b = check_side(out_b, out_a, bracket_b, ly)
+    band_a, band_b = check_a.band, check_b.band
+    trade_legal = check_a.ok and check_b.ok
 
     all_profile = rows_a + pick_rows_a + rows_b + pick_rows_b
 
@@ -703,15 +712,13 @@ def analyze_trade(
         label_b,
         sal_a,
         sal_b,
-        ok_a,
-        ok_b,
-        max_a,
-        max_b,
+        check_a,
+        check_b,
         tv_a,
         tv_b,
         bracket_a,
         bracket_b,
-        league_year=ly,
+        ly,
         picks_a=team_a.get("picks"),
         picks_b=team_b.get("picks"),
     )
@@ -761,23 +768,21 @@ def analyze_trade(
             "team_b_bracket": bracket_b,
             "team_a_band": band_a.short_label,
             "team_b_band": band_b.short_label,
-            "team_a_multiplier": band_a.multiplier,
-            "team_b_multiplier": band_b.multiplier,
-            "team_a_cushion_mm": band_a.cushion_mm,
-            "team_b_cushion_mm": band_b.cushion_mm,
+            "team_a_rule": band_a.rule,
+            "team_b_rule": band_b.rule,
             "team_a_band_note": band_a.explanation,
             "team_b_band_note": band_b.explanation,
             "team_a_outgoing_mm": round(sal_a, 2),
             "team_b_outgoing_mm": round(sal_b, 2),
             "team_a_incoming_mm": round(sal_b, 2),
             "team_b_incoming_mm": round(sal_a, 2),
-            "team_a_max_outgoing_mm": round(max_a, 2),
-            "team_b_max_outgoing_mm": round(max_b, 2),
-            "team_a_ok": ok_a,
-            "team_b_ok": ok_b,
+            "team_a_max_incoming_mm": round(check_a.max_incoming_mm, 2),
+            "team_b_max_incoming_mm": round(check_b.max_incoming_mm, 2),
+            "team_a_ok": check_a.ok,
+            "team_b_ok": check_b.ok,
             "trade_legal": trade_legal,
             "disclaimer": (
-                "Aggregation presets are educational. Real legality requires team cap sheets, "
+                "Salary matching here is educational. Real legality requires team cap sheets, "
                 "exceptions, BYC, S&T rules, and multi-team stepping."
             ),
         },
