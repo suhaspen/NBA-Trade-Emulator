@@ -20,8 +20,7 @@ export async function getBrackets() {
     brackets: Array<{
       id: string;
       short_label: string;
-      multiplier: number;
-      cushion_mm: number;
+      rule: string;
       explanation: string;
     }>;
   }>(await fetch("/api/cba-brackets"));
