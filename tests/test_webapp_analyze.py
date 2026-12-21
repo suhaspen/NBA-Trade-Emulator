@@ -70,7 +70,7 @@ def test_api_analyze_includes_ml_when_scores_merged(monkeypatch, tmp_path, minim
 
     scores = tmp_path / "ml.csv"
     scores.write_text(
-        "player_id,ml_vorp_predicted,ml_value_score\n101,3.0,95.0\n202,2.0,55.0\n",
+        "player_id,ml_pie_predicted,ml_value_score\n101,3.0,95.0\n202,2.0,55.0\n",
         encoding="utf-8",
     )
     monkeypatch.setenv("TRADE_EMULATOR_ML_SCORES", str(scores))

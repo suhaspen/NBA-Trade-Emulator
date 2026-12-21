@@ -31,6 +31,6 @@ Filenames preserve their original spelling, typos included (`trave_`, `enrcich_`
 ## Where the supported workflows live
 
 - **Player data:** `fetch_nba_league_stats.py`, then `merge_bref_salaries.py` for contracts.
-- **ML training:** `python -m ml.train_predict_vorp` — see the main README.
+- **ML training:** `python -m ml.train_predict_pie` — see the main README.
 - **Serving:** the app never trains per request; it merges the `data/ml_player_scores.csv`
   that training produces.

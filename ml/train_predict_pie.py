@@ -1,15 +1,20 @@
 """
-Offline training: predict VORP from box/minutes/salary features (VORP not in X).
+Offline training: predict PIE from box/minutes/salary features (PIE not in X).
+
+PIE is NBA.com's Player Impact Estimate, stored as a fraction. Only players with at least
+MIN_TRAINING_MINUTES are used to fit and score the models, because PIE over a handful of
+minutes is mostly noise. Every player still gets a score: predictions are pulled toward
+replacement level by minutes played (see value_stats.py).
 
 Outputs:
-  - data/ml_player_scores.csv — player_id, ml_vorp_predicted, ml_value_score
+  - data/ml_player_scores.csv — player_id, ml_pie_predicted, ml_value_score
   - artifacts/ml_metrics.json — split sizes, Ridge + RF val/test metrics, chosen model,
     naive baselines on the same test set, 5-fold CV spread, standardized Ridge coefficients
-  - artifacts/ml_vorp_model.joblib — fitted sklearn Pipeline (optional load for re-inference)
+  - artifacts/ml_pie_model.joblib — fitted sklearn Pipeline (optional load for re-inference)
 
 Run from repo root:
-  python -m ml.train_predict_vorp
-  python -m ml.train_predict_vorp --input data/players.csv --seed 42
+  python -m ml.train_predict_pie
+  python -m ml.train_predict_pie --input data/players.csv --seed 42
 """
 
 from __future__ import annotations
@@ -31,8 +36,11 @@ from sklearn.model_selection import cross_val_score, train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
-# Target: real VORP in CSV. Features: everything except advanced stats used as target proxies.
-TARGET_COL = "vorp"
+from value_stats import adjusted_pie, total_minutes
+
+# Features leave out net/offensive/defensive rating, so the model sees box stats only.
+TARGET_COL = "pie"
+MIN_TRAINING_MINUTES = 500
 FEATURE_COLS = [
     "age",
     "pts",
@@ -50,7 +58,7 @@ FEATURE_COLS = [
 RANDOM_STATE = 42
 
 # Naive reference point for the one-feature baseline: minutes is the strongest single
-# driver of a minutes-weighted target, so beating it is the bar the real model must clear.
+# driver of playing-time-related value, so beating it is the bar the real model must clear.
 BASELINE_FEATURE = "min_per_game"
 CV_FOLDS = 5
 PERMUTATION_REPEATS = 10
@@ -102,7 +110,7 @@ def _make_rf() -> Pipeline:
 
 
 def _make_mean_baseline() -> Pipeline:
-    """Predict the training-set mean VORP regardless of input."""
+    """Predict the training-set mean PIE regardless of input."""
     return Pipeline(
         steps=[
             ("imputer", SimpleImputer(strategy="median")),
@@ -126,7 +134,7 @@ def _ridge_coefficients(ridge_pipeline: Pipeline) -> list[dict]:
     Standardized Ridge coefficients, largest absolute effect first.
 
     StandardScaler runs upstream, so magnitudes are directly comparable across features:
-    each is the change in predicted VORP per 1 SD of that feature.
+    each is the change in predicted PIE per 1 SD of that feature.
     """
     coefs = np.asarray(ridge_pipeline.named_steps["model"].coef_, dtype=float).ravel()
     rows = [
@@ -146,7 +154,7 @@ def _permutation_importance(
     """
     Model-agnostic feature importance on held-out data, largest effect first.
 
-    Scored with neg-MAE, so each value is the MAE increase (in VORP) caused by
+    Scored with neg-MAE, so each value is the MAE increase (in PIE) caused by
     shuffling that column. Unlike raw Ridge coefficients this is robust to the
     heavy collinearity among the box-score features, and it applies to whichever
     model was selected.
@@ -191,13 +199,17 @@ def train_and_export(
     raw = pd.read_csv(input_csv)
     if "player_id" not in raw.columns:
         raise ValueError("CSV must include player_id")
-    df = _prepare_frame(raw)
+    everyone = _prepare_frame(raw)
+    minutes = total_minutes(everyone)
+    df = everyone[minutes >= MIN_TRAINING_MINUTES]
     if len(df) < 30:
-        raise ValueError(f"Need at least 30 rows with {TARGET_COL}; got {len(df)}")
+        raise ValueError(
+            f"Need at least 30 rows with {TARGET_COL} and {MIN_TRAINING_MINUTES}+ minutes; got {len(df)}"
+        )
 
     X = df[FEATURE_COLS]
     y = df[TARGET_COL].values
-    ids = df["player_id"].astype(int)
+    ids = everyone["player_id"].astype(int)
 
     X_train, X_temp, y_train, y_temp = train_test_split(
         X, y, test_size=0.4, random_state=seed
@@ -263,7 +275,8 @@ def train_and_export(
     # never saw. Does not refit, so the locked test metrics above are unaffected.
     perm_importance = _permutation_importance(best, X_test, y_test, seed)
 
-    pred_all = best.predict(df[FEATURE_COLS])
+    raw_pred = pd.Series(best.predict(everyone[FEATURE_COLS]), index=everyone.index)
+    pred_all = adjusted_pie(raw_pred, minutes).to_numpy()
     lo, hi = float(np.min(pred_all)), float(np.max(pred_all))
     span = hi - lo if hi - lo > 1e-9 else 1.0
     ml_value = 100.0 * (pred_all - lo) / span
@@ -272,7 +285,7 @@ def train_and_export(
     scores_df = pd.DataFrame(
         {
             "player_id": ids.values,
-            "ml_vorp_predicted": pred_all,
+            "ml_pie_predicted": pred_all,
             "ml_value_score": ml_value,
         }
     )
@@ -292,6 +305,9 @@ def train_and_export(
     payload = {
         "target": TARGET_COL,
         "feature_columns": FEATURE_COLS,
+        "target_units": "fraction, as published by NBA.com (0.01 = 1 PIE point)",
+        "min_training_minutes": MIN_TRAINING_MINUTES,
+        "n_rows_scored": len(everyone),
         "n_rows_used": len(df),
         "n_train": len(X_train),
         "n_val": len(X_val),
@@ -318,13 +334,13 @@ def train_and_export(
             "split": "test",
             "n_repeats": PERMUTATION_REPEATS,
             "scoring": "neg_mean_absolute_error",
-            "units": "MAE increase in VORP when the column is shuffled",
+            "units": "MAE increase in PIE when the column is shuffled",
             "features": perm_importance,
         },
         "ridge_coefficients": ridge_coefficients,
         "ridge_coefficients_note": (
             f"Standardized coefficients ({ridge_coef_scope}), sorted by absolute magnitude. "
-            "StandardScaler runs upstream, so each value is the change in predicted VORP "
+            "StandardScaler runs upstream, so each value is the change in predicted PIE "
             "per 1 standard deviation of that feature and magnitudes are directly comparable."
         ),
         "note": (
@@ -339,12 +355,12 @@ def train_and_export(
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Train VORP regression and export ML player scores CSV")
+    ap = argparse.ArgumentParser(description="Train PIE regression and export ML player scores CSV")
     root = Path(__file__).resolve().parents[1]
     ap.add_argument("--input", type=Path, default=root / "data" / "players.csv")
     ap.add_argument("--out-scores", type=Path, default=root / "data" / "ml_player_scores.csv")
     ap.add_argument("--out-metrics", type=Path, default=root / "artifacts" / "ml_metrics.json")
-    ap.add_argument("--out-model", type=Path, default=root / "artifacts" / "ml_vorp_model.joblib")
+    ap.add_argument("--out-model", type=Path, default=root / "artifacts" / "ml_pie_model.joblib")
     ap.add_argument("--seed", type=int, default=RANDOM_STATE)
     args = ap.parse_args()
     m = train_and_export(args.input, args.out_scores, args.out_metrics, args.out_model, seed=args.seed)
