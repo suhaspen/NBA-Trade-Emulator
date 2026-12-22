@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 
 from cba_rules import SideCheck, check_side, min_outgoing_mm
-from picks import PICK_CATALOG, resolve_pick
+from picks import OWNERSHIP_AS_OF, normalize_team, resolve_pick, suggest_picks
 from value_stats import (
     NET_RATING_PRIOR_MINUTES,
     adjusted_net_rating,
@@ -257,31 +257,34 @@ def radar_dimensions(player_row: pd.Series, pool: pd.DataFrame) -> list[float]:
     return [scoring, playmaking, defense, efficiency, contract_val, longevity]
 
 
-def _pick_candidates_by_value() -> list[dict[str, Any]]:
-    rows = [
-        {"id": k, "trade_value": float(v["trade_value"]), "label": v["label"]}
-        for k, v in PICK_CATALOG.items()
-    ]
-    rows.sort(key=lambda x: -x["trade_value"])
-    return rows
+def _resolve_held_pick(pick_id: str, team: str, league_year: int) -> dict[str, Any]:
+    """Resolve a pick, rejecting a real pick offered by an NBA team that does not hold it."""
+    pick = resolve_pick(pick_id, league_year=league_year)
+    code = normalize_team(team)
+    if pick["holder"] and code and pick["holder"] != code:
+        raise ValueError(f"{team} does not hold pick {pick_id!r}; {pick['holder']} does.")
+    return pick
 
 
-def _greedy_pick_labels(target_tv: float) -> list[str]:
-    """Approximate pick bundle from catalog to cover a TV gap (illustrative)."""
-    if target_tv <= 0:
-        return []
-    picks = _pick_candidates_by_value()
-    chosen: list[str] = []
-    remaining = float(target_tv)
-    for p in picks:
-        if remaining <= 0.5:
-            break
-        if float(p["trade_value"]) <= remaining + 5.0:
-            chosen.append(p["label"])
-            remaining -= float(p["trade_value"])
-    if not chosen and picks:
-        chosen.append(picks[0]["label"])
-    return chosen[:4]
+def _pick_tip(team: str, gap: float, league_year: int, already_sent: list[str]) -> str:
+    """One or two sentences on which picks ``team`` could add to cover a trade-value gap."""
+    if normalize_team(team) is None:
+        return (
+            f"{team} could add draft picks worth roughly that margin. "
+            "Use an NBA team code as the side label to see which picks that team can trade."
+        )
+    bundle = suggest_picks(team, gap, league_year=league_year, already_sent=already_sent)
+    if not bundle:
+        return (
+            f"No first-round pick {team} can clearly trade fits this gap. Consider a second-round "
+            "pick, a swap or a player instead (this app does not track who owns seconds)."
+        )
+    names = ", ".join(p["label"] for p in bundle)
+    total = sum(p["trade_value"] for p in bundle)
+    return (
+        f"{team} could add: {names} (~{total:.1f} points; pick ownership as of "
+        f"{OWNERSHIP_AS_OF.isoformat()})."
+    )
 
 
 def _salary_suggestion(
@@ -331,6 +334,9 @@ def build_balance_suggestions(
     bracket_b: str | None,
     league_year: int,
     tv_threshold: float = 5.0,
+    *,
+    picks_a: list[str] | None = None,
+    picks_b: list[str] | None = None,
 ) -> list[dict[str, str]]:
     """
     Actionable (but simplified) ideas when salary or trade value is lopsided.
@@ -346,28 +352,25 @@ def build_balance_suggestions(
         out.append(_salary_suggestion(label_b, sal_b, sal_a, check_b, bracket_b, league_year))
 
     if surplus_a_vs_b > tv_threshold:
-        bundle = _greedy_pick_labels(surplus_a_vs_b)
-        pick_hint = ", ".join(bundle) if bundle else "a future first in your pick catalog"
+        pick_tip = _pick_tip(label_b, surplus_a_vs_b, league_year, picks_b or [])
         out.append(
             {
                 "category": "value",
                 "title": f"{label_a} is ahead by ~{surplus_a_vs_b:.1f} trade-value points",
                 "detail": (
-                    f"To tighten the gap without changing players, {label_b} could add draft assets worth roughly that margin "
-                    f"(your presets suggest something like: {pick_hint}). Alternatively {label_a} could remove a pick or substitute a lower-value player."
+                    f"{pick_tip} Alternatively {label_a} could remove a pick or substitute a lower-value player."
                 ),
             }
         )
     elif surplus_a_vs_b < -tv_threshold:
         gap = abs(surplus_a_vs_b)
-        bundle = _greedy_pick_labels(gap)
-        pick_hint = ", ".join(bundle) if bundle else "a future first in your pick catalog"
+        pick_tip = _pick_tip(label_a, gap, league_year, picks_a or [])
         out.append(
             {
                 "category": "value",
                 "title": f"{label_b} is ahead by ~{gap:.1f} trade-value points",
                 "detail": (
-                    f"{label_a} could add compensation such as: {pick_hint}, or {label_b} could drop picks / swap in a lower-impact contract player "
+                    f"{pick_tip} Alternatively {label_b} could drop picks or swap in a lower-impact contract player "
                     f"if salary rules allow."
                 ),
             }
@@ -522,7 +525,7 @@ def analyze_trade(
 
     pick_rows_a: list[dict[str, Any]] = []
     for pid in team_a.get("picks") or []:
-        pr = resolve_pick(pid, league_year=ly)
+        pr = _resolve_held_pick(pid, label_a, ly)
         pick_rows_a.append(
             {
                 "asset_type": "pick",
@@ -554,7 +557,7 @@ def analyze_trade(
 
     pick_rows_b: list[dict[str, Any]] = []
     for pid in team_b.get("picks") or []:
-        pr = resolve_pick(pid, league_year=ly)
+        pr = _resolve_held_pick(pid, label_b, ly)
         pick_rows_b.append(
             {
                 "asset_type": "pick",
@@ -733,6 +736,8 @@ def analyze_trade(
         bracket_a,
         bracket_b,
         ly,
+        picks_a=team_a.get("picks"),
+        picks_b=team_b.get("picks"),
     )
 
     return {
