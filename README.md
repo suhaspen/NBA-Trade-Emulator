@@ -24,9 +24,9 @@ fetch_nba_league_stats.py    Build data/players.csv from the NBA Stats API
 merge_bref_salaries.py       Merge contract dollars into that CSV
 salary_data.py               Basketball-Reference contract parsing used by the above
 ml/train_predict_pie.py      Offline training; writes scores CSV, metrics JSON, joblib
-tests/                       137 pytest cases across 11 files
+tests/                       163 pytest cases across 13 files
 frontend/                    React + Vite UI (built to frontend/dist)
-data/                        players.csv, ml_player_scores.csv
+data/                        players.csv, unknown_salaries.csv, season.json, ml_player_scores.csv
 artifacts/                   ml_metrics.json, ml_pie_model.joblib
 scripts/experimental/        Archived notebook exports; nothing imports them
 .github/workflows/ci.yml     Three CI jobs: backend, frontend, docker
@@ -53,6 +53,9 @@ scripts/experimental/        Archived notebook exports; nothing imports them
    overridden per player with `match_salary_mm` for BYC / poison-pill cases.
 3. Legality, per side: incoming salary must be within the limit set by outgoing salary
    (see [Salary matching](#salary-matching)).
+   A salary that is not on file is unknown, not $0. The API returns `salary_mm: null`, and
+   `trade_legal` is `null` (neither passed nor failed) with the players named in
+   `team_a_unknown_salaries` / `team_b_unknown_salaries`. `match_salary_mm` settles it.
 4. Heuristic trade value: sum of `trade_value_score` (62% talent, 38% contract) plus pick values.
 5. ML trade value, when `data/ml_player_scores.csv` exists: sum of per-player
    `ml_value_score`; picks still use the catalog. The API returns both verdicts.
@@ -166,13 +169,13 @@ reb, stl, blk, ts_pct, games_played, min_per_game, salary_mm, contract_years_rem
 **Net, offensive and defensive rating are deliberately excluded from the feature set.** The
 target is PIE, so the model sees only box stats, minutes, age and contract.
 
-Split is 60/20/20 (220/73/74 on the bundled data). Ridge and Random Forest are both fit
+Split is 60/20/20 (121/40/41 on the bundled data). Ridge and Random Forest are both fit
 on train only; the model is chosen on **validation** MAE; test metrics are locked from the
 train-only fits. The winner is then refit on train+val to generate the deployed scores.
 
 Blank salaries count as unknown: the pipeline fills them with the training median, not $0.
 
-All 573 players get a score. Each prediction goes through the same minutes adjustment as
+All 500 players get a score. Each prediction goes through the same minutes adjustment as
 `pie`, so low-minute players end up near replacement level.
 
 ### Outputs
@@ -199,36 +202,34 @@ All 573 players get a score. Each prediction goes through the same minutes adjus
 
 ### Results on the bundled data
 
-367 players with 500+ minutes, from the 2025-26 snapshot in `data/players.csv`. Ridge
-chosen. Test **MAE 0.0076 PIE** (0.76 points on NBA.com's percentage scale), **R² 0.93**.
+202 players with 500+ minutes, from the 2026-27 snapshot in `data/players.csv` (21 December
+2026). Ridge chosen. Test **MAE 0.0068 PIE** (0.68 points on NBA.com's percentage scale),
+**R² 0.93**.
 
 | Model | Test MAE (PIE) |
 |---|---|
-| Mean baseline | 0.0287 |
-| `min_per_game` only | 0.0221 |
-| Random Forest | 0.0114 |
-| **Ridge (selected)** | **0.0076** |
+| Mean baseline | 0.0266 |
+| `min_per_game` only | 0.0238 |
+| Random Forest | 0.0119 |
+| **Ridge (selected)** | **0.0068** |
 
-That is a **73.6% MAE reduction over the mean baseline**. Five-fold CV on the training
-split gives **0.0070 ± 0.0008**. Over 20 different random splits, test R² averaged 0.90 and
+That is a **74.4% MAE reduction over the mean baseline**. Five-fold CV on the training
+split gives **0.0069 ± 0.0011**. Over 20 different random splits, test R² averaged 0.91 and
 ranged from 0.85 to 0.94, so the headline split is slightly on the lucky side.
 
 **Do not read R² 0.93 as predictive skill.** PIE is calculated from the same box score the
-features come from, so the model is mostly re-deriving a formula. The figure is higher than
-the 0.61 reported before because players with few minutes, whose PIE is mostly noise, are no
-longer in the training or test data. The two numbers cover different players and are not a
-like-for-like improvement.
+features come from, so the model is mostly re-deriving a formula.
 
-Top features by permutation importance (MAE increase when shuffled): `pts` 0.027,
-`min_per_game` 0.022, `reb` 0.011, `ast` 0.007, `ts_pct` 0.003.
+Top features by permutation importance (MAE increase when shuffled): `pts` 0.019,
+`reb` 0.011, `min_per_game` 0.011, `ast` 0.009, `ts_pct` 0.005.
 
 **Reading the coefficients.** `min_per_game` has a **negative** standardized Ridge
-coefficient (−0.023) even though minutes correlate *positively* with PIE on their own
-(r = +0.53). This is a units artifact, not a finding that minutes hurt: PIE is a rate,
+coefficient (−0.019) even though minutes correlate *positively* with PIE on their own
+(r = +0.48). This is a units artifact, not a finding that minutes hurt: PIE is a rate,
 while `pts`/`ast`/`reb` are per-game counting stats, roughly rate × minutes. At fixed
 per-game production, needing more minutes to get there means lower per-minute output.
 
-`min_per_game` also correlates 0.86 with `pts`, so individual coefficients are not stable
+`min_per_game` also correlates 0.78 with `pts`, so individual coefficients are not stable
 attributions, which is why permutation importance is reported alongside them.
 
 `salary_mm` contributes almost nothing once box stats are present, and `stl` and `blk`
@@ -240,6 +241,13 @@ barely register, so the model is close to blind on defense.
   mid-level exceptions, previously generated trade exceptions, hard caps, BYC, sign-and-trade
   restrictions, real team cap sheets, or multi-team steps.
 - The API does not use live NBA data. `data/players.csv` is a static snapshot.
+  `data/season.json` records which season it covers, and the UI says so when that is not the
+  current one. The bundled snapshot is 2026-27, taken on 21 December 2026.
+- Only players who have appeared in a game this season are in it, so injured players such as
+  Jimmy Butler are missing until they play.
+- 85 of the 500 bundled players have no salary on file, most of them on two-way deals. They
+  are listed with the reason in `data/unknown_salaries.csv`. The app flags them as unknown,
+  and ML training fills them with the median.
 - The ML model is a single-season cross-section with a random split, so it measures
   within-season fit, not forecasting. There is no walk-forward validation in the repo.
 - PIE and net rating are not BPM or VORP. PIE gives little credit for defense, and net
@@ -304,7 +312,7 @@ uvicorn webapp:app --host 127.0.0.1 --port 8000   # http://127.0.0.1:8000
 pytest tests/ -q
 ```
 
-137 tests across 11 files. They cover salary-matching limits for each apron tier, pick ownership, expiry and
+163 tests across 13 files. They cover salary-matching limits for each apron tier, pick ownership, expiry and
 decay, season rollover, player resolution including duplicate names and Unicode fallback,
 HTTP 400 paths, the ML CSV merge, and a full offline training run against
 `tests/fixtures/ml_training_tiny.csv` with schema assertions on the baselines, the
@@ -329,15 +337,16 @@ pytest tests/ -q --cov=. --cov-report=term-missing --cov-config=.coveragerc
 | `season_utils.py` | 100% |
 | `picks.py` | 100% |
 | `value_stats.py` | 100% |
-| `trade_logic.py` | 89% |
+| `trade_logic.py` | 90% |
 | `ml/train_predict_pie.py` | 80% |
-| `fetch_nba_league_stats.py` | 73% |
-| `webapp.py` | 52% |
-| `merge_bref_salaries.py`, `salary_data.py` | 0% |
-| **Repo total** | **71%** |
+| `salary_data.py` | 85% |
+| `fetch_nba_league_stats.py` | 72% |
+| `webapp.py` | 73% |
+| `merge_bref_salaries.py` | 0% |
+| **Repo total** | **86%** |
 
-The salary-merge scripts have no tests; they hit the network and are run by hand. The stats
-fetch is tested with canned responses, not against NBA.com.
+Contract parsing and name matching are tested on synthetic pages, and the stats fetch with
+canned responses. Neither is tested against the live sites.
 
 Known gaps, stated rather than papered over:
 
@@ -384,6 +393,15 @@ python fetch_nba_league_stats.py     # stats -> data/players.csv (salaries blank
 python merge_bref_salaries.py        # merge contract dollars into that CSV
 python -m ml.train_predict_pie      # regenerate ML scores so columns stay aligned
 ```
+
+The merge reads one contract page per team, about 3.5 minutes at the site's rate limit. It
+writes every player left without a salary, and why, to `data/unknown_salaries.csv`. Names
+match exactly first, then ignoring a generational suffix that only one side has ("Jimmy
+Butler III" and "Jimmy Butler"). Money owed by a former team is ignored. Both commands need
+the same season: the merge stops if the contract pages have no column for it.
+
+Check the terms of [Basketball-Reference](https://www.sports-reference.com/data_use.html) and
+[NBA.com](https://www.nba.com/termsofuse) before refreshing or republishing this data.
 
 At runtime, `POST /api/reload-pool` (or the UI's "Reload data") clears the cache so the
 next request re-reads the CSV. The cache is also keyed on file mtime, so an edited CSV is

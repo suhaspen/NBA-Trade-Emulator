@@ -8,13 +8,16 @@ export function ResultsView({
   data: AnalysisResult;
   onDownloadJson: () => void;
 }) {
-  const sal = data.salary as Record<string, string | number | boolean>;
+  const sal = data.salary as Record<string, string | number | boolean | string[] | null>;
   const tv = data.trade_value as Record<string, number | undefined>;
   const v = data.verdict as Record<string, string>;
   const vm = data.verdict_ml as Record<string, string> | null | undefined;
   const meta = data.meta as Record<string, string | boolean> | undefined;
 
   const legal = sal.trade_legal === true;
+  const unknownA = (sal.team_a_unknown_salaries ?? []) as string[];
+  const unknownB = (sal.team_b_unknown_salaries ?? []) as string[];
+  const unknown = [...unknownA, ...unknownB];
   const mlLoaded = meta?.ml_scores_loaded === true;
 
   return (
@@ -35,18 +38,25 @@ export function ResultsView({
           <dl className="mt-4 grid gap-2 text-sm sm:grid-cols-2">
             <Stat k="Side A rule" v={`${String(sal.team_a_band)} (${sal.team_a_rule})`} />
             <Stat k="Side B rule" v={`${String(sal.team_b_band)} (${sal.team_b_rule})`} />
-            <Stat k={`${data.team_a_label} outgoing`} v={`$${sal.team_a_outgoing_mm}M`} />
-            <Stat k={`${data.team_b_label} outgoing`} v={`$${sal.team_b_outgoing_mm}M`} />
-            <Stat k={`${data.team_a_label} max take back`} v={`$${sal.team_a_max_incoming_mm}M`} />
-            <Stat k={`${data.team_b_label} max take back`} v={`$${sal.team_b_max_incoming_mm}M`} />
+            <Stat k={`${data.team_a_label} outgoing`} v={outgoing(sal.team_a_outgoing_mm, unknownA)} />
+            <Stat k={`${data.team_b_label} outgoing`} v={outgoing(sal.team_b_outgoing_mm, unknownB)} />
+            <Stat k={`${data.team_a_label} max take back`} v={maxTakeBack(sal.team_a_max_incoming_mm)} />
+            <Stat k={`${data.team_b_label} max take back`} v={maxTakeBack(sal.team_b_max_incoming_mm)} />
           </dl>
           <p
             className={`mt-4 rounded-xl border px-3 py-3 text-sm leading-snug ${
-              legal
+              unknown.length > 0
+                ? "border-amber-500/35 bg-amber-500/10 text-amber-200"
+                : legal
                 ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-100"
                 : "border-red-500/35 bg-red-500/10 text-red-200"
             }`}
           >
+            {unknown.length > 0 && (
+              <span className="mb-1 block font-semibold">
+                Salary check not possible. Salary unknown for {unknown.join(", ")}.
+              </span>
+            )}
             {String(sal.disclaimer ?? (legal ? "Salary matching works on this model." : "At least one side takes back too much salary."))}
           </p>
         </section>
@@ -137,7 +147,13 @@ export function ResultsView({
                     <td className="px-3 py-2">{String(p.player_name)}</td>
                     <td className="px-3 py-2">{p.team != null ? String(p.team) : ""}</td>
                     <td className="px-3 py-2">{fmt(p.age, 1)}</td>
-                    <td className="px-3 py-2">{fmt(p.salary_mm, 2)}</td>
+                    <td className="px-3 py-2">
+                      {p.salary_known === false ? (
+                        <span className="text-amber-300">Unknown</span>
+                      ) : (
+                        fmt(p.salary_mm, 2)
+                      )}
+                    </td>
                     <td className="px-3 py-2">
                       {p.contract_years_remaining != null ? String(p.contract_years_remaining) : "—"}
                     </td>
@@ -191,6 +207,15 @@ function Stat({ k, v }: { k: string; v: string }) {
       <dd className="mt-1 font-medium text-ink">{v}</dd>
     </div>
   );
+}
+
+function outgoing(total: unknown, unknown: string[]): string {
+  if (unknown.length === 0) return `$${total}M`;
+  return total === 0 ? "Unknown" : `$${total}M + ${unknown.length} unknown`;
+}
+
+function maxTakeBack(v: unknown): string {
+  return v == null ? "Unknown" : `$${v}M`;
 }
 
 function fmt(v: unknown, d: number): string {
