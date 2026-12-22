@@ -23,13 +23,13 @@ from __future__ import annotations
 
 import pandas as pd
 
-# Minutes-weighted averages of players under 500 minutes in the bundled snapshot. Someone
+# Minutes-weighted averages of players under 500 minutes in the 2025-26 snapshot. Someone
 # with little playing time is assumed to be like others with little playing time.
 REPLACEMENT_PIE = 0.077
 REPLACEMENT_NET_RATING = -4.1
 
 # K, in minutes: noise variance over between-player variance, rounded from a fit of
-# (value - mean)^2 against 1 / minutes on the bundled snapshot. These are rough: the PIE
+# (value - mean)^2 against 1 / minutes on the 2025-26 snapshot. These are rough: the PIE
 # fit moves between about 0 and 100 depending on the minutes cutoff.
 PIE_PRIOR_MINUTES = 100.0
 NET_RATING_PRIOR_MINUTES = 300.0

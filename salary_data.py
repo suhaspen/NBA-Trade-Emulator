@@ -1,19 +1,52 @@
 """
-Parse Basketball-Reference ``contracts/players.html`` table and merge into players.csv.
+Parse Basketball-Reference team contract pages and merge salaries into players.csv.
 
-Respect Sports Reference Terms of Service; use for personal/educational purposes only.
+Source: ``/contracts/<TEAM>.html``, one page per team. The league-wide
+``/contracts/players.html`` table is not used because it cannot give a team's cap hit for
+a player paid by two teams: it repeats the combined figure on both rows (Bradley Beal
+shows $25.8M under both PHO and LAC, while LAC owes $6.4M). The team pages split the
+money, separate waived players from the roster, and say who is on a two-way deal.
+
+A salary is only ever copied from the page. A player without one stays blank, with the
+reason reported, because the app treats blank as unknown rather than $0.
+
+Read https://www.sports-reference.com/data_use.html before refreshing or republishing.
 """
 
 from __future__ import annotations
 
+import json
 import re
+import time
 import unicodedata
-from io import StringIO
 from pathlib import Path
 
 import pandas as pd
+from lxml import html as lxml_html
 
 from season_utils import nba_season_id
+
+TEAM_CONTRACTS_URL = "https://www.basketball-reference.com/contracts/{team}.html"
+# Sports Reference allows 10 requests per minute.
+SECONDS_BETWEEN_REQUESTS = 6.5
+
+_SUFFIX_RE = re.compile(r" (jr|sr|ii|iii|iv|v)$")
+
+# NBA.com name -> Basketball-Reference name, where they differ by more than a suffix.
+NAME_ALIASES: dict[str, str] = {
+    "ronald holland": "ron holland",
+}
+
+DATA_SEASON_FILE = "season.json"
+
+CONTRACT_COLUMNS = [
+    "player_name_sal",
+    "team_sal",
+    "active",
+    "salary_2023_24",
+    "contract_years_remaining",
+    "status",
+]
 
 
 def normalize_name(name: str) -> str:
@@ -24,141 +57,167 @@ def normalize_name(name: str) -> str:
     return re.sub(r"[^a-z ]", "", ascii_name.lower()).strip()
 
 
-def parse_bref_contracts_dataframe(
-    df: pd.DataFrame,
-    season_id: str | None = None,
-) -> pd.DataFrame:
+def split_suffix(name_key: str) -> tuple[str, str]:
+    """'jimmy butler iii' -> ('jimmy butler', 'iii'); suffix is '' when there is none."""
+    m = _SUFFIX_RE.search(name_key)
+    return (name_key[: m.start()], m.group(1)) if m else (name_key, "")
+
+
+def record_data_season(csv_path: str | Path, **seasons: str) -> None:
+    """Note which season a CSV holds, so the app can label it instead of assuming today's."""
+    path = Path(csv_path).with_name(DATA_SEASON_FILE)
+    current = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    path.write_text(json.dumps({**current, **seasons}, indent=2) + "\n", encoding="utf-8")
+
+
+def _clean_salary(text: str) -> float | None:
+    digits = text.replace("$", "").replace(",", "").strip()
+    return float(digits) if re.fullmatch(r"\d+(\.\d+)?", digits) else None
+
+
+def _contract_status(notes: str) -> str:
+    """Why a roster row might carry no salary, from the page's transaction notes."""
+    low = notes.lower()
+    if "two-way contract" in low:
+        return "two-way contract"
+    if "10-day contract" in low:
+        return "10-day contract"
+    return "standard contract"
+
+
+def parse_team_contracts(page_html: str, team: str, season_id: str) -> pd.DataFrame:
     """
-    BRef player_contracts table → name_key, salary_2023_24 (misnamed: current year cap hit),
-    contract_years_remaining, optional team from ``Tm``.
+    One row per player on a team contract page (see CONTRACT_COLUMNS).
+
+    ``active`` is False for waived players and expired deals, whose money still counts
+    for the team but who cannot be traded.
     """
-    season_id = season_id or nba_season_id()
-    if df.empty:
-        return pd.DataFrame()
-
-    df = df.copy()
-    if isinstance(df.columns, pd.MultiIndex):
-        df.columns = [" ".join(str(c) for c in col if str(c) != "nan").strip() for col in df.columns]
-    df.columns = [str(c).strip().replace("\xa0", " ") for c in df.columns]
-
-    player_col = next(
-        (c for c in df.columns if "player" in c.lower() or c.lower() == "name"),
-        None,
-    )
-    if not player_col:
-        return pd.DataFrame()
-
-    df = df[df[player_col].notna()].copy()
-    df[player_col] = df[player_col].astype(str).str.strip()
-    df = df[~df[player_col].str.match(r"^(Player|Rk|nan)$", case=False)].copy()
-
-    sal_cols = [
-        c
-        for c in df.columns
-        if re.search(r"20[0-9]{2}-[0-9]{2}", str(c)) or re.search(r"20[0-9]{2}\s*-\s*[0-9]{2}", str(c))
+    # Some tables ship inside HTML comments.
+    doc = lxml_html.fromstring(page_html.replace("<!--", "").replace("-->", ""))
+    tables = [
+        t
+        for t in doc.xpath("//table[.//td[@data-stat='y1']]")
+        if t.xpath(".//tbody//th[@data-stat='player']")
     ]
-    sal_cols = list(dict.fromkeys(sal_cols))
+    if not tables:
+        raise RuntimeError(f"No contracts table on the {team} page: layout change or blocked response.")
+    table = tables[0]
 
-    def clean_sal(v):
-        if pd.isna(v):
-            return None
-        s = str(v).replace("$", "").replace(",", "").strip()
-        if s in ("", "--", "2-Way", "nan"):
-            return None
-        try:
-            return float(s)
-        except ValueError:
-            return None
+    seasons = {
+        th.get("data-stat"): th.text_content().strip()
+        for th in table.xpath(".//thead//th[starts-with(@data-stat, 'y')]")
+    }
+    if season_id not in seasons.values():
+        # Falling back to another column would label one season's pay as another's.
+        raise ValueError(f"{team} page has no {season_id} salaries (found {sorted(seasons.values())}).")
 
-    # Current season salary column: prefer header containing season_id (e.g. 2025-26)
-    cur_col = None
-    for c in sal_cols:
-        if season_id in str(c):
-            cur_col = c
-            break
-    if cur_col is None and sal_cols:
-        cur_col = sal_cols[0]
+    notes: dict[str, str] = {}
+    for td in doc.xpath("//td[@data-stat='notes']"):
+        name = td.getparent().xpath("./th[@data-stat='player']")
+        if name:
+            notes[name[0].text_content().strip()] = td.text_content()
 
-    result = pd.DataFrame({"player_name_sal": df[player_col]})
-    team_col = next((c for c in df.columns if c in ("Tm", "Team")), None)
-    if team_col:
-        result["team_sal"] = df[team_col].astype(str).str.strip().str.upper()
-
-    if sal_cols and cur_col:
-        result["salary_2023_24"] = df[cur_col].apply(clean_sal)
-        result["contract_years_remaining"] = df[sal_cols].apply(
-            lambda row: sum(1 for c in sal_cols if clean_sal(row.get(c)) is not None),
-            axis=1,
+    rows = []
+    for tr in table.xpath(".//tbody/tr[th[@data-stat='player']]"):
+        name = tr.xpath("./th[@data-stat='player']")[0].text_content().strip()
+        if not name or name == "Player":
+            continue
+        by_season = {
+            seasons[td.get("data-stat")]: _clean_salary(td.text_content())
+            for td in tr.xpath("./td")
+            if td.get("data-stat") in seasons
+        }
+        rows.append(
+            {
+                "player_name_sal": name,
+                "team_sal": team,
+                "active": "partial_table" not in (tr.get("class") or "").split(),
+                "salary_2023_24": by_season.get(season_id),
+                "contract_years_remaining": sum(v is not None for v in by_season.values()),
+                "status": _contract_status(notes.get(name, "")),
+            }
         )
-    else:
-        result["salary_2023_24"] = None
-        result["contract_years_remaining"] = 0
+    return pd.DataFrame(rows, columns=CONTRACT_COLUMNS)
 
-    result["name_key"] = result["player_name_sal"].apply(normalize_name)
-    # De-dupe: prefer row with max current salary (two-way / duplicate noise)
-    result = result.sort_values("salary_2023_24", ascending=False, na_position="last")
-    if "team_sal" in result.columns:
-        result = result.drop_duplicates(subset=["name_key", "team_sal"], keep="first")
-    else:
-        result = result.drop_duplicates(subset=["name_key"], keep="first")
-    return result.reset_index(drop=True)
+
+def _match_contract(name: str, team: str, contracts: pd.DataFrame) -> pd.Series | None:
+    """
+    The one active contract for a player, or None if there is none or it is ambiguous.
+
+    Exact names win. Otherwise the generational suffix may be missing on either side
+    ("Jimmy Butler III" / "Jimmy Butler"), but two different suffixes never match.
+    """
+    key = normalize_name(name)
+    base, suffix = split_suffix(key)
+    base = NAME_ALIASES.get(base, base)
+
+    hits = contracts[contracts["name_key"] == key]
+    if hits.empty:
+        same_base = contracts["name_base"] == base
+        compatible = contracts["name_suffix"].isin(["", suffix]) if suffix else True
+        hits = contracts[same_base & compatible]
+    if len(hits) > 1:
+        hits = hits[hits["team_sal"] == team]
+    return hits.iloc[0] if len(hits) == 1 else None
 
 
 def merge_salaries_into_players(
-    players: pd.DataFrame,
-    sal: pd.DataFrame,
-) -> pd.DataFrame:
-    """Left-merge contract rows onto stats rows. Team match first, then name-only fallback."""
+    players: pd.DataFrame, contracts: pd.DataFrame
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """
+    Fill salary and contract length on stats rows.
+
+    Returns the players and a table of those left unknown, with the reason.
+    """
+    contracts = contracts.copy()
+    contracts["name_key"] = contracts["player_name_sal"].map(normalize_name)
+    split = contracts["name_key"].map(split_suffix)
+    contracts["name_base"] = split.str[0]
+    contracts["name_suffix"] = split.str[1]
+    active = contracts[contracts["active"]]
+    inactive = contracts[~contracts["active"]]
+
     out = players.copy()
-    out["name_key"] = out["player_name"].apply(normalize_name)
-    out["team_u"] = out["team"].astype(str).str.upper()
-    out = out.drop(columns=["salary_2023_24", "contract_years_remaining"], errors="ignore")
-    sal = sal.copy()
-    cols = ["name_key", "salary_2023_24", "contract_years_remaining"]
+    names = out["player_name"].astype(str)
+    teams = out["team"].astype(str).str.upper()
+    hits = [_match_contract(n, t, active) for n, t in zip(names, teams)]
 
-    if "team_sal" in sal.columns:
-        sal["team_sal"] = sal["team_sal"].astype(str).str.upper()
-        sal_t = sal[
-            ["name_key", "team_sal", "salary_2023_24", "contract_years_remaining"]
-        ].drop_duplicates(subset=["name_key", "team_sal"], keep="first")
-        merged = out.merge(
-            sal_t,
-            left_on=["name_key", "team_u"],
-            right_on=["name_key", "team_sal"],
-            how="left",
-        )
-        sal_n = sal.sort_values("salary_2023_24", ascending=False, na_position="last").drop_duplicates(
-            "name_key", keep="first"
-        )[cols].rename(
-            columns={
-                "salary_2023_24": "salary_2023_24_fb",
-                "contract_years_remaining": "contract_years_remaining_fb",
-            }
-        )
-        merged = merged.merge(sal_n[["name_key", "salary_2023_24_fb", "contract_years_remaining_fb"]], on="name_key", how="left")
-        merged["salary_2023_24"] = merged["salary_2023_24"].fillna(merged["salary_2023_24_fb"])
-        merged["contract_years_remaining"] = merged["contract_years_remaining"].fillna(
-            merged["contract_years_remaining_fb"]
-        )
-        merged = merged.drop(
-            columns=["salary_2023_24_fb", "contract_years_remaining_fb", "team_sal", "team_u", "name_key"],
-            errors="ignore",
-        )
-    else:
-        sal_u = sal.sort_values("salary_2023_24", ascending=False, na_position="last").drop_duplicates(
-            "name_key", keep="first"
-        )[cols]
-        merged = out.merge(sal_u, on="name_key", how="left")
-        merged = merged.drop(columns=["name_key", "team_u"], errors="ignore")
+    # Two stats rows claiming one contract means at least one match is wrong: exact name wins.
+    claims: dict[object, list[int]] = {}
+    for i, hit in enumerate(hits):
+        if hit is not None:
+            claims.setdefault(hit.name, []).append(i)
+    for rows in claims.values():
+        if len(rows) > 1:
+            exact = [i for i in rows if normalize_name(names.iloc[i]) == hits[i]["name_key"]]
+            keep = exact[0] if len(exact) == 1 else None
+            for i in rows:
+                if i != keep:
+                    hits[i] = None
 
-    merged["salary_2023_24"] = pd.to_numeric(merged["salary_2023_24"], errors="coerce")
-    merged["contract_years_remaining"] = pd.to_numeric(
-        merged["contract_years_remaining"], errors="coerce"
-    ).fillna(0)
-    return merged
+    salaries, years, unknown = [], [], []
+    for name, team, hit in zip(names, teams, hits):
+        salary = hit["salary_2023_24"] if hit is not None else None
+        if salary is not None and pd.notna(salary) and salary > 0:
+            salaries.append(float(salary))
+            years.append(float(hit["contract_years_remaining"]))
+            continue
+        if hit is not None:
+            reason = f"{hit['status']}, no salary listed"
+        elif _match_contract(name, team, inactive) is not None:
+            reason = "no active contract (waived or expired)"
+        else:
+            reason = "not on any team contract page"
+        salaries.append(None)
+        years.append(None)
+        unknown.append({"player_name": name, "team": team, "reason": reason})
+
+    out["salary_2023_24"] = pd.Series(salaries, index=out.index, dtype="float64")
+    out["contract_years_remaining"] = pd.Series(years, index=out.index, dtype="float64")
+    return out, pd.DataFrame(unknown, columns=["player_name", "team", "reason"])
 
 
-def fetch_bref_contracts_html(url: str = "https://www.basketball-reference.com/contracts/players.html") -> str:
+def fetch_bref_contracts_html(url: str) -> str:
     """Download raw HTML (prefer curl_cffi TLS impersonation)."""
     last_err: Exception | None = None
     try:
@@ -191,49 +250,51 @@ def fetch_bref_contracts_html(url: str = "https://www.basketball-reference.com/c
             f"Install curl_cffi (pip install curl-cffi) for better compatibility. "
             f"Previous error: {last_err}"
         ) from last_err
+    # BRef sends UTF-8 without declaring it; requests would otherwise guess Latin-1.
+    r.encoding = "utf-8"
     return r.text
 
 
-def contracts_html_to_dataframe(html: str) -> pd.DataFrame:
-    html = html.replace("<!--", "").replace("-->", "")
-    for parser in ("lxml", "html.parser"):
-        try:
-            tables = pd.read_html(StringIO(html), flavor=parser)
-        except ValueError:
-            continue
-        for t in tables:
-            flat = " ".join(str(c) for col in t.columns for c in (col if isinstance(col, tuple) else (col,)))
-            if "player" in flat.lower() and re.search(r"20[0-9]{2}-[0-9]{2}", flat):
-                return t
-        if tables:
-            return max(tables, key=lambda x: x.shape[0] * max(x.shape[1], 1))
-    return pd.DataFrame()
+def load_team_contracts(
+    teams: list[str], season_id: str, html_dir: str | Path | None = None
+) -> pd.DataFrame:
+    """Every team's contracts, downloaded, or read from ``<html_dir>/<TEAM>.html``."""
+    frames = []
+    for i, team in enumerate(teams):
+        if html_dir is not None:
+            page = (Path(html_dir) / f"{team}.html").read_text(encoding="utf-8")
+        else:
+            if i:
+                time.sleep(SECONDS_BETWEEN_REQUESTS)
+            page = fetch_bref_contracts_html(TEAM_CONTRACTS_URL.format(team=team))
+        frames.append(parse_team_contracts(page, team, season_id))
+    return pd.concat(frames, ignore_index=True)
 
 
 def merge_file(
     players_path: str | Path,
     out_path: str | Path | None = None,
     season_id: str | None = None,
+    html_dir: str | Path | None = None,
+    unknown_path: str | Path | None = None,
 ) -> Path:
-    """Fetch BRef contracts, merge into players CSV, write."""
+    """Fetch BRef contracts, merge into players CSV, write, and report unknown salaries."""
     season_id = season_id or nba_season_id()
     players_path = Path(players_path)
     out_path = Path(out_path) if out_path else players_path
-
-    html = fetch_bref_contracts_html()
-    raw = contracts_html_to_dataframe(html)
-    if raw.empty:
-        raise RuntimeError("No player_contracts table parsed — site layout change or empty response.")
-
-    sal = parse_bref_contracts_dataframe(raw, season_id=season_id)
-    if sal.empty:
-        raise RuntimeError("Parsed contracts table was empty.")
+    unknown_path = Path(unknown_path) if unknown_path else out_path.with_name("unknown_salaries.csv")
 
     players = pd.read_csv(players_path)
-    merged = merge_salaries_into_players(players, sal)
+    teams = sorted(players["team"].dropna().astype(str).str.upper().unique())
+    contracts = load_team_contracts(teams, season_id, html_dir)
+    merged, unknown = merge_salaries_into_players(players, contracts)
     merged.to_csv(out_path, index=False)
+    unknown.to_csv(unknown_path, index=False)
+    record_data_season(out_path, salary_season=season_id)
 
-    n_hit = merged["salary_2023_24"].notna().sum()
-    print(f"Merged salaries: {n_hit}/{len(merged)} rows with salary (season column ~{season_id})")
-    print(f"Wrote {out_path.resolve()}")
+    print(f"Merged salaries: {len(merged) - len(unknown)}/{len(merged)} players ({season_id})")
+    print(f"Unknown salaries: {len(unknown)}")
+    for reason, group in unknown.groupby("reason"):
+        print(f"  {reason}: {', '.join(group['player_name'])}")
+    print(f"Wrote {out_path.resolve()} and {unknown_path.resolve()}")
     return out_path

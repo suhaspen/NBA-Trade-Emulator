@@ -40,6 +40,12 @@ def _pool_path() -> Path:
     return Path(env_path).resolve() if env_path else (BASE_DIR / "data" / "players.csv").resolve()
 
 
+def data_seasons() -> dict[str, str]:
+    """Seasons the loaded CSV covers, from the season.json beside it; empty if not recorded."""
+    path = _pool_path().with_name("season.json")
+    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+
+
 def get_pool():
     path = _pool_path()
     try:
@@ -154,10 +160,13 @@ def health():
 
 @app.get("/api/season-config")
 def season_config():
-    """Current season id for NBA Stats and matching league year for the UI."""
+    """Season by the calendar, plus the season the bundled player data is actually from."""
+    data = data_seasons()
     return {
         "nba_season_id": nba_season_id(),
         "league_year_end": nba_season_end_calendar_year(),
+        "stats_season": data.get("stats_season"),
+        "salary_season": data.get("salary_season"),
     }
 
 
@@ -234,7 +243,8 @@ def api_players(
             "trade_value_score": round(float(r["trade_value_score"]), 2),
             "talent_score": round(float(r.get("talent_score", 0)), 2),
             "contract_value_score": round(float(r.get("contract_value_score", 0)), 2),
-            "salary_mm": round(float(r["salary_mm"]), 2),
+            # null = unknown, so clients cannot mistake a missing contract for $0
+            "salary_mm": round(float(r["salary_mm"]), 2) if pd.notna(r["salary_mm"]) else None,
         }
         if "player_id" in r.index and pd.notna(r["player_id"]):
             entry["player_id"] = int(r["player_id"])
