@@ -26,9 +26,9 @@ export async function getBrackets() {
   }>(await fetch("/api/cba-brackets"));
 }
 
-export async function getPicks(leagueYear: number) {
+export async function getPicks(leagueYear: number, team: string) {
   return json<{ picks: Array<{ id: string; label: string; trade_value: number }> }>(
-    await fetch(`/api/picks?league_year=${leagueYear}`)
+    await fetch(`/api/picks?${new URLSearchParams({ league_year: String(leagueYear), team })}`)
   );
 }
 

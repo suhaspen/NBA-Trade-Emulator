@@ -17,14 +17,14 @@ is a within-season regression, not a forecasting system. See [Limitations](#limi
 webapp.py                    FastAPI app: 10 routes, pool caching, dependency injection
 trade_logic.py               Pool enrichment, player resolution, analyze_trade()
 cba_rules.py                 Salary matching by apron tier
-picks.py                     Draft-pick catalog with a future-year discount
+picks.py                     Draft picks: who holds which first, expiry, future-year discount
 season_utils.py              Calendar to NBA season id / league year
 value_stats.py               NBA.com value stats and the small-sample adjustment
 fetch_nba_league_stats.py    Build data/players.csv from the NBA Stats API
 merge_bref_salaries.py       Merge contract dollars into that CSV
 salary_data.py               Basketball-Reference contract parsing used by the above
-ml/train_predict_pie.py     Offline training; writes scores CSV, metrics JSON, joblib
-tests/                       83 pytest cases across 10 files
+ml/train_predict_pie.py      Offline training; writes scores CSV, metrics JSON, joblib
+tests/                       137 pytest cases across 11 files
 frontend/                    React + Vite UI (built to frontend/dist)
 data/                        players.csv, ml_player_scores.csv
 artifacts/                   ml_metrics.json, ml_pie_model.joblib
@@ -40,7 +40,7 @@ scripts/experimental/        Archived notebook exports; nothing imports them
 | `trade_logic.py` | Load CSV → `enrich_player_pool` (heuristic scores + merge `data/ml_player_scores.csv`) → `analyze_trade` (heuristic and ML package totals). |
 | `ml/train_predict_pie.py` | Offline only: 60/20/20 split, Ridge vs Random Forest, two baselines, cross-validation, coefficients, permutation importance. |
 | `cba_rules.py` | Limit on incoming salary for each apron tier. Not a CBA simulator. |
-| `picks.py` | Static pick catalog plus a future-year discount. |
+| `picks.py` | Generic pick presets, a table of which team holds which first, date-based expiry, a future-year discount, and the picks the balancing tips may suggest. |
 | `season_utils.py` | Calendar-derived NBA season id and league year. |
 | `value_stats.py` | Replacement levels and the minutes adjustment shared by the app and the training script. |
 | `scripts/experimental/` | Archived notebook exports. Not imported by the app, not in the Docker image, not run by CI. See that directory's README. |
@@ -125,6 +125,32 @@ Sources: [NBA/NBPA CBA key points](https://s3.documentcloud.org/documents/237961
 | Live inference | Not a model | No — scores are merged from CSV |
 
 `trade_value_hybrid` is 50% heuristic and 50% ML when an ML row exists.
+
+## Draft picks
+
+`GET /api/picks?league_year=2027&team=DEN` lists the firsts Denver actually holds, plus
+generic second-round and swap presets. Without `team` it lists generic presets only.
+
+- **Expiry is by date.** Once a draft is over its picks disappear from the list and
+  `/api/analyze` returns 400 for them, whatever league year is requested. Draft dates live in
+  `DRAFT_LAST_DAY` in `season_utils.py`; the 2027 date was not found when this was written,
+  so June 26 is used as an estimate.
+- **Ownership** of firsts for 2027 to 2033 is a hand-checked snapshot dated 2026-12-21, from
+  RealGM, ESPN and MassiveBall (links in `picks.py`). It does not update itself: refresh
+  `OWN_FIRSTS`, `ACQUIRED_FIRSTS` and `OWNERSHIP_AS_OF` after trades, and add a year after
+  each draft.
+- **Uncertain picks are marked.** Picks with protections or swap rights, or on which sources
+  conflict, are labelled "conditional" and valued at 70% of a clean first. That 70% is a
+  judgment call. Some acquired conditional picks are not itemised. Frozen picks are not
+  offered at all.
+- **Balancing tips** name only clean firsts that the sending team holds and that are not
+  already in the deal, and never leave the team without a sure first in two drafts in a row
+  (the Stepien rule). If nothing fits, the tip says so.
+
+Not modeled: who owns second-round picks and swap rights, how good a pick is likely to be
+(every clean first in the same year has the same value), and Stepien checks on picks you
+select yourself. How the league treats years in which the Clippers and Bucks forfeited their
+firsts was not confirmed; the tips treat those years as having no first.
 
 ## ML training
 
@@ -278,7 +304,7 @@ uvicorn webapp:app --host 127.0.0.1 --port 8000   # http://127.0.0.1:8000
 pytest tests/ -q
 ```
 
-83 tests across 10 files. They cover salary-matching limits for each apron tier, pick catalog filtering and
+137 tests across 11 files. They cover salary-matching limits for each apron tier, pick ownership, expiry and
 decay, season rollover, player resolution including duplicate names and Unicode fallback,
 HTTP 400 paths, the ML CSV merge, and a full offline training run against
 `tests/fixtures/ml_training_tiny.csv` with schema assertions on the baselines, the
@@ -301,14 +327,14 @@ pytest tests/ -q --cov=. --cov-report=term-missing --cov-config=.coveragerc
 |---|---|
 | `cba_rules.py` | 97% |
 | `season_utils.py` | 100% |
-| `picks.py` | 97% |
+| `picks.py` | 100% |
 | `value_stats.py` | 100% |
-| `trade_logic.py` | 88% |
+| `trade_logic.py` | 89% |
 | `ml/train_predict_pie.py` | 80% |
 | `fetch_nba_league_stats.py` | 73% |
 | `webapp.py` | 52% |
 | `merge_bref_salaries.py`, `salary_data.py` | 0% |
-| **Repo total** | **68%** |
+| **Repo total** | **71%** |
 
 The salary-merge scripts have no tests; they hit the network and are run by hand. The stats
 fetch is tested with canned responses, not against NBA.com.
@@ -320,12 +346,7 @@ Known gaps, stated rather than papered over:
   mtime-keyed cache, is never exercised. `api_players()` is also untested.
 - Draft-pick valuation is covered end-to-end by `tests/test_pick_valuation.py`, including
   the expiry boundary: `draft_year == league_year` is valid at full value, anything earlier
-  raises `ValueError` and surfaces as a 400.
-- `build_balance_suggestions` is **not** league-year aware. `_greedy_pick_labels` reads
-  `PICK_CATALOG` directly at undiscounted values, so at a late league year it can suggest
-  adding a pick that `/api/analyze` would now reject. The suggestion text is advisory prose,
-  not selectable ids, so it cannot produce a failed request on its own — but the advice is
-  wrong. Fixing it means threading `league_year` into the suggestion builder.
+  (or any draft that is over by today's date) raises `ValueError` and surfaces as a 400.
 - The uncovered part of `ml/train_predict_pie.py` is almost entirely `main()`, the CLI
   entry point; `train_and_export()` itself is covered.
 

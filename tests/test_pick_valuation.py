@@ -5,6 +5,8 @@ Covers the pick-row construction and pick totals that the rest of the suite only
 reached via the unknown-pick error path.
 """
 
+from datetime import date
+
 import pandas as pd
 import pytest
 
@@ -22,8 +24,9 @@ def _side(label: str, player_ids: list[int], pick_ids: list[str], bracket: str =
     }
 
 
-def test_picks_only_trade_totals(minimal_pool_df: pd.DataFrame):
+def test_picks_only_trade_totals(minimal_pool_df: pd.DataFrame, set_today):
     """Picks on both sides, no players: totals come entirely from the pick catalog."""
+    set_today(date(2025, 1, 15))
     a_picks = ["2026_1st_unprotected", "2026_2nd"]
     b_picks = ["2027_1st_unprotected"]
     out = analyze_trade(
@@ -102,8 +105,9 @@ def test_picks_and_players_in_the_same_trade(minimal_pool_df: pd.DataFrame):
     assert len(out["charts"]["bar"]["labels"]) == 2
 
 
-def test_picks_swing_the_verdict(minimal_pool_df: pd.DataFrame):
+def test_picks_swing_the_verdict(minimal_pool_df: pd.DataFrame, set_today):
     """Adding picks to the lighter side moves the verdict, which is the feature's point."""
+    set_today(date(2025, 1, 15))
     without = analyze_trade(
         minimal_pool_df, _side("AAA", [303], []), _side("BBB", [505], []), league_year=2026
     )
@@ -212,13 +216,14 @@ def test_expired_pick_error_names_the_pick_and_year(minimal_pool_df: pd.DataFram
     assert "/api/picks?league_year=2028" in msg
 
 
-def test_pick_for_current_league_year_is_valid(minimal_pool_df: pd.DataFrame):
+def test_pick_for_current_league_year_is_valid(minimal_pool_df: pd.DataFrame, set_today):
     """
     Boundary: draft_year == league_year is NOT expired.
 
     years_ahead is 0, so the pick keeps full catalog value and must not be rejected. This
     is the case most likely to break when adding the expiry check.
     """
+    set_today(date(2025, 1, 15))
     for ly, pid, expected in [
         (2025, "2025_1st_unprotected", 30.0),
         (2026, "2026_1st_unprotected", 27.0),

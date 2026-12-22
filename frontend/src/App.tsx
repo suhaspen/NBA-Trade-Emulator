@@ -15,12 +15,36 @@ import { mergeRosterAndManualLines } from "./playerLines";
 import { ResultsView } from "./ResultsView";
 import { teamOptionLabel } from "./teamMeta";
 
+type PickOption = { id: string; label: string; trade_value: number };
+
+/** Fetch one side's picks; returns a cleanup so a slow reply for an old team is ignored. */
+function loadPicks(
+  leagueYear: number,
+  team: string,
+  setOptions: (picks: PickOption[]) => void,
+  setSelected: (update: (ids: string[]) => string[]) => void,
+) {
+  let stale = false;
+  getPicks(leagueYear, team)
+    .then(({ picks }) => {
+      if (stale) return;
+      const ids = new Set(picks.map((p) => p.id));
+      setOptions(picks);
+      setSelected((s) => s.filter((id) => ids.has(id)));
+    })
+    .catch(() => {});
+  return () => {
+    stale = true;
+  };
+}
+
 export default function App() {
   const [leagueYear, setLeagueYear] = useState(2025);
   const [brackets, setBrackets] = useState<
     Array<{ id: string; short_label: string; rule: string }>
   >([]);
-  const [pickOptions, setPickOptions] = useState<{ id: string; label: string; trade_value: number }[]>([]);
+  const [pickOptionsA, setPickOptionsA] = useState<PickOption[]>([]);
+  const [pickOptionsB, setPickOptionsB] = useState<PickOption[]>([]);
   const [teams, setTeams] = useState<string[]>([]);
   const [teamsLoading, setTeamsLoading] = useState(true);
 
@@ -165,22 +189,15 @@ export default function App() {
     [labelA, teams],
   );
 
-  const loadPickLists = useCallback(() => {
-    getPicks(leagueYear)
-      .then((r) => setPickOptions(r.picks))
-      .catch(() => {});
-  }, [leagueYear]);
-
-  useEffect(() => {
-    loadPickLists();
-  }, [loadPickLists]);
-
-  /** Drop pick selections that no longer exist for this league year. */
-  useEffect(() => {
-    const ids = new Set(pickOptions.map((p) => p.id));
-    setSelPicksA((s) => s.filter((id) => ids.has(id)));
-    setSelPicksB((s) => s.filter((id) => ids.has(id)));
-  }, [pickOptions]);
+  /** Each side lists its own team's picks. Selections that are no longer offered are dropped. */
+  useEffect(
+    () => loadPicks(leagueYear, labelA, setPickOptionsA, setSelPicksA),
+    [leagueYear, labelA],
+  );
+  useEffect(
+    () => loadPicks(leagueYear, labelB, setPickOptionsB, setSelPicksB),
+    [leagueYear, labelB],
+  );
 
   const sameTeam = labelA.toUpperCase() === labelB.toUpperCase();
 
@@ -350,7 +367,7 @@ export default function App() {
               onRosterSelectedIds={setRosterSelA}
               manualText={manualA}
               onManualText={setManualA}
-              picks={pickOptions}
+              picks={pickOptionsA}
               sel={selPicksA}
               onSel={setSelPicksA}
             />
@@ -369,7 +386,7 @@ export default function App() {
               onRosterSelectedIds={setRosterSelB}
               manualText={manualB}
               onManualText={setManualB}
-              picks={pickOptions}
+              picks={pickOptionsB}
               sel={selPicksB}
               onSel={setSelPicksB}
             />
@@ -457,7 +474,7 @@ function SidePanel({
   onRosterSelectedIds: (ids: number[]) => void;
   manualText: string;
   onManualText: (v: string) => void;
-  picks: Array<{ id: string; label: string; trade_value: number }>;
+  picks: PickOption[];
   sel: string[];
   onSel: (ids: string[]) => void;
 }) {
