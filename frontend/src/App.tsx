@@ -9,8 +9,10 @@ import {
   getTeams,
   reloadPool,
   type AnalysisResult,
+  type ExceptionType,
   type RosterPlayer,
 } from "./api";
+import { EMPTY_CAP_TOOLS, CapToolsInput, capToolsBody, type CapTools } from "./CapToolsInput";
 import { mergeRosterAndManualLines } from "./playerLines";
 import { ResultsView } from "./ResultsView";
 import { teamOptionLabel } from "./teamMeta";
@@ -38,6 +40,12 @@ export default function App() {
   const [manualA, setManualA] = useState("");
   const [manualB, setManualB] = useState("");
 
+  const [exceptionTypes, setExceptionTypes] = useState<ExceptionType[]>([]);
+  const [capToolsA, setCapToolsA] = useState<CapTools>(EMPTY_CAP_TOOLS);
+  const [capToolsB, setCapToolsB] = useState<CapTools>(EMPTY_CAP_TOOLS);
+  const [minimumA, setMinimumA] = useState<number[]>([]);
+  const [minimumB, setMinimumB] = useState<number[]>([]);
+
   const [selPicksA, setSelPicksA] = useState<string[]>([]);
   const [selPicksB, setSelPicksB] = useState<string[]>([]);
 
@@ -59,7 +67,12 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    getBrackets().then((b) => setBrackets(b.brackets)).catch(() => {});
+    getBrackets()
+      .then((b) => {
+        setBrackets(b.brackets);
+        setExceptionTypes(b.exceptions);
+      })
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -175,6 +188,10 @@ export default function App() {
     loadPickLists();
   }, [loadPickLists]);
 
+  /** Cap room and exceptions belong to one team, so they do not carry over to another. */
+  useEffect(() => setCapToolsA(EMPTY_CAP_TOOLS), [labelA]);
+  useEffect(() => setCapToolsB(EMPTY_CAP_TOOLS), [labelB]);
+
   /** Drop pick selections that no longer exist for this league year. */
   useEffect(() => {
     const ids = new Set(pickOptions.map((p) => p.id));
@@ -189,10 +206,19 @@ export default function App() {
       setError("Select two different teams to run a trade.");
       return;
     }
-    const playersA = mergeRosterAndManualLines(rosterSelA, manualA);
-    const playersB = mergeRosterAndManualLines(rosterSelB, manualB);
-    if (playersA.length === 0 || playersB.length === 0) {
-      setError("Add at least one player per side using the roster list and/or manual lines.");
+    const playersA = mergeRosterAndManualLines(rosterSelA, manualA, minimumA);
+    const playersB = mergeRosterAndManualLines(rosterSelB, manualB, minimumB);
+    if (playersA.length === 0 && playersB.length === 0) {
+      setError("Add at least one player using the roster list and/or manual lines.");
+      return;
+    }
+    let capA;
+    let capB;
+    try {
+      capA = capToolsBody(capToolsA, exceptionTypes);
+      capB = capToolsBody(capToolsB, exceptionTypes);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
       return;
     }
     setError("");
@@ -206,12 +232,14 @@ export default function App() {
           salary_bracket: bracketA,
           players: playersA,
           picks: selPicksA,
+          ...capA,
         },
         team_b: {
           label: labelB,
           salary_bracket: bracketB,
           players: playersB,
           picks: selPicksB,
+          ...capB,
         },
       };
       const out = await analyzeTrade(body);
@@ -348,6 +376,12 @@ export default function App() {
               rosterLoading={rosterLoadingA}
               rosterSelectedIds={rosterSelA}
               onRosterSelectedIds={setRosterSelA}
+              minimumIds={minimumA}
+              onMinimumIds={setMinimumA}
+              capTools={capToolsA}
+              onCapTools={setCapToolsA}
+              exceptionTypes={exceptionTypes}
+              leagueYear={leagueYear}
               manualText={manualA}
               onManualText={setManualA}
               picks={pickOptions}
@@ -367,6 +401,12 @@ export default function App() {
               rosterLoading={rosterLoadingB}
               rosterSelectedIds={rosterSelB}
               onRosterSelectedIds={setRosterSelB}
+              minimumIds={minimumB}
+              onMinimumIds={setMinimumB}
+              capTools={capToolsB}
+              onCapTools={setCapToolsB}
+              exceptionTypes={exceptionTypes}
+              leagueYear={leagueYear}
               manualText={manualB}
               onManualText={setManualB}
               picks={pickOptions}
@@ -437,6 +477,12 @@ function SidePanel({
   rosterLoading,
   rosterSelectedIds,
   onRosterSelectedIds,
+  minimumIds,
+  onMinimumIds,
+  capTools,
+  onCapTools,
+  exceptionTypes,
+  leagueYear,
   manualText,
   onManualText,
   picks,
@@ -455,6 +501,12 @@ function SidePanel({
   rosterLoading: boolean;
   rosterSelectedIds: number[];
   onRosterSelectedIds: (ids: number[]) => void;
+  minimumIds: number[];
+  onMinimumIds: (ids: number[]) => void;
+  capTools: CapTools;
+  onCapTools: (v: CapTools) => void;
+  exceptionTypes: ExceptionType[];
+  leagueYear: number;
   manualText: string;
   onManualText: (v: string) => void;
   picks: Array<{ id: string; label: string; trade_value: number }>;
@@ -473,6 +525,11 @@ function SidePanel({
   const rosterWithIds = useMemo(
     () => rosterPlayers.filter((p) => typeof p.player_id === "number" && !Number.isNaN(p.player_id)),
     [rosterPlayers],
+  );
+
+  // Only cheap contracts can be minimum deals; the data does not say which ones are.
+  const maybeMinimum = rosterWithIds.filter(
+    (p) => rosterSelectedIds.includes(p.player_id!) && p.salary_mm > 0 && p.salary_mm < 4,
   );
 
   return (
@@ -550,6 +607,35 @@ function SidePanel({
         {!rosterLoading && rosterWithIds.length > 0 && (
           <p className="mt-1 text-xs text-muted">{rosterSelectedIds.length} selected from roster</p>
         )}
+        {maybeMinimum.length > 0 && (
+          <fieldset className="mt-3 text-xs text-ink2">
+            <legend className="text-muted">On a one- or two-year minimum contract?</legend>
+            {maybeMinimum.map((p) => (
+              <label key={p.player_id} className="mt-1.5 flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={minimumIds.includes(p.player_id!)}
+                  onChange={(e) =>
+                    onMinimumIds(
+                      e.target.checked
+                        ? [...minimumIds, p.player_id!]
+                        : minimumIds.filter((id) => id !== p.player_id),
+                    )
+                  }
+                />
+                {p.player_name} (${p.salary_mm}M)
+              </label>
+            ))}
+          </fieldset>
+        )}
+
+        <CapToolsInput
+          team={teamValue.toUpperCase()}
+          value={capTools}
+          onChange={onCapTools}
+          types={exceptionTypes}
+          leagueYear={leagueYear}
+        />
 
         <label className="mt-5 block text-sm font-medium text-ink2">
           Manual add (optional, appended after roster)

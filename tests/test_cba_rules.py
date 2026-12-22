@@ -2,7 +2,15 @@
 
 import pytest
 
-from cba_rules import BRACKETS, check_side, expanded_tpe_mm, get_band, max_incoming_mm, min_outgoing_mm
+from cba_rules import (
+    BRACKETS,
+    check_side,
+    expanded_tpe_mm,
+    get_band,
+    make_exception,
+    max_incoming_mm,
+    min_outgoing_mm,
+)
 
 SGA, MITCHELL = 38.33305, 46.3941  # 2025-26 salaries, $M
 
@@ -78,3 +86,93 @@ def test_seasons_without_a_figure_use_the_nearest():
 
 def test_unknown_bracket_defaults():
     assert get_band("not_a_real_key") is get_band(None) is BRACKETS["below_first_apron"]
+
+
+def routes(check):
+    return [(r.rule, r.players) for r in check.routes]
+
+
+def test_matching_names_the_least_restrictive_exception():
+    def rule(out, inc, bracket="below_first_apron"):
+        return check_side(out, inc, bracket, 2026).routes[0].rule
+
+    assert rule([20.0], [20.25]) == "standard_tpe"
+    assert rule([20.0], [20.26]) == "expanded_tpe"
+    assert rule([10.0, 10.0], [20.0]) == "aggregated_tpe"
+    assert rule([10.0, 10.0], [10.0, 10.0]) == "standard_tpe"
+    assert rule([10.0, 10.0], [20.0], "first_apron") == "aggregated_tpe"
+    assert rule([20.0], []) == "nothing_back"
+
+
+def test_cap_room_covers_outgoing_plus_room_plus_cushion():
+    assert routes(check_side([], [15.25], None, 2026, cap_room_mm=15.0)) == [("cap_room", (0,))]
+    assert check_side([], [15.26], None, 2026, cap_room_mm=15.0).ok is False
+    # Porter for Johnson: $21.1M out and $17.3M of room cover $38.3M.
+    assert check_side([21.057], [38.333], None, 2026, cap_room_mm=17.1).ok is True
+
+
+def test_using_cap_room_gives_up_other_exceptions():
+    mle, room_exc = make_exception("non_taxpayer_mle", None, 2026), make_exception("room_exception", None, 2026)
+    assert check_side([], [10.0, 8.0], None, 2026, cap_room_mm=10.0, exceptions=[mle]).ok is False
+    both = check_side([], [10.0, 8.0], None, 2026, cap_room_mm=10.0, exceptions=[room_exc])
+    assert routes(both) == [("cap_room", (0,)), ("room_exception", (1,))]
+
+
+def test_trade_exception_has_the_cushion_only_below_the_apron():
+    tpe = make_exception("trade_exception", 10.0, 2026)
+    assert check_side([], [10.25], "below_first_apron", 2026, exceptions=[tpe]).ok is True
+    assert check_side([], [10.25], "first_apron", 2026, exceptions=[tpe]).ok is False
+    assert check_side([], [10.0], "second_apron", 2026, exceptions=[tpe]).ok is True
+
+
+def test_exceptions_cannot_be_stacked_for_one_player():
+    two = [make_exception("trade_exception", 10.0, 2026)] * 2
+    assert check_side([], [15.0], None, 2026, exceptions=two).ok is False
+    assert check_side([5.0], [15.0], None, 2026, exceptions=two).ok is False
+    assert check_side([], [10.0, 10.0], None, 2026, exceptions=two).ok is True
+
+
+def test_matching_and_an_exception_can_cover_different_players():
+    # Miami, July 2026: Antetokounmpo by matching, Portis into the Duncan Robinson exception.
+    old = make_exception("trade_exception", 16.835, 2027, prior_season=True)
+    out, inc = [33.0, 4.655, 5.939, 3.842], [14.521, 58.457]
+    assert check_side(out, inc, None, 2027).ok is False
+    assert routes(check_side(out, inc, None, 2027, exceptions=[old])) == [
+        ("expanded_tpe", (1,)),
+        ("prior_trade_exception", (0,)),
+    ]
+
+
+@pytest.mark.parametrize("bracket", ["first_apron", "second_apron"])
+def test_aprons_bar_most_exceptions(bracket):
+    barred = [
+        make_exception("trade_exception", 50.0, 2026, prior_season=True),
+        *(make_exception(k, None, 2026) for k in ("non_taxpayer_mle", "bi_annual", "room_exception")),
+    ]
+    check = check_side([], [4.0], bracket, 2026, cap_room_mm=50.0, exceptions=barred)
+    assert check.ok is False
+    assert len(check.notes) == 5
+
+
+def test_minimum_contract_needs_no_salary_at_any_tier():
+    for bracket in BRACKETS:
+        assert routes(check_side([], [2.3], bracket, 2026, minimum={0})) == [("minimum", (0,))]
+    assert check_side([], [2.3, 9.0], None, 2026, minimum={0}).ok is False
+
+
+def test_failures_name_the_broken_rule():
+    assert routes(check_side([10.0], [50.0], None, 2026)) == [("over_limit", (0,))]
+    assert routes(check_side([20.0, 20.0], [35.0], "second_apron", 2026)) == [("no_combining", (0,))]
+
+
+def test_an_unsolvable_packing_stops_instead_of_hanging():
+    tight = [make_exception("trade_exception", 13.0 + i / 7, 2026) for i in range(8)]
+    with pytest.raises(ValueError, match="Too many players"):
+        check_side([], [5.0 + i * 0.0371 for i in range(20)], None, 2026, exceptions=tight)
+
+
+def test_exception_amounts():
+    assert make_exception("bi_annual", None, 2027).amount_mm == 5.477
+    for args in (("trade_exception", None), ("trade_exception", -1.0), ("nope", 1.0)):
+        with pytest.raises(ValueError):
+            make_exception(*args, 2026)

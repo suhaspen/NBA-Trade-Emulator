@@ -128,6 +128,168 @@
    }
   },
   {
+   "id": "exception-too-small",
+   "kind": "exception",
+   "rule": "A $10M trade exception cannot take on a $28.1M player.",
+   "source": "https://www.hoopsrumors.com/2024/06/hoops-rumors-glossary-traded-player-exception-5.html",
+   "a": {
+    "label": "LAL",
+    "players": [],
+    "exceptions": [
+     {
+      "kind": "trade_exception",
+      "amount_mm": 10.0,
+      "prior_season": false
+     }
+    ]
+   },
+   "b": {
+    "label": "BOS",
+    "players": [
+     "Derrick White"
+    ]
+   }
+  },
+  {
+   "id": "two-exceptions-one-player",
+   "kind": "exception",
+   "rule": "Trade exceptions cannot be combined for one player.",
+   "source": "https://www.hoopsrumors.com/2024/06/hoops-rumors-glossary-traded-player-exception-5.html",
+   "a": {
+    "label": "LAL",
+    "players": [],
+    "exceptions": [
+     {
+      "kind": "trade_exception",
+      "amount_mm": 15.0,
+      "prior_season": false
+     },
+     {
+      "kind": "trade_exception",
+      "amount_mm": 15.0,
+      "prior_season": false
+     }
+    ]
+   },
+   "b": {
+    "label": "BOS",
+    "players": [
+     "Derrick White"
+    ]
+   }
+  },
+  {
+   "id": "exception-plus-player",
+   "kind": "exception",
+   "rule": "A trade exception cannot be combined with an outgoing player's salary.",
+   "source": "https://www.hoopsrumors.com/2024/06/hoops-rumors-glossary-traded-player-exception-5.html",
+   "a": {
+    "label": "LAL",
+    "players": [
+     "Luke Kennard"
+    ],
+    "exceptions": [
+     {
+      "kind": "trade_exception",
+      "amount_mm": 15.0,
+      "prior_season": false
+     }
+    ]
+   },
+   "b": {
+    "label": "BOS",
+    "players": [
+     "Derrick White"
+    ]
+   }
+  },
+  {
+   "id": "mid-level-over-apron",
+   "kind": "exception",
+   "rule": "The non-taxpayer mid-level exception is unavailable over the first apron.",
+   "source": "https://www.hoopsrumors.com/2024/05/mid-level-room-bi-annual-exceptions-will-have-new-uses-this-offseason.html",
+   "a": {
+    "label": "CLE",
+    "salary_bracket": "second_apron",
+    "players": [],
+    "exceptions": [
+     {
+      "kind": "non_taxpayer_mle"
+     }
+    ]
+   },
+   "b": {
+    "label": "LAL",
+    "players": [
+     "Luke Kennard"
+    ]
+   }
+  },
+  {
+   "id": "old-exception-over-apron",
+   "kind": "exception",
+   "rule": "A trade exception from an earlier season is unavailable over the first apron.",
+   "source": "https://www.hoopsrumors.com/2024/06/hoops-rumors-glossary-traded-player-exception-5.html",
+   "a": {
+    "label": "CLE",
+    "salary_bracket": "first_apron",
+    "players": [],
+    "exceptions": [
+     {
+      "kind": "trade_exception",
+      "amount_mm": 15.0,
+      "prior_season": true
+     }
+    ]
+   },
+   "b": {
+    "label": "LAL",
+    "players": [
+     "Luke Kennard"
+    ]
+   }
+  },
+  {
+   "id": "not-enough-room",
+   "kind": "exception",
+   "rule": "$10M of cap room cannot take on a $28.1M player for nothing.",
+   "source": "https://cbaguide.com/transactions/trades/tpe/",
+   "a": {
+    "label": "BRK",
+    "players": [],
+    "cap_room_mm": 10.0
+   },
+   "b": {
+    "label": "BOS",
+    "players": [
+     "Derrick White"
+    ]
+   }
+  },
+  {
+   "id": "room-plus-mid-level",
+   "kind": "exception",
+   "rule": "A team that uses cap room loses the non-taxpayer mid-level exception.",
+   "source": "https://www.hoopsrumors.com/2025/06/values-of-2025-26-mid-level-bi-annual-exceptions.html",
+   "a": {
+    "label": "BRK",
+    "players": [],
+    "cap_room_mm": 28.0,
+    "exceptions": [
+     {
+      "kind": "non_taxpayer_mle"
+     }
+    ]
+   },
+   "b": {
+    "label": "BOS",
+    "players": [
+     "Derrick White",
+     "Sam Hauser"
+    ]
+   }
+  },
+  {
    "id": "no-trade-clause",
    "kind": "other",
    "rule": "LeBron James has a no-trade clause, so he must agree.",

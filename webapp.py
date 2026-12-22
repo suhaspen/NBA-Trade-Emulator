@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 import pandas as pd
 from fastapi import Depends, FastAPI, HTTPException
@@ -23,7 +23,7 @@ from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from cba_rules import BRACKETS
+from cba_rules import BRACKETS, EXCEPTION_MM, RULES
 from picks import list_pick_options
 from season_utils import nba_season_end_calendar_year, nba_season_id
 from trade_logic import analyze_trade, load_player_pool
@@ -81,6 +81,18 @@ class PlayerSpec(BaseModel):
         None,
         description="Salary used for aggregation if BYC/poison pill differs from cap hit",
     )
+    minimum_contract: bool = Field(
+        False,
+        description="On a one- or two-year minimum contract, so any team can take the player on",
+    )
+
+
+class ExceptionInput(BaseModel):
+    kind: Literal["trade_exception", "non_taxpayer_mle", "bi_annual", "room_exception"]
+    amount_mm: float | None = Field(
+        None, ge=0, le=500, description="Amount left, $M. Omit for the full-season figure (not for trade exceptions)"
+    )
+    prior_season: bool = Field(False, description="Trade exceptions only: created in an earlier season")
 
 
 class SideInput(BaseModel):
@@ -89,9 +101,11 @@ class SideInput(BaseModel):
         "below_first_apron",
         description="Tier after the trade: below_first_apron | first_apron | second_apron",
     )
-    players: list[PlayerSpec] = Field(default_factory=list)
+    players: list[PlayerSpec] = Field(default_factory=list, max_length=20)
     picks: list[str] = Field(default_factory=list)
     league_year: int | None = Field(None, description="Season end year")
+    cap_room_mm: float | None = Field(None, ge=0, le=500, description="Cap room before the trade, $M")
+    exceptions: list[ExceptionInput] = Field(default_factory=list, max_length=8)
 
 
 class TradeRequest(BaseModel):
@@ -179,7 +193,11 @@ def api_cba_brackets():
                 "explanation": v.explanation,
             }
             for k, v in BRACKETS.items()
-        ]
+        ],
+        "exceptions": [
+            {"id": k, "label": RULES[k].name, "rule": RULES[k].text, "season_amounts_mm": amounts}
+            for k, amounts in EXCEPTION_MM.items()
+        ],
     }
 
 
@@ -261,6 +279,8 @@ def api_analyze(
                 "players": [p.model_dump() for p in body.team_a.players],
                 "picks": body.team_a.picks,
                 "league_year": body.team_a.league_year,
+                "cap_room_mm": body.team_a.cap_room_mm,
+                "exceptions": [e.model_dump() for e in body.team_a.exceptions],
             },
             "team_b": {
                 "label": body.team_b.label,
@@ -268,6 +288,8 @@ def api_analyze(
                 "players": [p.model_dump() for p in body.team_b.players],
                 "picks": body.team_b.picks,
                 "league_year": body.team_b.league_year,
+                "cap_room_mm": body.team_b.cap_room_mm,
+                "exceptions": [e.model_dump() for e in body.team_b.exceptions],
             },
         }
         return analyze_trade(pool, payload["team_a"], payload["team_b"], league_year=ly)

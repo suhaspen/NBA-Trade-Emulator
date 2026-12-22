@@ -39,7 +39,7 @@ scripts/experimental/        Archived notebook exports; nothing imports them
 | `webapp.py` | Routes under `/api/*`; serves the built React app at `GET /` and mounts `frontend/dist/assets`. `get_player_pool()` is a FastAPI dependency so tests can inject a synthetic pool. |
 | `trade_logic.py` | Load CSV → `enrich_player_pool` (heuristic scores + merge `data/ml_player_scores.csv`) → `analyze_trade` (heuristic and ML package totals). |
 | `ml/train_predict_pie.py` | Offline only: 60/20/20 split, Ridge vs Random Forest, two baselines, cross-validation, coefficients, permutation importance. |
-| `cba_rules.py` | Limit on incoming salary for each apron tier. Not a CBA simulator. |
+| `cba_rules.py` | Salary rules by apron tier, cap room and exceptions. Not a CBA simulator. |
 | `picks.py` | Static pick catalog plus a future-year discount. |
 | `season_utils.py` | Calendar-derived NBA season id and league year. |
 | `value_stats.py` | Replacement levels and the minutes adjustment shared by the app and the training script. |
@@ -109,6 +109,22 @@ A team's outgoing salary limits what it can take back. The tier is the team's po
 | 2026-27 | 2027 | $9.096M | $209.015M | $221.686M |
 
 Other league years use the nearest season's allowance.
+
+A team can also take players on without matching their salary. Enter what it has available,
+and the app looks for a way to fit every incoming player:
+
+| Input | Covers | Tier |
+|---|---|---|
+| Cap room before the trade | Outgoing salary + room + $0.25M. Using it gives up every exception except the room and minimum ones | Below first apron |
+| Existing trade exception | Its remaining amount, + $0.25M below the first apron | Any; below first apron if created in an earlier season |
+| Non-taxpayer mid-level | $14.104M in 2025-26, $15.044M in 2026-27 | Below first apron |
+| Bi-annual | $5.134M, $5.477M | Below first apron |
+| Room | $8.781M, $9.366M | Below first apron |
+| Minimum contract (ticked per player) | Any one- or two-year minimum deal | Any |
+
+One player cannot be split across exceptions. Each team's verdict lists the rules it rests on
+(`salary.team_a_rules`), with a source and any hard cap that using the rule triggers. The app
+does not know which exceptions a team really has.
 
 Sources: [NBA/NBPA CBA key points](https://s3.documentcloud.org/documents/23796130/nba-cba-keypoints.pdf),
 [The CBA Guide on traded player exceptions](https://cbaguide.com/transactions/trades/tpe/),
@@ -210,9 +226,12 @@ barely register, so the model is close to blind on defense.
 
 ## Limitations
 
-- Salary matching covers the three apron tiers only. It does not model cap room, minimum or
-  mid-level exceptions, previously generated trade exceptions, hard caps, BYC, sign-and-trade
-  restrictions, real team cap sheets, or multi-team steps.
+- The salary check relies on the tier, cap room and exceptions you enter. It has no team cap
+  sheets, so it cannot tell whether they are real or whether a trade breaks a hard cap. It does
+  not check contract length limits on exceptions, BYC, sign-and-trade restrictions or trades
+  with three or more teams.
+- It checks salary rules only: not no-trade clauses, recently signed players, roster limits or
+  pick rules. `backtest/README.md` measures what this gets right and wrong on real trades.
 - The API does not use live NBA data. `data/players.csv` is a static snapshot.
 - The ML model is a single-season cross-section with a random split, so it measures
   within-season fit, not forecasting. There is no walk-forward validation in the repo.
@@ -278,7 +297,7 @@ uvicorn webapp:app --host 127.0.0.1 --port 8000   # http://127.0.0.1:8000
 pytest tests/ -q
 ```
 
-83 tests across 10 files. They cover salary-matching limits for each apron tier, pick catalog filtering and
+They cover salary-matching limits for each apron tier, cap room and exceptions, pick catalog filtering and
 decay, season rollover, player resolution including duplicate names and Unicode fallback,
 HTTP 400 paths, the ML CSV merge, and a full offline training run against
 `tests/fixtures/ml_training_tiny.csv` with schema assertions on the baselines, the
