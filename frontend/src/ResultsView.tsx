@@ -1,4 +1,4 @@
-import type { AnalysisResult } from "./api";
+import type { AnalysisResult, SalaryRule } from "./api";
 import { ChartsBlock } from "./ChartsBlock";
 
 export function ResultsView({
@@ -40,8 +40,8 @@ export function ResultsView({
             <Stat k="Side B rule" v={`${String(sal.team_b_band)} (${sal.team_b_rule})`} />
             <Stat k={`${data.team_a_label} outgoing`} v={outgoing(sal.team_a_outgoing_mm, unknownA)} />
             <Stat k={`${data.team_b_label} outgoing`} v={outgoing(sal.team_b_outgoing_mm, unknownB)} />
-            <Stat k={`${data.team_a_label} max take back`} v={maxTakeBack(sal.team_a_max_incoming_mm)} />
-            <Stat k={`${data.team_b_label} max take back`} v={maxTakeBack(sal.team_b_max_incoming_mm)} />
+            <Stat k={`${data.team_a_label} max by matching`} v={maxTakeBack(sal.team_a_max_incoming_mm)} />
+            <Stat k={`${data.team_b_label} max by matching`} v={maxTakeBack(sal.team_b_max_incoming_mm)} />
           </dl>
           <p
             className={`mt-4 rounded-xl border px-3 py-3 text-sm leading-snug ${
@@ -52,13 +52,15 @@ export function ResultsView({
                 : "border-red-500/35 bg-red-500/10 text-red-200"
             }`}
           >
-            {unknown.length > 0 && (
-              <span className="mb-1 block font-semibold">
-                Salary check not possible. Salary unknown for {unknown.join(", ")}.
-              </span>
-            )}
-            {String(sal.disclaimer ?? (legal ? "Salary matching works on this model." : "At least one side takes back too much salary."))}
+            {unknown.length > 0
+              ? `Salary check not possible. Salary unknown for ${unknown.join(", ")}.`
+              : legal
+                ? "Passes the salary rules."
+                : "Fails the salary rules."}
           </p>
+          <TeamRules team={data.team_a_label} ok={sal.team_a_ok as boolean | null} rules={data.salary.team_a_rules} notes={data.salary.team_a_notes} />
+          <TeamRules team={data.team_b_label} ok={sal.team_b_ok as boolean | null} rules={data.salary.team_b_rules} notes={data.salary.team_b_notes} />
+          <p className="mt-4 text-xs leading-relaxed text-muted">{String(sal.disclaimer)}</p>
         </section>
 
         <section className="rounded-2xl border border-white/[0.06] bg-surface/80 p-5 shadow-card backdrop-blur-sm">
@@ -196,6 +198,45 @@ export function ResultsView({
           </>
         )}
       </section>
+    </div>
+  );
+}
+
+function TeamRules({ team, ok, rules, notes }: { team: string; ok: boolean | null; rules: unknown; notes: unknown }) {
+  return (
+    <div className="mt-4 text-sm">
+      <p className="font-semibold text-ink">
+        {team}: {ok === null ? (
+          <span className="text-amber-300">not decided</span>
+        ) : (
+          <span className={ok ? "text-emerald-300" : "text-red-300"}>{ok ? "passes" : "fails"}</span>
+        )}
+      </p>
+      <ul className="mt-1.5 space-y-2">
+        {((rules as SalaryRule[] | undefined) ?? []).map((r, i) => (
+          <li key={i} className="leading-snug text-ink2">
+            <a href={r.source} target="_blank" rel="noreferrer" className="font-medium text-accent hover:underline">
+              {r.name}
+            </a>
+            {r.players.length > 0 && (
+              <>
+                {" "}
+                for {r.players.join(", ")} (${r.salary_mm.toFixed(1)}M
+                {r.limit_mm != null ? ` of $${r.limit_mm.toFixed(1)}M allowed` : ""})
+              </>
+            )}
+            <span className="mt-0.5 block text-xs text-muted">
+              {r.text}
+              {r.hard_cap ? ` Hard-caps the team at the ${r.hard_cap}.` : ""}
+            </span>
+          </li>
+        ))}
+        {((notes as string[] | undefined) ?? []).map((n) => (
+          <li key={n} className="text-xs text-amber-300">
+            {n}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

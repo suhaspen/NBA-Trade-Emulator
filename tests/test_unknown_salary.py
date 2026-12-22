@@ -48,6 +48,7 @@ def test_trade_is_undecided_not_passed_or_failed(pool, unknown_on_a):
     assert sal[f"team_{side}_max_incoming_mm"] is None
     assert sal[f"team_{foe}_max_incoming_mm"] is not None
     assert "Alice Ace" in out["verdict"]["salary_cap_note"]
+    assert sal["team_a_rules"] == sal["team_b_rules"] == []  # no rule was passed or broken
     assert out["balance_suggestions"][0]["title"] == "Salary check not possible"
     assert not any("too much salary" in s["title"] for s in out["balance_suggestions"])
 
