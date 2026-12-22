@@ -169,7 +169,8 @@ def run_illegal(pool: pd.DataFrame) -> list[dict]:
     for ex in json.loads((HERE / "illegal.json").read_text(encoding="utf-8"))["examples"]:
         a, b = ({**ex[k], "players": [spec(pool, n) for n in ex[k]["players"]]} for k in "ab")
         got = ask_app(pool, a, b, 2026)
-        out.append({**ex, "caught": isinstance(got, str) or not got["trade_legal"], "app": got})
+        verdict = False if isinstance(got, str) else got["trade_legal"]
+        out.append({**ex, "result": {False: "caught", None: "undecided", True: "APPROVED"}[verdict], "app": got})
     return out
 
 
@@ -203,7 +204,11 @@ def main() -> None:
 
     errors = [t["id"] for t in two if isinstance(t["as_shipped"], str)]
     ok = [t["id"] for t in two if isinstance(t["as_shipped"], dict) and t["as_shipped"]["trade_legal"]]
-    print(f"\napp with its own salaries and no extra inputs, two-team only: accepted {len(ok)}, errors {len(errors)} {errors}")
+    unsure = [t["id"] for t in two if isinstance(t["as_shipped"], dict) and t["as_shipped"]["trade_legal"] is None]
+    print(
+        f"\napp with its own salaries and no extra inputs, two-team only: accepted {len(ok)}, "
+        f"undecided {len(unsure)}, errors {len(errors)} {errors}"
+    )
 
     print("\nrules behind the accepted teams:")
     for rule, n in Counter(r for s in sides if s["ok"] for r in s["rules"]).most_common():
@@ -216,9 +221,10 @@ def main() -> None:
     print("\nknown-illegal examples:")
     for kind in ("salary", "exception", "other"):
         rows = [e for e in illegal if e["kind"] == kind]
-        print(f"  {kind}: caught {sum(e['caught'] for e in rows)} of {len(rows)}")
+        c = Counter(e["result"] for e in rows)
+        print(f"  {kind}: caught {c['caught']} of {len(rows)}, undecided {c['undecided']}")
         for e in rows:
-            print(f"    {'caught  ' if e['caught'] else 'APPROVED'}  {e['id']}")
+            print(f"    {e['result']:9s}  {e['id']}")
 
     if args.verbose:
         print("\nrejected or undecided teams:")

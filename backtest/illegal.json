@@ -93,9 +93,9 @@
    }
   },
   {
-   "id": "unknown-salary-counts-as-zero",
+   "id": "unknown-salary",
    "kind": "salary",
-   "rule": "Jimmy Butler's salary is missing from the data, so the app treats him as free.",
+   "rule": "A capped-out team needs outgoing salary or an exception to take on Jimmy Butler. His salary is missing from the data, so the app can only call the trade undecided.",
    "source": "data/players.csv",
    "a": {
     "label": "LAL",

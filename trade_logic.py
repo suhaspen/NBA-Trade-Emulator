@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 
 from cba_rules import RULES, SideCheck, check_side, make_exception, min_outgoing_mm
-from picks import PICK_CATALOG, resolve_pick
+from picks import OWNERSHIP_AS_OF, normalize_team, resolve_pick, suggest_picks
 from value_stats import (
     NET_RATING_PRIOR_MINUTES,
     adjusted_net_rating,
@@ -85,7 +85,12 @@ def load_ml_score_lookup() -> pd.DataFrame | None:
 
 
 def enrich_player_pool(raw: pd.DataFrame) -> pd.DataFrame:
-    """Add salary_mm, health, age curve, contract_efficiency, trade_value_score."""
+    """
+    Add salary_mm, health, age curve, contract_efficiency, trade_value_score.
+
+    ``salary_mm`` is NaN when the salary is unknown. Nobody plays for $0, so a blank or
+    non-positive cell means the contract was never found, not that the player is free.
+    """
     require_value_columns(raw)
     df = raw.copy()
 
@@ -100,9 +105,8 @@ def enrich_player_pool(raw: pd.DataFrame) -> pd.DataFrame:
         def_rating, minutes, league_def, NET_RATING_PRIOR_MINUTES
     )
 
-    sal = _safe_series(df, "salary_2023_24")
-    df["salary_mm"] = sal / 1_000_000.0
-    df["salary_mm"] = df["salary_mm"].fillna(0.0)
+    sal = _safe_series(df, "salary_2023_24", np.nan)
+    df["salary_mm"] = sal.where(sal > 0) / 1_000_000.0
 
     gp = _safe_series(df, "games_played", 0.0)
     df["health_score"] = (gp / 82.0).clip(0, 1)
@@ -111,9 +115,10 @@ def enrich_player_pool(raw: pd.DataFrame) -> pd.DataFrame:
     df["age_multiplier"] = np.clip(1.15 - (age - 22) * 0.018, 0.55, 1.15)
 
     tv_proxy = df["net_rating_adj"] * 2.5 + df["pie_adj"] * 200.0
-    sal_m = df["salary_mm"].replace(0, np.nan).clip(lower=MIN_SALARY_FOR_EFFICIENCY_MM)
+    # Unknown salaries stay NaN here and take the pool median below, i.e. a neutral contract.
+    sal_m = df["salary_mm"].clip(lower=MIN_SALARY_FOR_EFFICIENCY_MM)
     eff = (tv_proxy / sal_m).replace([np.inf, -np.inf], np.nan)
-    med = float(eff.median(skipna=True) or 1.0)
+    med = float(eff.median(skipna=True)) if eff.notna().any() else 1.0
     ce = eff.fillna(med).clip(0.05, 50.0)
     df["contract_efficiency"] = ce
 
@@ -257,31 +262,55 @@ def radar_dimensions(player_row: pd.Series, pool: pd.DataFrame) -> list[float]:
     return [scoring, playmaking, defense, efficiency, contract_val, longevity]
 
 
-def _pick_candidates_by_value() -> list[dict[str, Any]]:
-    rows = [
-        {"id": k, "trade_value": float(v["trade_value"]), "label": v["label"]}
-        for k, v in PICK_CATALOG.items()
-    ]
-    rows.sort(key=lambda x: -x["trade_value"])
-    return rows
+def _finite_or_none(value: Any) -> float | None:
+    """Float, or None for missing/NaN, so unknown values survive JSON encoding."""
+    if value is None or pd.isna(value):
+        return None
+    return float(value)
 
 
-def _greedy_pick_labels(target_tv: float) -> list[str]:
-    """Approximate pick bundle from catalog to cover a TV gap (illustrative)."""
-    if target_tv <= 0:
-        return []
-    picks = _pick_candidates_by_value()
-    chosen: list[str] = []
-    remaining = float(target_tv)
-    for p in picks:
-        if remaining <= 0.5:
-            break
-        if float(p["trade_value"]) <= remaining + 5.0:
-            chosen.append(p["label"])
-            remaining -= float(p["trade_value"])
-    if not chosen and picks:
-        chosen.append(picks[0]["label"])
-    return chosen[:4]
+def _apply_salary(row: dict[str, Any], match_salary_mm: float | None) -> None:
+    """Set cap hit and matching salary on a resolved player; None means unknown."""
+    base_mm = _finite_or_none(row.get("salary_mm"))
+    row["salary_mm"] = base_mm
+    row["aggregation_salary_mm"] = float(match_salary_mm) if match_salary_mm is not None else base_mm
+    if base_mm is None:
+        # Contract length comes from the same source row, so it is unknown too.
+        row["contract_years_remaining"] = None
+
+
+def _unknown_salary_names(rows: list[dict[str, Any]]) -> list[str]:
+    return [str(r["player_name"]) for r in rows if r["aggregation_salary_mm"] is None]
+
+
+def _resolve_held_pick(pick_id: str, team: str, league_year: int) -> dict[str, Any]:
+    """Resolve a pick, rejecting a real pick offered by an NBA team that does not hold it."""
+    pick = resolve_pick(pick_id, league_year=league_year)
+    code = normalize_team(team)
+    if pick["holder"] and code and pick["holder"] != code:
+        raise ValueError(f"{team} does not hold pick {pick_id!r}; {pick['holder']} does.")
+    return pick
+
+
+def _pick_tip(team: str, gap: float, league_year: int, already_sent: list[str]) -> str:
+    """One or two sentences on which picks ``team`` could add to cover a trade-value gap."""
+    if normalize_team(team) is None:
+        return (
+            f"{team} could add draft picks worth roughly that margin. "
+            "Use an NBA team code as the side label to see which picks that team can trade."
+        )
+    bundle = suggest_picks(team, gap, league_year=league_year, already_sent=already_sent)
+    if not bundle:
+        return (
+            f"No first-round pick {team} can clearly trade fits this gap. Consider a second-round "
+            "pick, a swap or a player instead (this app does not track who owns seconds)."
+        )
+    names = ", ".join(p["label"] for p in bundle)
+    total = sum(p["trade_value"] for p in bundle)
+    return (
+        f"{team} could add: {names} (~{total:.1f} points; pick ownership as of "
+        f"{OWNERSHIP_AS_OF.isoformat()})."
+    )
 
 
 def _salary_suggestion(
@@ -334,7 +363,13 @@ def _check_team(
     received: list[dict[str, Any]],
     league_year: int,
 ) -> tuple[SideCheck, list[dict[str, Any]]]:
-    """Run the salary rules for one team, and describe each rule its verdict rests on."""
+    """
+    Run the salary rules for one team, and describe each rule its verdict rests on.
+
+    Players whose salary is unknown are left out, so the caller must treat the result as undecided.
+    """
+    sent = [r for r in sent if r["aggregation_salary_mm"] is not None]
+    received = [r for r in received if r["aggregation_salary_mm"] is not None]
     exceptions = [
         make_exception(e["kind"], e.get("amount_mm"), league_year, bool(e.get("prior_season")))
         for e in side.get("exceptions") or []
@@ -383,6 +418,10 @@ def build_balance_suggestions(
     bracket_b: str | None,
     league_year: int,
     tv_threshold: float = 5.0,
+    *,
+    picks_a: list[str] | None = None,
+    picks_b: list[str] | None = None,
+    unknown_salary_players: list[str] | None = None,
 ) -> list[dict[str, str]]:
     """
     Actionable (but simplified) ideas when salary or trade value is lopsided.
@@ -392,34 +431,45 @@ def build_balance_suggestions(
     surplus_a_vs_b = tv_a - tv_b
     ok_a, ok_b = check_a.ok, check_b.ok
 
-    if not ok_a:
+    if unknown_salary_players:
+        # The checks ran on known salaries only, so they decide nothing.
+        ok_a = ok_b = None
+        out.append(
+            {
+                "category": "salary",
+                "title": "Salary check not possible",
+                "detail": (
+                    f"No salary on file for {', '.join(unknown_salary_players)}. "
+                    "The totals shown leave them out, so this deal is neither passed nor failed."
+                ),
+            }
+        )
+
+    if ok_a is False:
         out.append(_salary_suggestion(label_a, sal_a, sal_b, check_a, bracket_a, league_year))
-    if not ok_b:
+    if ok_b is False:
         out.append(_salary_suggestion(label_b, sal_b, sal_a, check_b, bracket_b, league_year))
 
     if surplus_a_vs_b > tv_threshold:
-        bundle = _greedy_pick_labels(surplus_a_vs_b)
-        pick_hint = ", ".join(bundle) if bundle else "a future first in your pick catalog"
+        pick_tip = _pick_tip(label_b, surplus_a_vs_b, league_year, picks_b or [])
         out.append(
             {
                 "category": "value",
                 "title": f"{label_a} is ahead by ~{surplus_a_vs_b:.1f} trade-value points",
                 "detail": (
-                    f"To tighten the gap without changing players, {label_b} could add draft assets worth roughly that margin "
-                    f"(your presets suggest something like: {pick_hint}). Alternatively {label_a} could remove a pick or substitute a lower-value player."
+                    f"{pick_tip} Alternatively {label_a} could remove a pick or substitute a lower-value player."
                 ),
             }
         )
     elif surplus_a_vs_b < -tv_threshold:
         gap = abs(surplus_a_vs_b)
-        bundle = _greedy_pick_labels(gap)
-        pick_hint = ", ".join(bundle) if bundle else "a future first in your pick catalog"
+        pick_tip = _pick_tip(label_a, gap, league_year, picks_a or [])
         out.append(
             {
                 "category": "value",
                 "title": f"{label_b} is ahead by ~{gap:.1f} trade-value points",
                 "detail": (
-                    f"{label_a} could add compensation such as: {pick_hint}, or {label_b} could drop picks / swap in a lower-impact contract player "
+                    f"{pick_tip} Alternatively {label_b} could drop picks or swap in a lower-impact contract player "
                     f"if salary rules allow."
                 ),
             }
@@ -458,13 +508,14 @@ def build_verdict(
     label_b: str,
     tv_a: float,
     tv_b: float,
-    trade_legal: bool,
+    trade_legal: bool | None,
     sal_a_out: float,
     sal_b_out: float,
     band_a_label: str,
     band_b_label: str,
     rules_a: list[dict[str, Any]],
     rules_b: list[dict[str, Any]],
+    unknown_salary_players: list[str] | None = None,
 ) -> dict[str, Any]:
     surplus = tv_a - tv_b  # positive => A gives more value than receives
     margin = abs(surplus)
@@ -484,16 +535,22 @@ def build_verdict(
         verdict_team = "Roughly even"
         reason = "Trade values are close — fair territory for both sides."
 
-    why = f"{label_a}: {_rule_names(rules_a)}. {label_b}: {_rule_names(rules_b)}."
-    cap_note = (
-        f"Both sides pass the salary rules for their chosen apron tier ({band_a_label} / {band_b_label}). {why} "
-        f"Still not a full CBA, BYC, or multi-team validation."
-        if trade_legal
-        else (
-            f"At least one side takes back more salary than its apron tier allows ({band_a_label} / {band_b_label}). {why} "
-            f"Adjust salaries (or match-salary overrides for BYC), apron tier, or use professional cap software."
+    if trade_legal is None:
+        cap_note = (
+            f"Salary check not possible: salary unknown for {', '.join(unknown_salary_players or [])}."
         )
-    )
+    else:
+        why = f"{label_a}: {_rule_names(rules_a)}. {label_b}: {_rule_names(rules_b)}."
+        if trade_legal:
+            cap_note = (
+                f"Both sides pass the salary rules for their chosen apron tier ({band_a_label} / {band_b_label}). {why} "
+                f"Still not a full CBA, BYC, or multi-team validation."
+            )
+        else:
+            cap_note = (
+                f"At least one side takes back more salary than its apron tier allows ({band_a_label} / {band_b_label}). {why} "
+                f"Adjust salaries (or match-salary overrides for BYC), apron tier, or use professional cap software."
+            )
     return {
         "surplus_direction": "team_a" if surplus > 0 else ("team_b" if surplus < 0 else "even"),
         "surplus_magnitude": round(margin, 2),
@@ -543,10 +600,7 @@ def analyze_trade(
         team_hint = spec.get("team")
         row = find_player_row(pool, query, team_hint, spec.get("player_id"))
         d = row.to_dict()
-        base_mm = float(d.get("salary_mm") or 0.0)
-        mo = spec.get("match_salary_mm")
-        d["aggregation_salary_mm"] = float(mo) if mo is not None else base_mm
-        d["salary_mm"] = base_mm
+        _apply_salary(d, spec.get("match_salary_mm"))
         d["minimum_contract"] = bool(spec.get("minimum_contract"))
         d["asset_type"] = "player"
         d["side"] = label_a
@@ -563,10 +617,7 @@ def analyze_trade(
         team_hint = spec.get("team")
         row = find_player_row(pool, query, team_hint, spec.get("player_id"))
         d = row.to_dict()
-        base_mm = float(d.get("salary_mm") or 0.0)
-        mo = spec.get("match_salary_mm")
-        d["aggregation_salary_mm"] = float(mo) if mo is not None else base_mm
-        d["salary_mm"] = base_mm
+        _apply_salary(d, spec.get("match_salary_mm"))
         d["minimum_contract"] = bool(spec.get("minimum_contract"))
         d["asset_type"] = "player"
         d["side"] = label_b
@@ -580,7 +631,7 @@ def analyze_trade(
 
     pick_rows_a: list[dict[str, Any]] = []
     for pid in team_a.get("picks") or []:
-        pr = resolve_pick(pid, league_year=ly)
+        pr = _resolve_held_pick(pid, label_a, ly)
         pick_rows_a.append(
             {
                 "asset_type": "pick",
@@ -612,7 +663,7 @@ def analyze_trade(
 
     pick_rows_b: list[dict[str, Any]] = []
     for pid in team_b.get("picks") or []:
-        pr = resolve_pick(pid, league_year=ly)
+        pr = _resolve_held_pick(pid, label_b, ly)
         pick_rows_b.append(
             {
                 "asset_type": "pick",
@@ -674,17 +725,28 @@ def analyze_trade(
     else:
         tv_a_ml_players = tv_b_ml_players = tv_a_ml = tv_b_ml = 0.0
 
-    sal_a = sum(float(r["aggregation_salary_mm"]) for r in rows_a) + sum(
+    unknown_a = _unknown_salary_names(rows_a)
+    unknown_b = _unknown_salary_names(rows_b)
+    unknown_salary_players = unknown_a + unknown_b
+
+    # Known salaries only; the legality flags below are withheld when anything is missing.
+    sal_a = sum(r["aggregation_salary_mm"] or 0.0 for r in rows_a) + sum(
         float(r["salary_mm"]) for r in pick_rows_a
     )
-    sal_b = sum(float(r["aggregation_salary_mm"]) for r in rows_b) + sum(
+    sal_b = sum(r["aggregation_salary_mm"] or 0.0 for r in rows_b) + sum(
         float(r["salary_mm"]) for r in pick_rows_b
     )
 
     check_a, rules_a = _check_team(team_a, rows_a, rows_b, ly)
     check_b, rules_b = _check_team(team_b, rows_b, rows_a, ly)
     band_a, band_b = check_a.band, check_b.band
-    trade_legal = check_a.ok and check_b.ok
+    ok_a: bool | None = check_a.ok
+    ok_b: bool | None = check_b.ok
+    trade_legal: bool | None = ok_a and ok_b
+    if unknown_salary_players:
+        # Each side's test uses both sides' salaries, so one missing leaves both undecided.
+        ok_a = ok_b = trade_legal = None
+        rules_a, rules_b = [], []
 
     all_profile = rows_a + pick_rows_a + rows_b + pick_rows_b
 
@@ -694,10 +756,7 @@ def analyze_trade(
     bar_colors = [r["chart_color"] for r in bar_players]
 
     def _fv(key: str, r: dict) -> float | None:
-        v = r.get(key)
-        if v is None:
-            return None
-        return float(v)
+        return _finite_or_none(r.get(key))
 
     bar_metrics: dict[str, list[float | None]] = {
         "Trade value": [_fv("trade_value_score", r) for r in bar_players],
@@ -763,6 +822,7 @@ def analyze_trade(
         band_b.short_label,
         rules_a,
         rules_b,
+        unknown_salary_players,
     )
     verdict_ml = (
         build_verdict(
@@ -777,6 +837,7 @@ def analyze_trade(
             band_b.short_label,
             rules_a,
             rules_b,
+            unknown_salary_players,
         )
         if ml_scores_loaded
         else None
@@ -793,6 +854,9 @@ def analyze_trade(
         bracket_a,
         bracket_b,
         ly,
+        picks_a=team_a.get("picks"),
+        picks_b=team_b.get("picks"),
+        unknown_salary_players=unknown_salary_players,
     )
 
     return {
@@ -805,9 +869,10 @@ def analyze_trade(
                 "asset_type": p.get("asset_type", "player"),
                 "age": p.get("age"),
                 "salary_mm": p.get("salary_mm"),
-                "aggregation_salary_mm": round(float(p.get("aggregation_salary_mm", p.get("salary_mm", 0)) or 0), 3)
-                if p.get("asset_type") == "player"
+                "aggregation_salary_mm": round(p["aggregation_salary_mm"], 3)
+                if p.get("aggregation_salary_mm") is not None
                 else None,
+                "salary_known": p.get("asset_type") == "pick" or p.get("salary_mm") is not None,
                 "contract_years_remaining": p.get("contract_years_remaining"),
                 "trade_value_score": round(float(p.get("trade_value_score", 0)), 2),
                 "ml_value_score": round(float(p["ml_value_score"]), 2)
@@ -848,10 +913,13 @@ def analyze_trade(
             "team_b_outgoing_mm": round(sal_b, 2),
             "team_a_incoming_mm": round(sal_b, 2),
             "team_b_incoming_mm": round(sal_a, 2),
-            "team_a_max_incoming_mm": round(check_a.max_incoming_mm, 2),
-            "team_b_max_incoming_mm": round(check_b.max_incoming_mm, 2),
-            "team_a_ok": check_a.ok,
-            "team_b_ok": check_b.ok,
+            # A side's limit follows from what it sends, so it is only known if that is.
+            "team_a_max_incoming_mm": None if unknown_a else round(check_a.max_incoming_mm, 2),
+            "team_b_max_incoming_mm": None if unknown_b else round(check_b.max_incoming_mm, 2),
+            "team_a_unknown_salaries": unknown_a,
+            "team_b_unknown_salaries": unknown_b,
+            "team_a_ok": ok_a,
+            "team_b_ok": ok_b,
             "team_a_rules": rules_a,
             "team_b_rules": rules_b,
             "team_a_notes": list(check_a.notes),
