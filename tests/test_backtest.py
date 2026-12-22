@@ -16,9 +16,10 @@ def test_trade_is_well_formed(trade):
     for move in trade["moves"]:
         assert move["from"] != move["to"]
         assert {move["from"], move["to"]} <= set(trade["teams"])
-    for team, other in trade.get("other_route", {}).items():
+    for team, inputs in trade.get("team_inputs", {}).items():
         assert team in trade["teams"]
-        assert other["source"]
+        assert inputs["source"]
+        assert inputs.keys() <= {"source", "cap_room_mm", "exceptions", "minimum"}
 
 
 def test_side_verdict(minimal_pool_df):

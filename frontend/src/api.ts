@@ -23,8 +23,29 @@ export async function getBrackets() {
       rule: string;
       explanation: string;
     }>;
+    exceptions: ExceptionType[];
   }>(await fetch("/api/cba-brackets"));
 }
+
+export type ExceptionType = {
+  id: string;
+  label: string;
+  rule: string;
+  /** Full-season amount by season end year; empty when each one has its own amount. */
+  season_amounts_mm: Record<string, number>;
+};
+
+/** A rule one team's salary verdict rests on. */
+export type SalaryRule = {
+  id: string;
+  name: string;
+  text: string;
+  source: string;
+  hard_cap: string | null;
+  players: string[];
+  salary_mm: number;
+  limit_mm: number | null;
+};
 
 export async function getPicks(leagueYear: number) {
   return json<{ picks: Array<{ id: string; label: string; trade_value: number }> }>(

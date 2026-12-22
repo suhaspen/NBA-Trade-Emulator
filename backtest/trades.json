@@ -121,6 +121,10 @@
    "Emanuel Miller": {
     "mm": 0.0,
     "source": "two-way contract, $0 for salary matching"
+   },
+   "Dante Exum": {
+    "mm": 2.296274,
+    "source": "https://salaryswish.com/trade-exception/history"
    }
   },
   "2027": {
@@ -155,6 +159,18 @@
    "Julian Reese": {
     "mm": 0.0,
     "source": "two-way contract, $0 for salary matching"
+   },
+   "Johni Broome": {
+    "mm": 2.150917,
+    "source": "https://salaryswish.com/trade-exception/history"
+   },
+   "Ryan Nembhard": {
+    "mm": 2.150917,
+    "source": "https://salaryswish.com/trade-exception/history"
+   },
+   "Cam Whitmore": {
+    "mm": 5.45831,
+    "source": "https://salaryswish.com/trade-exception/history"
    }
   }
  },
@@ -174,10 +190,16 @@
      "to": "ATL"
     }
    ],
-   "other_route": {
+   "team_inputs": {
     "ATL": {
-     "route": "trade_exception",
-     "source": "https://www.hoopsrumors.com/2025/07/nba-teams-with-hard-caps-for-2025-26.html"
+     "exceptions": [
+      {
+       "kind": "trade_exception",
+       "amount_mm": 25.266266,
+       "prior_season": true
+      }
+     ],
+     "source": "https://salaryswish.com/trade-exception/history"
     }
    }
   },
@@ -238,10 +260,16 @@
      "to": "IND"
     }
    ],
-   "other_route": {
+   "team_inputs": {
     "IND": {
-     "route": "trade_exception",
-     "source": "https://www.hoopsrumors.com/2025/07/nba-teams-with-hard-caps-for-2025-26.html"
+     "exceptions": [
+      {
+       "kind": "trade_exception",
+       "amount_mm": 2.237691,
+       "prior_season": true
+      }
+     ],
+     "source": "https://salaryswish.com/trade-exception/history"
     }
    }
   },
@@ -385,10 +413,16 @@
      "to": "SAC"
     }
    ],
-   "other_route": {
+   "team_inputs": {
     "SAC": {
-     "route": "trade_exception",
-     "source": "https://www.hoopsrumors.com/2025/07/nba-teams-with-hard-caps-for-2025-26.html"
+     "exceptions": [
+      {
+       "kind": "trade_exception",
+       "amount_mm": 16.830357,
+       "prior_season": true
+      }
+     ],
+     "source": "https://salaryswish.com/trade-exception/history"
     }
    }
   },
@@ -418,10 +452,10 @@
      "to": "BKN"
     }
    ],
-   "other_route": {
+   "team_inputs": {
     "BKN": {
-     "route": "cap_room",
-     "source": "https://www.hoopsrumors.com/2025/10/nba-2025-offseason-check-in-brooklyn-nets.html"
+     "cap_room_mm": 17.0,
+     "source": "https://www.profootballnetwork.com/nba/brooklyn-nets-cap-room-breaking-down-league-high-cap-space-nba-free-agency-underway/"
     }
    }
   },
@@ -477,10 +511,10 @@
      "to": "DEN"
     }
    ],
-   "other_route": {
+   "team_inputs": {
     "BKN": {
-     "route": "cap_room",
-     "source": "https://www.hoopsrumors.com/2025/10/nba-2025-offseason-check-in-brooklyn-nets.html"
+     "cap_room_mm": 35.0,
+     "source": "https://www.profootballnetwork.com/nba/brooklyn-nets-cap-room-breaking-down-league-high-cap-space-nba-free-agency-underway/"
     }
    }
   },
@@ -551,10 +585,16 @@
      "to": "BOS"
     }
    ],
-   "other_route": {
+   "team_inputs": {
     "UTA": {
-     "route": "trade_exception",
-     "source": "https://www.hoopsrumors.com/2025/08/celtics-to-trade-niang-two-picks-to-jazz.html"
+     "exceptions": [
+      {
+       "kind": "trade_exception",
+       "amount_mm": 26.58,
+       "prior_season": false
+      }
+     ],
+     "source": "https://salaryswish.com/trade-exception/history"
     }
    }
   },
@@ -573,10 +613,10 @@
      "to": "BKN"
     }
    ],
-   "other_route": {
+   "team_inputs": {
     "BKN": {
-     "route": "cap_room",
-     "source": "https://www.hoopsrumors.com/2025/10/nba-2025-offseason-check-in-brooklyn-nets.html"
+     "cap_room_mm": 14.3,
+     "source": "https://www.nbcsports.com/nba/news/as-only-team-with-cap-space-brooklyn-remains-open-to-taking-on-salary-for-future-picks"
     }
    }
   },
@@ -595,10 +635,10 @@
      "to": "BKN"
     }
    ],
-   "other_route": {
+   "team_inputs": {
     "BKN": {
-     "route": "cap_room",
-     "source": "https://www.hoopsrumors.com/2025/10/nba-2025-offseason-check-in-brooklyn-nets.html"
+     "cap_room_mm": 14.3,
+     "source": "https://www.nbcsports.com/nba/news/as-only-team-with-cap-space-brooklyn-remains-open-to-taking-on-salary-for-future-picks"
     }
    }
   },
@@ -736,9 +776,23 @@
      "to": "MEM"
     }
    ],
-   "other_route": {
+   "team_inputs": {
     "UTA": {
-     "route": "trade_exception",
+     "exceptions": [
+      {
+       "kind": "trade_exception",
+       "amount_mm": 18.38,
+       "prior_season": false
+      },
+      {
+       "kind": "trade_exception",
+       "amount_mm": 3.564,
+       "prior_season": true
+      }
+     ],
+     "minimum": [
+      "Jock Landale"
+     ],
      "source": "https://www.saltcityhoops.com/posts/transaction-details-on-five-jazz-deadline-deals"
     }
    }
@@ -774,10 +828,16 @@
      "to": "CHI"
     }
    ],
-   "other_route": {
+   "team_inputs": {
     "DET": {
-     "route": "trade_exception",
-     "source": "https://sportsbusinessclassroom.com/listing-the-current-nba-trade-exceptions/"
+     "exceptions": [
+      {
+       "kind": "trade_exception",
+       "amount_mm": 14.104,
+       "prior_season": false
+      }
+     ],
+     "source": "https://salaryswish.com/trade-exception/history"
     }
    }
   },
@@ -885,9 +945,15 @@
      "to": "OKC"
     }
    ],
-   "other_route": {
+   "team_inputs": {
     "OKC": {
-     "route": "trade_exception",
+     "exceptions": [
+      {
+       "kind": "trade_exception",
+       "amount_mm": 6.670882,
+       "prior_season": false
+      }
+     ],
      "source": "https://sportsbusinessclassroom.com/listing-the-current-nba-trade-exceptions/"
     }
    }
@@ -954,9 +1020,11 @@
      "to": "ATL"
     }
    ],
-   "other_route": {
+   "team_inputs": {
     "ATL": {
-     "route": "minimum_exception",
+     "minimum": [
+      "Jock Landale"
+     ],
      "source": "https://www.saltcityhoops.com/posts/transaction-details-on-five-jazz-deadline-deals"
     }
    }
@@ -976,10 +1044,10 @@
      "to": "BKN"
     }
    ],
-   "other_route": {
+   "team_inputs": {
     "BKN": {
-     "route": "cap_room",
-     "source": "https://www.hoopsrumors.com/2026/02/2026-nba-trade-deadline-recap.html"
+     "cap_room_mm": 15.0,
+     "source": "https://basketball.realgm.com/wiretap/283060/Nets-Engage-In-Talks-Using-$15M-In-Cap-Space-To-Absorb-Salary-To-Facilitate-Trades"
     }
    }
   },
@@ -1040,9 +1108,11 @@
      "to": "BOS"
     }
    ],
-   "other_route": {
+   "team_inputs": {
     "UTA": {
-     "route": "minimum_exception",
+     "minimum": [
+      "Chris Boucher"
+     ],
      "source": "https://www.saltcityhoops.com/posts/transaction-details-on-five-jazz-deadline-deals"
     }
    }
@@ -1062,10 +1132,10 @@
      "to": "BKN"
     }
    ],
-   "other_route": {
+   "team_inputs": {
     "BKN": {
-     "route": "cap_room",
-     "source": "https://www.hoopsrumors.com/2026/02/2026-nba-trade-deadline-recap.html"
+     "cap_room_mm": 15.0,
+     "source": "https://basketball.realgm.com/wiretap/283060/Nets-Engage-In-Talks-Using-$15M-In-Cap-Space-To-Absorb-Salary-To-Facilitate-Trades"
     }
    }
   },
@@ -1136,9 +1206,15 @@
      "to": "UTA"
     }
    ],
-   "other_route": {
+   "team_inputs": {
     "UTA": {
-     "route": "trade_exception",
+     "exceptions": [
+      {
+       "kind": "trade_exception",
+       "amount_mm": 12.215,
+       "prior_season": false
+      }
+     ],
      "source": "https://www.saltcityhoops.com/posts/transaction-details-on-five-jazz-deadline-deals"
     }
    }
@@ -1158,9 +1234,13 @@
      "to": "TOR"
     }
    ],
-   "other_route": {
+   "team_inputs": {
     "TOR": {
-     "route": "mid_level_or_biannual",
+     "exceptions": [
+      {
+       "kind": "non_taxpayer_mle"
+      }
+     ],
      "source": "https://www.hoopsrumors.com/2025/07/nba-teams-with-hard-caps-for-2025-26.html"
     }
    }
@@ -1211,9 +1291,11 @@
      "to": "MEM"
     }
    ],
-   "other_route": {
+   "team_inputs": {
     "MEM": {
-     "route": "minimum_exception",
+     "minimum": [
+      "Eric Gordon"
+     ],
      "source": "https://www.hoopsrumors.com/2025/06/nba-minimum-salaries-for-2025-26.html"
     }
    }
@@ -1260,10 +1342,10 @@
      "to": "BKN"
     }
    ],
-   "other_route": {
+   "team_inputs": {
     "BKN": {
-     "route": "cap_room",
-     "source": "https://www.hoopsrumors.com/2026/02/2026-nba-trade-deadline-recap.html"
+     "cap_room_mm": 15.0,
+     "source": "https://basketball.realgm.com/wiretap/283060/Nets-Engage-In-Talks-Using-$15M-In-Cap-Space-To-Absorb-Salary-To-Facilitate-Trades"
     }
    }
   },
@@ -1376,10 +1458,16 @@
      "to": "CHI"
     }
    ],
-   "other_route": {
+   "team_inputs": {
     "CHI": {
-     "route": "trade_exception",
-     "source": "https://www.hoopsrumors.com/2026/07/nba-teams-with-hard-caps-for-2026-27.html"
+     "exceptions": [
+      {
+       "kind": "trade_exception",
+       "amount_mm": 1.218007,
+       "prior_season": false
+      }
+     ],
+     "source": "https://salaryswish.com/trade-exception/history"
     }
    }
   },
@@ -1424,10 +1512,16 @@
      "to": "ATL"
     }
    ],
-   "other_route": {
+   "team_inputs": {
     "ATL": {
-     "route": "trade_exception",
-     "source": "https://www.hoopsrumors.com/2026/07/nba-teams-with-hard-caps-for-2026-27.html"
+     "exceptions": [
+      {
+       "kind": "trade_exception",
+       "amount_mm": 6.7,
+       "prior_season": false
+      }
+     ],
+     "source": "https://salaryswish.com/trade-exception/history"
     }
    }
   },
@@ -1445,7 +1539,19 @@
      "from": "OKC",
      "to": "ATL"
     }
-   ]
+   ],
+   "team_inputs": {
+    "ATL": {
+     "exceptions": [
+      {
+       "kind": "trade_exception",
+       "amount_mm": 11.0,
+       "prior_season": true
+      }
+     ],
+     "source": "https://salaryswish.com/trade-exception/history"
+    }
+   }
   },
   {
    "id": "brown-george",
@@ -1483,9 +1589,13 @@
      "to": "DET"
     }
    ],
-   "other_route": {
+   "team_inputs": {
     "DET": {
-     "route": "mid_level_or_biannual",
+     "exceptions": [
+      {
+       "kind": "non_taxpayer_mle"
+      }
+     ],
      "source": "https://www.hoopsrumors.com/2026/07/nba-teams-with-hard-caps-for-2026-27.html"
     }
    }
@@ -1530,10 +1640,16 @@
      "to": "MIL"
     }
    ],
-   "other_route": {
+   "team_inputs": {
     "MIA": {
-     "route": "trade_exception",
-     "source": "https://www.hoopsrumors.com/2026/07/nba-teams-with-hard-caps-for-2026-27.html"
+     "exceptions": [
+      {
+       "kind": "trade_exception",
+       "amount_mm": 16.834692,
+       "prior_season": true
+      }
+     ],
+     "source": "https://salaryswish.com/trade-exception/history"
     }
    }
   },
@@ -1552,9 +1668,13 @@
      "to": "CHA"
     }
    ],
-   "other_route": {
+   "team_inputs": {
     "CHA": {
-     "route": "mid_level_or_biannual",
+     "exceptions": [
+      {
+       "kind": "non_taxpayer_mle"
+      }
+     ],
      "source": "https://www.hoopsrumors.com/2026/07/nba-teams-with-hard-caps-for-2026-27.html"
     }
    }
@@ -1595,10 +1715,10 @@
      "to": "LAL"
     }
    ],
-   "other_route": {
+   "team_inputs": {
     "LAL": {
-     "route": "cap_room",
-     "source": "https://www.hoopsrumors.com/2026/08/nba-2026-offseason-check-in-los-angeles-lakers.html"
+     "cap_room_mm": 51.2,
+     "source": "https://x.com/KeithSmithNBA/status/2072076526971957518"
     }
    }
   },
@@ -1666,9 +1786,13 @@
      "to": "WAS"
     }
    ],
-   "other_route": {
+   "team_inputs": {
     "DAL": {
-     "route": "mid_level_or_biannual",
+     "exceptions": [
+      {
+       "kind": "bi_annual"
+      }
+     ],
      "source": "https://www.hoopsrumors.com/2026/07/nba-teams-with-hard-caps-for-2026-27.html"
     }
    }
@@ -1715,14 +1839,14 @@
      "to": "CHI"
     }
    ],
-   "other_route": {
+   "team_inputs": {
     "BKN": {
-     "route": "cap_room",
-     "source": "https://www.hoopsrumors.com/2026/06/randle-to-nets-claxton-to-bulls-in-three-team-deal.html"
+     "cap_room_mm": 30.9,
+     "source": "https://x.com/KeithSmithNBA/status/2072076526971957518"
     },
     "CHI": {
-     "route": "cap_room",
-     "source": "https://www.hoopsrumors.com/2026/06/randle-to-nets-claxton-to-bulls-in-three-team-deal.html"
+     "cap_room_mm": 30.9,
+     "source": "https://x.com/KeithSmithNBA/status/2072076526971957518"
     }
    }
   },
@@ -1983,7 +2107,19 @@
      "from": "SAC",
      "to": "OKC"
     }
-   ]
+   ],
+   "team_inputs": {
+    "OKC": {
+     "exceptions": [
+      {
+       "kind": "trade_exception",
+       "amount_mm": 9.2243,
+       "prior_season": false
+      }
+     ],
+     "source": "https://salaryswish.com/trade-exception/history"
+    }
+   }
   },
   {
    "id": "murray-green",
@@ -2073,5 +2209,6 @@
     }
    ]
   }
- ]
+ ],
+ "about_team_inputs": "Cap room and exceptions each team had. Cap room figures are published estimates near the trade date, not exact amounts on the day."
 }

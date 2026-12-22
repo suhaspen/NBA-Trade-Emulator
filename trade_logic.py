@@ -9,7 +9,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from cba_rules import SideCheck, check_side, min_outgoing_mm
+from cba_rules import RULES, SideCheck, check_side, make_exception, min_outgoing_mm
 from picks import PICK_CATALOG, resolve_pick
 from value_stats import (
     NET_RATING_PRIOR_MINUTES,
@@ -302,12 +302,22 @@ def _salary_suggestion(
                 f"must fit under one outgoing player's salary. Take back smaller contracts or send a larger single one."
             ),
         }
+    if check.max_incoming_mm <= 0:
+        return {
+            "category": "salary",
+            "title": f"{label} sends no salary to match ({check.band.short_label})",
+            "detail": (
+                f"${incoming_mm:.1f}M is coming in and nothing that was entered covers it. Send salary back, "
+                f"or enter {label}'s cap room or exceptions."
+            ),
+        }
     over = incoming_mm - check.max_incoming_mm
     more_out = min_outgoing_mm(incoming_mm, bracket, league_year) - outgoing_mm
     detail = (
         f"{label} sends ${outgoing_mm:.1f}M, so it can take back at most ${check.max_incoming_mm:.1f}M, "
         f"but ${incoming_mm:.1f}M is coming in (~${over:.1f}M over). "
-        f"Take back ~${over:.1f}M less or send ~${more_out:.1f}M more."
+        f"Take back ~${over:.1f}M less or send ~${more_out:.1f}M more. "
+        "Cap room or an exception could also cover it, if entered."
     )
     if not check.band.can_aggregate:
         detail += " Each incoming player must also fit under one outgoing player's salary."
@@ -316,6 +326,48 @@ def _salary_suggestion(
         "title": f"{label} takes back too much salary ({check.band.short_label})",
         "detail": detail,
     }
+
+
+def _check_team(
+    side: dict[str, Any],
+    sent: list[dict[str, Any]],
+    received: list[dict[str, Any]],
+    league_year: int,
+) -> tuple[SideCheck, list[dict[str, Any]]]:
+    """Run the salary rules for one team, and describe each rule its verdict rests on."""
+    exceptions = [
+        make_exception(e["kind"], e.get("amount_mm"), league_year, bool(e.get("prior_season")))
+        for e in side.get("exceptions") or []
+    ]
+    check = check_side(
+        [float(r["aggregation_salary_mm"]) for r in sent],
+        [float(r["aggregation_salary_mm"]) for r in received],
+        side.get("salary_bracket"),
+        league_year,
+        cap_room_mm=side.get("cap_room_mm"),
+        exceptions=exceptions,
+        minimum={i for i, r in enumerate(received) if r["minimum_contract"]},
+    )
+    rules = []
+    for route in check.routes:
+        rule = RULES[route.rule]
+        rules.append(
+            {
+                "id": route.rule,
+                "name": rule.name,
+                "text": rule.text,
+                "source": rule.source,
+                "hard_cap": rule.hard_cap,
+                "players": [str(received[i]["player_name"]) for i in route.players],
+                "salary_mm": round(route.salary_mm, 3),
+                "limit_mm": None if route.limit_mm is None else round(route.limit_mm, 3),
+            }
+        )
+    return check, rules
+
+
+def _rule_names(rules: list[dict[str, Any]]) -> str:
+    return " + ".join(dict.fromkeys(r["name"].lower() for r in rules))
 
 
 def build_balance_suggestions(
@@ -411,6 +463,8 @@ def build_verdict(
     sal_b_out: float,
     band_a_label: str,
     band_b_label: str,
+    rules_a: list[dict[str, Any]],
+    rules_b: list[dict[str, Any]],
 ) -> dict[str, Any]:
     surplus = tv_a - tv_b  # positive => A gives more value than receives
     margin = abs(surplus)
@@ -430,12 +484,13 @@ def build_verdict(
         verdict_team = "Roughly even"
         reason = "Trade values are close — fair territory for both sides."
 
+    why = f"{label_a}: {_rule_names(rules_a)}. {label_b}: {_rule_names(rules_b)}."
     cap_note = (
-        f"Both sides pass salary matching for their chosen apron tier ({band_a_label} / {band_b_label}). "
+        f"Both sides pass the salary rules for their chosen apron tier ({band_a_label} / {band_b_label}). {why} "
         f"Still not a full CBA, BYC, or multi-team validation."
         if trade_legal
         else (
-            f"At least one side takes back more salary than its apron tier allows ({band_a_label} / {band_b_label}). "
+            f"At least one side takes back more salary than its apron tier allows ({band_a_label} / {band_b_label}). {why} "
             f"Adjust salaries (or match-salary overrides for BYC), apron tier, or use professional cap software."
         )
     )
@@ -460,8 +515,9 @@ def analyze_trade(
 ) -> dict[str, Any]:
     """
     team_* keys: label, salary_bracket (below_first_apron|first_apron|second_apron),
-    players (query, team?, player_id?, match_salary_mm? for BYC/poison-pill),
-    picks (pick ids).
+    players (query, team?, player_id?, match_salary_mm? for BYC/poison-pill,
+    minimum_contract? for a one- or two-year minimum deal), picks (pick ids),
+    cap_room_mm? (room before the trade), exceptions? (kind, amount_mm?, prior_season?).
     """
     label_a = team_a.get("label") or "Team A"
     label_b = team_b.get("label") or "Team B"
@@ -491,6 +547,7 @@ def analyze_trade(
         mo = spec.get("match_salary_mm")
         d["aggregation_salary_mm"] = float(mo) if mo is not None else base_mm
         d["salary_mm"] = base_mm
+        d["minimum_contract"] = bool(spec.get("minimum_contract"))
         d["asset_type"] = "player"
         d["side"] = label_a
         d["chart_color"] = colors[idx % len(colors)]
@@ -510,6 +567,7 @@ def analyze_trade(
         mo = spec.get("match_salary_mm")
         d["aggregation_salary_mm"] = float(mo) if mo is not None else base_mm
         d["salary_mm"] = base_mm
+        d["minimum_contract"] = bool(spec.get("minimum_contract"))
         d["asset_type"] = "player"
         d["side"] = label_b
         d["chart_color"] = colors[idx % len(colors)]
@@ -623,10 +681,8 @@ def analyze_trade(
         float(r["salary_mm"]) for r in pick_rows_b
     )
 
-    out_a = [float(r["aggregation_salary_mm"]) for r in rows_a]
-    out_b = [float(r["aggregation_salary_mm"]) for r in rows_b]
-    check_a = check_side(out_a, out_b, bracket_a, ly)
-    check_b = check_side(out_b, out_a, bracket_b, ly)
+    check_a, rules_a = _check_team(team_a, rows_a, rows_b, ly)
+    check_b, rules_b = _check_team(team_b, rows_b, rows_a, ly)
     band_a, band_b = check_a.band, check_b.band
     trade_legal = check_a.ok and check_b.ok
 
@@ -705,6 +761,8 @@ def analyze_trade(
         sal_b,
         band_a.short_label,
         band_b.short_label,
+        rules_a,
+        rules_b,
     )
     verdict_ml = (
         build_verdict(
@@ -717,6 +775,8 @@ def analyze_trade(
             sal_b,
             band_a.short_label,
             band_b.short_label,
+            rules_a,
+            rules_b,
         )
         if ml_scores_loaded
         else None
@@ -792,10 +852,14 @@ def analyze_trade(
             "team_b_max_incoming_mm": round(check_b.max_incoming_mm, 2),
             "team_a_ok": check_a.ok,
             "team_b_ok": check_b.ok,
+            "team_a_rules": rules_a,
+            "team_b_rules": rules_b,
+            "team_a_notes": list(check_a.notes),
+            "team_b_notes": list(check_b.notes),
             "trade_legal": trade_legal,
             "disclaimer": (
-                "Salary matching here is educational. Real legality requires team cap sheets, "
-                "exceptions, BYC, S&T rules, and multi-team stepping."
+                "Covers salary rules only, using the tier, cap room and exceptions you entered. It does not check "
+                "no-trade clauses, recently signed players, roster limits, pick rules or payroll against a hard cap."
             ),
         },
         "meta": {

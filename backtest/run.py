@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from cba_rules import check_side
+from cba_rules import RULES, SideCheck, check_side, make_exception
 from season_utils import nba_season_end_calendar_year
 from trade_logic import analyze_trade, enrich_player_pool, normalize_name
 
@@ -64,16 +64,37 @@ def salaries(names: list[str], pool: pd.DataFrame, fixes: dict, unknown: float) 
     return out
 
 
-def side_verdict(trade: dict, team: str, pool: pd.DataFrame, fixes: dict, year: int, tier: str) -> bool | None:
-    """True/False from the emulator's rule, or None if it hinges on an unpublished salary."""
+def side_checks(
+    trade: dict, team: str, pool: pd.DataFrame, fixes: dict, year: int, tier: str, inputs: dict | None = None
+) -> list[SideCheck]:
+    """One check for each end of the range an unpublished salary could be in."""
     sent = [m["player"] for m in trade["moves"] if m["from"] == team]
     got = [m["player"] for m in trade["moves"] if m["to"] == team]
-    results = {
-        check_side(salaries(sent, pool, fixes, out), salaries(got, pool, fixes, inc), tier, year).ok
+    inputs = inputs or {}
+    extra = {
+        "cap_room_mm": inputs.get("cap_room_mm"),
+        "exceptions": [
+            make_exception(e["kind"], e.get("amount_mm"), year, e.get("prior_season", False))
+            for e in inputs.get("exceptions", [])
+        ],
+        "minimum": {i for i, name in enumerate(got) if name in inputs.get("minimum", [])},
+    }
+    return [
+        check_side(salaries(sent, pool, fixes, out), salaries(got, pool, fixes, inc), tier, year, **extra)
         for out in UNKNOWN_RANGE_MM
         for inc in UNKNOWN_RANGE_MM
-    }
+    ]
+
+
+def side_verdict(*args, **kwargs) -> bool | None:
+    """True/False from the emulator's rule, or None if it hinges on an unpublished salary."""
+    results = {c.ok for c in side_checks(*args, **kwargs)}
     return results.pop() if len(results) == 1 else None
+
+
+def combine(verdicts: list[bool | None]) -> bool | None:
+    """A trade fails if any team fails, and is undecided if any other team is."""
+    return False if False in verdicts else None if None in verdicts else True
 
 
 def ask_app(pool: pd.DataFrame, side_a: dict, side_b: dict, year: int) -> dict | str:
@@ -96,23 +117,26 @@ def run_real(data: dict, pools: dict[int, pd.DataFrame]) -> dict:
         year = trade["league_year"]
         pool, fixes = pools[year], data["salary_at_trade"][str(year)]
         default_year = nba_season_end_calendar_year(pd.Timestamp(trade["date"]).date())
-        verdicts = {}
+        plain, full = [], []
         for team in trade["teams"]:
             if not any(m["to"] == team for m in trade["moves"]):
                 continue  # receives no player, so nothing to match
-            ok = side_verdict(trade, team, pool, fixes, year, DEFAULT_TIER)
-            verdicts[team] = ok
-            sides.append(
-                {
-                    "trade": trade["id"],
-                    "team": team,
-                    "ok": ok,
-                    "ok_default_year": side_verdict(trade, team, pool, fixes, default_year, DEFAULT_TIER),
-                    "ok_first_apron": side_verdict(trade, team, pool, fixes, year, "first_apron"),
-                    "tier_sourced": team in data["below_first_apron"][str(year)]["teams"],
-                    "route": trade.get("other_route", {}).get(team, {}).get("route", "not_identified"),
-                }
-            )
+            args = (trade, team, pool, fixes)
+            inputs = trade.get("team_inputs", {}).get(team)
+            checks = side_checks(*args, year, DEFAULT_TIER, inputs)
+            side = {
+                "trade": trade["id"],
+                "team": team,
+                "ok_matching_only": side_verdict(*args, year, DEFAULT_TIER),
+                "ok": side_verdict(*args, year, DEFAULT_TIER, inputs),
+                "rules": [r.rule for r in checks[0].routes],
+                "ok_default_year": side_verdict(*args, default_year, DEFAULT_TIER, inputs),
+                "ok_first_apron": side_verdict(*args, year, "first_apron", inputs),
+                "tier_sourced": team in data["below_first_apron"][str(year)]["teams"],
+            }
+            sides.append(side)
+            plain.append(side["ok_matching_only"])
+            full.append(side["ok"])
         as_shipped = None
         if len(trade["teams"]) == 2:
             a, b = trade["teams"]
@@ -132,7 +156,8 @@ def run_real(data: dict, pools: dict[int, pd.DataFrame]) -> dict:
                 "id": trade["id"],
                 "year": year,
                 "two_team": len(trade["teams"]) == 2,
-                "ok": False if False in verdicts.values() else None if None in verdicts.values() else True,
+                "ok_matching_only": combine(plain),
+                "ok": combine(full),
                 "as_shipped": as_shipped,
             }
         )
@@ -158,32 +183,38 @@ def main() -> None:
     real, illegal = run_real(data, pools), run_illegal(pools[2026])
 
     trades, sides = real["trades"], real["sides"]
-    for label, rows in (
-        ("two-team trades", [t for t in trades if t["two_team"]]),
-        ("trades with 3+ teams (rule applied per team; the app itself takes only two)", [t for t in trades if not t["two_team"]]),
-    ):
-        c = Counter(t["ok"] for t in rows)
-        print(f"{label}: {len(rows)}; accepted {c[True]}, rejected {c[False]}, undecided {c[None]}")
+
+    def counts(rows: list[dict], key: str) -> str:
+        c = Counter(r[key] for r in rows)
+        return f"accepted {c[True]}, rejected {c[False]}, undecided {c[None]}"
 
     two = [t for t in trades if t["two_team"]]
+    groups = {
+        "two-team trades": two,
+        "trades with 3+ teams (checked per team; the app itself takes only two)": [
+            t for t in trades if not t["two_team"]
+        ],
+        "teams receiving a player": sides,
+    }
+    for label, rows in groups.items():
+        print(f"{label}: {len(rows)}")
+        print(f"  salary matching only:          {counts(rows, 'ok_matching_only')}")
+        print(f"  with cap room and exceptions:  {counts(rows, 'ok')}")
+
     errors = [t["id"] for t in two if isinstance(t["as_shipped"], str)]
     ok = [t["id"] for t in two if isinstance(t["as_shipped"], dict) and t["as_shipped"]["trade_legal"]]
-    print(f"\napp as shipped, its own salaries, two-team only: accepted {len(ok)}, errors {len(errors)} {errors}")
-    changed = [t["id"] for t in two if (t["id"] in ok) != (t["ok"] is True)]
-    print(f"  verdict differs from the corrected-salary run: {changed}")
+    print(f"\napp with its own salaries and no extra inputs, two-team only: accepted {len(ok)}, errors {len(errors)} {errors}")
 
-    c = Counter(s["ok"] for s in sides)
-    print(f"\nteam checks: {len(sides)}; accepted {c[True]}, rejected {c[False]}, undecided {c[None]}")
-    print("rejected, by how the team really took the salary on:")
-    for route, n in Counter(s["route"] for s in sides if s["ok"] is False).most_common():
-        print(f"  {n:3d}  {route}")
+    print("\nrules behind the accepted teams:")
+    for rule, n in Counter(r for s in sides if s["ok"] for r in s["rules"]).most_common():
+        print(f"  {n:3d}  {RULES[rule].name}")
     flips = [f"{s['trade']}/{s['team']}" for s in sides if s["ok"] != s["ok_default_year"]]
     print(f"verdict changes under the season the app picks by default for that date: {flips}")
     unsure = [f"{s['trade']}/{s['team']}" for s in sides if s["ok"] and not s["ok_first_apron"] and not s["tier_sourced"]]
     print(f"accepted only because 'below first apron' was assumed without a hard-cap source: {unsure}")
 
     print("\nknown-illegal examples:")
-    for kind in ("salary", "other"):
+    for kind in ("salary", "exception", "other"):
         rows = [e for e in illegal if e["kind"] == kind]
         print(f"  {kind}: caught {sum(e['caught'] for e in rows)} of {len(rows)}")
         for e in rows:
@@ -193,7 +224,7 @@ def main() -> None:
         print("\nrejected or undecided teams:")
         for s in sides:
             if not s["ok"]:
-                print(f"  {s['trade']:22s} {s['team']}  {'undecided' if s['ok'] is None else s['route']}")
+                print(f"  {s['trade']:22s} {s['team']}  {'undecided' if s['ok'] is None else 'rejected'}")
 
 
 if __name__ == "__main__":
