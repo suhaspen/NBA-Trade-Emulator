@@ -204,9 +204,10 @@ def api_ml_metrics():
 
 
 @app.get("/api/picks")
-def api_picks(league_year: int | None = None):
+def api_picks(league_year: int | None = None, team: str | None = None):
+    """Picks still available; with ``team``, the firsts that team actually holds."""
     y = league_year if league_year is not None else nba_season_end_calendar_year()
-    return {"picks": list_pick_options(league_year=y)}
+    return {"picks": list_pick_options(league_year=y, team=team)}
 
 
 @app.get("/api/teams")
