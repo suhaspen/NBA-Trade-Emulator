@@ -1,0 +1,2214 @@
+{
+ "about": "Completed NBA trades with at least one player, 6 July 2025 to 16 December 2026. Trades through 27 September 2026 are from Wikipedia (CC BY-SA 4.0) and were compared with Hoops Rumors' lists; November and December 2026 are from Hoops Rumors only.",
+ "sources": [
+  "https://en.wikipedia.org/wiki/List_of_2025–26_NBA_season_transactions",
+  "https://en.wikipedia.org/wiki/List_of_2026–27_NBA_season_transactions",
+  "https://www.hoopsrumors.com/2025/06/2025-nba-offseason-trades.html",
+  "https://www.hoopsrumors.com/2026/01/2025-26-in-season-nba-trades.html",
+  "https://www.hoopsrumors.com/2026/06/2026-nba-offseason-trades.html",
+  "https://www.hoopsrumors.com/2026/11/2026-27-in-season-nba-trades.html"
+ ],
+ "player_data": {
+  "2026": "317a0f11bfc6f6ec36b3bcf50caecf78dee176e5",
+  "2027": "c8fe0e3876b57ce2f0f46e7874b4d566b25c204b"
+ },
+ "below_first_apron": {
+  "2026": {
+   "teams": [
+    "ATL",
+    "CHA",
+    "CHI",
+    "DET",
+    "HOU",
+    "IND",
+    "LAC",
+    "LAL",
+    "MEM",
+    "MIA",
+    "MIL",
+    "NOP",
+    "ORL",
+    "POR",
+    "SAC",
+    "SAS",
+    "TOR",
+    "UTA",
+    "WAS"
+   ],
+   "source": "https://www.hoopsrumors.com/2025/07/nba-teams-with-hard-caps-for-2025-26.html"
+  },
+  "2027": {
+   "teams": [
+    "ATL",
+    "BOS",
+    "CHA",
+    "CHI",
+    "CLE",
+    "DAL",
+    "DET",
+    "IND",
+    "LAC",
+    "LAL",
+    "MEM",
+    "MIA",
+    "MIL",
+    "NOP",
+    "PHI",
+    "POR",
+    "SAC",
+    "SAS",
+    "TOR",
+    "UTA",
+    "WAS"
+   ],
+   "source": "https://www.hoopsrumors.com/2026/07/nba-teams-with-hard-caps-for-2026-27.html"
+  }
+ },
+ "salary_at_trade": {
+  "2026": {
+   "Pat Connaughton": {
+    "mm": 9.4,
+    "source": "https://www.hoopsrumors.com/2025/07/bucks-to-trade-connaughton-to-hornets-for-micic.html"
+   },
+   "Vasilije Micic": {
+    "mm": 8.1,
+    "source": "https://www.hoopsrumors.com/2025/07/bucks-to-trade-connaughton-to-hornets-for-micic.html"
+   },
+   "Georges Niang": {
+    "mm": 8.2,
+    "source": "https://www.hoopsrumors.com/2025/08/celtics-to-trade-niang-two-picks-to-jazz.html"
+   },
+   "Haywood Highsmith": {
+    "mm": 5.616,
+    "source": "https://sportsbusinessclassroom.com/listing-the-current-nba-trade-exceptions/"
+   },
+   "Kobe Bufkin": {
+    "mm": 4.50372,
+    "source": "https://sportsbusinessclassroom.com/listing-the-current-nba-trade-exceptions/"
+   },
+   "Mason Plumlee": {
+    "mm": 2.296274,
+    "source": "https://sportsbusinessclassroom.com/listing-the-current-nba-trade-exceptions/"
+   },
+   "Xavier Tillman": {
+    "mm": 2.546675,
+    "source": "https://sportsbusinessclassroom.com/listing-the-current-nba-trade-exceptions/"
+   },
+   "Cole Anthony": {
+    "mm": 2.296274,
+    "source": "https://www.hoopsrumors.com/2025/06/nba-minimum-salaries-for-2025-26.html (one-year minimum deal, https://www.hoopsrumors.com/players/cole-anthony)"
+   },
+   "Walter Clayton Jr.": {
+    "mm": 3.991,
+    "source": "https://www.saltcityhoops.com/posts/transaction-details-on-five-jazz-deadline-deals (remainder of the $27.538M sent out)"
+   },
+   "David Roddy": {
+    "mm": 0.0,
+    "source": "two-way contract, $0 for salary matching"
+   },
+   "Daeqwon Plowden": {
+    "mm": 0.0,
+    "source": "two-way contract, $0 for salary matching"
+   },
+   "RJ Luis Jr.": {
+    "mm": 0.0,
+    "source": "two-way contract, $0 for salary matching"
+   },
+   "John Tonje": {
+    "mm": 0.0,
+    "source": "two-way contract, $0 for salary matching"
+   },
+   "Emanuel Miller": {
+    "mm": 0.0,
+    "source": "two-way contract, $0 for salary matching"
+   },
+   "Dante Exum": {
+    "mm": 2.296274,
+    "source": "https://salaryswish.com/trade-exception/history"
+   }
+  },
+  "2027": {
+   "Rob Dillingham": {
+    "mm": 6.9,
+    "source": "https://www.hoopsrumors.com/2026/09/bulls-trading-rob-dillingham-to-hornets-for-buddy-hield.html"
+   },
+   "Jordan Hawkins": {
+    "mm": 7.021895,
+    "source": "https://www.hoopsrumors.com/2026/09/pelicans-grizzlies-agree-to-four-player-trade.html"
+   },
+   "Micah Peavy": {
+    "mm": 2.150917,
+    "source": "https://www.hoopsrumors.com/2026/09/pelicans-grizzlies-agree-to-four-player-trade.html"
+   },
+   "Taj Gibson": {
+    "mm": 3.815861,
+    "source": "https://www.hoopsrumors.com/2026/09/pelicans-grizzlies-agree-to-four-player-trade.html"
+   },
+   "John Konchar": {
+    "mm": 6.17,
+    "source": "https://www.hoopsrumors.com/2026/08/timberwolves-to-trade-josh-green-to-jazz.html"
+   },
+   "Mouhamadou Gueye": {
+    "mm": 2.4,
+    "source": "https://www.hoopsrumors.com/2026/06/randle-to-nets-claxton-to-bulls-in-three-team-deal.html"
+   },
+   "D'Angelo Russell": {
+    "mm": 5.9,
+    "source": "https://x.com/spotrac/status/2019130848813933049"
+   },
+   "Julian Reese": {
+    "mm": 0.0,
+    "source": "two-way contract, $0 for salary matching"
+   },
+   "Johni Broome": {
+    "mm": 2.150917,
+    "source": "https://salaryswish.com/trade-exception/history"
+   },
+   "Ryan Nembhard": {
+    "mm": 2.150917,
+    "source": "https://salaryswish.com/trade-exception/history"
+   },
+   "Cam Whitmore": {
+    "mm": 5.45831,
+    "source": "https://salaryswish.com/trade-exception/history"
+   }
+  }
+ },
+ "trades": [
+  {
+   "id": "alexander-walker",
+   "date": "2025-07-06",
+   "league_year": 2026,
+   "teams": [
+    "ATL",
+    "MIN"
+   ],
+   "moves": [
+    {
+     "player": "Nickeil Alexander-Walker",
+     "from": "MIN",
+     "to": "ATL"
+    }
+   ],
+   "team_inputs": {
+    "ATL": {
+     "exceptions": [
+      {
+       "kind": "trade_exception",
+       "amount_mm": 25.266266,
+       "prior_season": true
+      }
+     ],
+     "source": "https://salaryswish.com/trade-exception/history"
+    }
+   }
+  },
+  {
+   "id": "connaughton",
+   "date": "2025-07-06",
+   "league_year": 2026,
+   "teams": [
+    "CHA",
+    "MIL"
+   ],
+   "moves": [
+    {
+     "player": "Pat Connaughton",
+     "from": "MIL",
+     "to": "CHA"
+    },
+    {
+     "player": "Vasilije Micic",
+     "from": "CHA",
+     "to": "MIL"
+    }
+   ]
+  },
+  {
+   "id": "okoro-ball",
+   "date": "2025-07-06",
+   "league_year": 2026,
+   "teams": [
+    "CHI",
+    "CLE"
+   ],
+   "moves": [
+    {
+     "player": "Isaac Okoro",
+     "from": "CLE",
+     "to": "CHI"
+    },
+    {
+     "player": "Lonzo Ball",
+     "from": "CHI",
+     "to": "CLE"
+    }
+   ]
+  },
+  {
+   "id": "huff",
+   "date": "2025-07-06",
+   "league_year": 2026,
+   "teams": [
+    "IND",
+    "MEM"
+   ],
+   "moves": [
+    {
+     "player": "Jay Huff",
+     "from": "MEM",
+     "to": "IND"
+    }
+   ],
+   "team_inputs": {
+    "IND": {
+     "exceptions": [
+      {
+       "kind": "trade_exception",
+       "amount_mm": 2.237691,
+       "prior_season": true
+      }
+     ],
+     "source": "https://salaryswish.com/trade-exception/history"
+    }
+   }
+  },
+  {
+   "id": "durant",
+   "date": "2025-07-06",
+   "league_year": 2026,
+   "teams": [
+    "HOU",
+    "PHX",
+    "ATL",
+    "MIN",
+    "LAL",
+    "GSW",
+    "BKN"
+   ],
+   "moves": [
+    {
+     "player": "Kevin Durant",
+     "from": "PHX",
+     "to": "HOU"
+    },
+    {
+     "player": "Clint Capela",
+     "from": "ATL",
+     "to": "HOU"
+    },
+    {
+     "player": "Jalen Green",
+     "from": "HOU",
+     "to": "PHX"
+    },
+    {
+     "player": "Dillon Brooks",
+     "from": "HOU",
+     "to": "PHX"
+    },
+    {
+     "player": "Daeqwon Plowden",
+     "from": "ATL",
+     "to": "PHX"
+    },
+    {
+     "player": "David Roddy",
+     "from": "HOU",
+     "to": "ATL"
+    }
+   ]
+  },
+  {
+   "id": "mccollum-poole",
+   "date": "2025-07-06",
+   "league_year": 2026,
+   "teams": [
+    "NOP",
+    "WAS",
+    "HOU"
+   ],
+   "moves": [
+    {
+     "player": "Jordan Poole",
+     "from": "WAS",
+     "to": "NOP"
+    },
+    {
+     "player": "Saddiq Bey",
+     "from": "WAS",
+     "to": "NOP"
+    },
+    {
+     "player": "CJ McCollum",
+     "from": "NOP",
+     "to": "WAS"
+    },
+    {
+     "player": "Kelly Olynyk",
+     "from": "NOP",
+     "to": "WAS"
+    },
+    {
+     "player": "Cam Whitmore",
+     "from": "HOU",
+     "to": "WAS"
+    }
+   ]
+  },
+  {
+   "id": "holiday-simons",
+   "date": "2025-07-07",
+   "league_year": 2026,
+   "teams": [
+    "BOS",
+    "POR"
+   ],
+   "moves": [
+    {
+     "player": "Anfernee Simons",
+     "from": "POR",
+     "to": "BOS"
+    },
+    {
+     "player": "Jrue Holiday",
+     "from": "BOS",
+     "to": "POR"
+    }
+   ]
+  },
+  {
+   "id": "robinson-fontecchio",
+   "date": "2025-07-07",
+   "league_year": 2026,
+   "teams": [
+    "DET",
+    "MIA"
+   ],
+   "moves": [
+    {
+     "player": "Duncan Robinson",
+     "from": "MIA",
+     "to": "DET"
+    },
+    {
+     "player": "Simone Fontecchio",
+     "from": "DET",
+     "to": "MIA"
+    }
+   ]
+  },
+  {
+   "id": "schroder",
+   "date": "2025-07-07",
+   "league_year": 2026,
+   "teams": [
+    "SAC",
+    "DET"
+   ],
+   "moves": [
+    {
+     "player": "Dennis Schroder",
+     "from": "DET",
+     "to": "SAC"
+    }
+   ],
+   "team_inputs": {
+    "SAC": {
+     "exceptions": [
+      {
+       "kind": "trade_exception",
+       "amount_mm": 16.830357,
+       "prior_season": true
+      }
+     ],
+     "source": "https://salaryswish.com/trade-exception/history"
+    }
+   }
+  },
+  {
+   "id": "porzingis-bos",
+   "date": "2025-07-07",
+   "league_year": 2026,
+   "teams": [
+    "ATL",
+    "BOS",
+    "BKN"
+   ],
+   "moves": [
+    {
+     "player": "Kristaps Porzingis",
+     "from": "BOS",
+     "to": "ATL"
+    },
+    {
+     "player": "Georges Niang",
+     "from": "ATL",
+     "to": "BOS"
+    },
+    {
+     "player": "Terance Mann",
+     "from": "ATL",
+     "to": "BKN"
+    }
+   ],
+   "team_inputs": {
+    "BKN": {
+     "cap_room_mm": 17.0,
+     "source": "https://www.profootballnetwork.com/nba/brooklyn-nets-cap-room-breaking-down-league-high-cap-space-nba-free-agency-underway/"
+    }
+   }
+  },
+  {
+   "id": "powell-collins",
+   "date": "2025-07-07",
+   "league_year": 2026,
+   "teams": [
+    "LAC",
+    "MIA",
+    "UTA"
+   ],
+   "moves": [
+    {
+     "player": "John Collins",
+     "from": "UTA",
+     "to": "LAC"
+    },
+    {
+     "player": "Norman Powell",
+     "from": "LAC",
+     "to": "MIA"
+    },
+    {
+     "player": "Kyle Anderson",
+     "from": "MIA",
+     "to": "UTA"
+    },
+    {
+     "player": "Kevin Love",
+     "from": "MIA",
+     "to": "UTA"
+    }
+   ]
+  },
+  {
+   "id": "porter-johnson",
+   "date": "2025-07-08",
+   "league_year": 2026,
+   "teams": [
+    "BKN",
+    "DEN"
+   ],
+   "moves": [
+    {
+     "player": "Michael Porter Jr.",
+     "from": "DEN",
+     "to": "BKN"
+    },
+    {
+     "player": "Cameron Johnson",
+     "from": "BKN",
+     "to": "DEN"
+    }
+   ],
+   "team_inputs": {
+    "BKN": {
+     "cap_room_mm": 35.0,
+     "source": "https://www.profootballnetwork.com/nba/brooklyn-nets-cap-room-breaking-down-league-high-cap-space-nba-free-agency-underway/"
+    }
+   }
+  },
+  {
+   "id": "olynyk",
+   "date": "2025-07-09",
+   "league_year": 2026,
+   "teams": [
+    "SAS",
+    "WAS"
+   ],
+   "moves": [
+    {
+     "player": "Kelly Olynyk",
+     "from": "WAS",
+     "to": "SAS"
+    },
+    {
+     "player": "Malaki Branham",
+     "from": "SAS",
+     "to": "WAS"
+    },
+    {
+     "player": "Blake Wesley",
+     "from": "SAS",
+     "to": "WAS"
+    }
+   ]
+  },
+  {
+   "id": "valanciunas",
+   "date": "2025-07-13",
+   "league_year": 2026,
+   "teams": [
+    "DEN",
+    "SAC"
+   ],
+   "moves": [
+    {
+     "player": "Jonas Valanciunas",
+     "from": "SAC",
+     "to": "DEN"
+    },
+    {
+     "player": "Dario Saric",
+     "from": "DEN",
+     "to": "SAC"
+    }
+   ]
+  },
+  {
+   "id": "niang",
+   "date": "2025-08-06",
+   "league_year": 2026,
+   "teams": [
+    "UTA",
+    "BOS"
+   ],
+   "moves": [
+    {
+     "player": "Georges Niang",
+     "from": "BOS",
+     "to": "UTA"
+    },
+    {
+     "player": "RJ Luis Jr.",
+     "from": "UTA",
+     "to": "BOS"
+    }
+   ],
+   "team_inputs": {
+    "UTA": {
+     "exceptions": [
+      {
+       "kind": "trade_exception",
+       "amount_mm": 26.58,
+       "prior_season": false
+      }
+     ],
+     "source": "https://salaryswish.com/trade-exception/history"
+    }
+   }
+  },
+  {
+   "id": "highsmith",
+   "date": "2025-08-15",
+   "league_year": 2026,
+   "teams": [
+    "BKN",
+    "MIA"
+   ],
+   "moves": [
+    {
+     "player": "Haywood Highsmith",
+     "from": "MIA",
+     "to": "BKN"
+    }
+   ],
+   "team_inputs": {
+    "BKN": {
+     "cap_room_mm": 14.3,
+     "source": "https://www.nbcsports.com/nba/news/as-only-team-with-cap-space-brooklyn-remains-open-to-taking-on-salary-for-future-picks"
+    }
+   }
+  },
+  {
+   "id": "bufkin",
+   "date": "2025-09-16",
+   "league_year": 2026,
+   "teams": [
+    "BKN",
+    "ATL"
+   ],
+   "moves": [
+    {
+     "player": "Kobe Bufkin",
+     "from": "ATL",
+     "to": "BKN"
+    }
+   ],
+   "team_inputs": {
+    "BKN": {
+     "cap_room_mm": 14.3,
+     "source": "https://www.nbcsports.com/nba/news/as-only-team-with-cap-space-brooklyn-remains-open-to-taking-on-salary-for-future-picks"
+    }
+   }
+  },
+  {
+   "id": "young",
+   "date": "2026-01-09",
+   "league_year": 2026,
+   "teams": [
+    "WAS",
+    "ATL"
+   ],
+   "moves": [
+    {
+     "player": "Trae Young",
+     "from": "ATL",
+     "to": "WAS"
+    },
+    {
+     "player": "CJ McCollum",
+     "from": "WAS",
+     "to": "ATL"
+    },
+    {
+     "player": "Corey Kispert",
+     "from": "WAS",
+     "to": "ATL"
+    }
+   ]
+  },
+  {
+   "id": "krejci",
+   "date": "2026-02-01",
+   "league_year": 2026,
+   "teams": [
+    "POR",
+    "ATL"
+   ],
+   "moves": [
+    {
+     "player": "Vit Krejci",
+     "from": "ATL",
+     "to": "POR"
+    },
+    {
+     "player": "Duop Reath",
+     "from": "POR",
+     "to": "ATL"
+    }
+   ]
+  },
+  {
+   "id": "hunter",
+   "date": "2026-02-01",
+   "league_year": 2026,
+   "teams": [
+    "CLE",
+    "SAC",
+    "CHI"
+   ],
+   "moves": [
+    {
+     "player": "Keon Ellis",
+     "from": "SAC",
+     "to": "CLE"
+    },
+    {
+     "player": "Dennis Schroder",
+     "from": "SAC",
+     "to": "CLE"
+    },
+    {
+     "player": "Emanuel Miller",
+     "from": "CHI",
+     "to": "CLE"
+    },
+    {
+     "player": "De'Andre Hunter",
+     "from": "CLE",
+     "to": "SAC"
+    },
+    {
+     "player": "Dario Saric",
+     "from": "SAC",
+     "to": "CHI"
+    }
+   ]
+  },
+  {
+   "id": "jackson",
+   "date": "2026-02-03",
+   "league_year": 2026,
+   "teams": [
+    "UTA",
+    "MEM"
+   ],
+   "moves": [
+    {
+     "player": "Jaren Jackson Jr.",
+     "from": "MEM",
+     "to": "UTA"
+    },
+    {
+     "player": "John Konchar",
+     "from": "MEM",
+     "to": "UTA"
+    },
+    {
+     "player": "Vince Williams Jr.",
+     "from": "MEM",
+     "to": "UTA"
+    },
+    {
+     "player": "Jock Landale",
+     "from": "MEM",
+     "to": "UTA"
+    },
+    {
+     "player": "Kyle Anderson",
+     "from": "UTA",
+     "to": "MEM"
+    },
+    {
+     "player": "Georges Niang",
+     "from": "UTA",
+     "to": "MEM"
+    },
+    {
+     "player": "Taylor Hendricks",
+     "from": "UTA",
+     "to": "MEM"
+    },
+    {
+     "player": "Walter Clayton Jr.",
+     "from": "UTA",
+     "to": "MEM"
+    }
+   ],
+   "team_inputs": {
+    "UTA": {
+     "exceptions": [
+      {
+       "kind": "trade_exception",
+       "amount_mm": 18.38,
+       "prior_season": false
+      },
+      {
+       "kind": "trade_exception",
+       "amount_mm": 3.564,
+       "prior_season": true
+      }
+     ],
+     "minimum": [
+      "Jock Landale"
+     ],
+     "source": "https://www.saltcityhoops.com/posts/transaction-details-on-five-jazz-deadline-deals"
+    }
+   }
+  },
+  {
+   "id": "ivey",
+   "date": "2026-02-03",
+   "league_year": 2026,
+   "teams": [
+    "DET",
+    "CHI",
+    "MIN"
+   ],
+   "moves": [
+    {
+     "player": "Kevin Huerter",
+     "from": "CHI",
+     "to": "DET"
+    },
+    {
+     "player": "Dario Saric",
+     "from": "CHI",
+     "to": "DET"
+    },
+    {
+     "player": "Jaden Ivey",
+     "from": "DET",
+     "to": "CHI"
+    },
+    {
+     "player": "Mike Conley",
+     "from": "MIN",
+     "to": "CHI"
+    }
+   ],
+   "team_inputs": {
+    "DET": {
+     "exceptions": [
+      {
+       "kind": "trade_exception",
+       "amount_mm": 14.104,
+       "prior_season": false
+      }
+     ],
+     "source": "https://salaryswish.com/trade-exception/history"
+    }
+   }
+  },
+  {
+   "id": "white",
+   "date": "2026-02-04",
+   "league_year": 2026,
+   "teams": [
+    "CHA",
+    "CHI"
+   ],
+   "moves": [
+    {
+     "player": "Coby White",
+     "from": "CHI",
+     "to": "CHA"
+    },
+    {
+     "player": "Mike Conley",
+     "from": "CHI",
+     "to": "CHA"
+    },
+    {
+     "player": "Collin Sexton",
+     "from": "CHA",
+     "to": "CHI"
+    },
+    {
+     "player": "Ousmane Dieng",
+     "from": "CHA",
+     "to": "CHI"
+    }
+   ]
+  },
+  {
+   "id": "dieng-plumlee",
+   "date": "2026-02-04",
+   "league_year": 2026,
+   "teams": [
+    "CHA",
+    "OKC"
+   ],
+   "moves": [
+    {
+     "player": "Ousmane Dieng",
+     "from": "OKC",
+     "to": "CHA"
+    },
+    {
+     "player": "Mason Plumlee",
+     "from": "CHA",
+     "to": "OKC"
+    }
+   ]
+  },
+  {
+   "id": "tyus-jones",
+   "date": "2026-02-04",
+   "league_year": 2026,
+   "teams": [
+    "CHA",
+    "ORL"
+   ],
+   "moves": [
+    {
+     "player": "Tyus Jones",
+     "from": "ORL",
+     "to": "CHA"
+    }
+   ]
+  },
+  {
+   "id": "harden-garland",
+   "date": "2026-02-04",
+   "league_year": 2026,
+   "teams": [
+    "CLE",
+    "LAC"
+   ],
+   "moves": [
+    {
+     "player": "James Harden",
+     "from": "LAC",
+     "to": "CLE"
+    },
+    {
+     "player": "Darius Garland",
+     "from": "CLE",
+     "to": "LAC"
+    }
+   ]
+  },
+  {
+   "id": "mccain",
+   "date": "2026-02-04",
+   "league_year": 2026,
+   "teams": [
+    "OKC",
+    "PHI"
+   ],
+   "moves": [
+    {
+     "player": "Jared McCain",
+     "from": "PHI",
+     "to": "OKC"
+    }
+   ],
+   "team_inputs": {
+    "OKC": {
+     "exceptions": [
+      {
+       "kind": "trade_exception",
+       "amount_mm": 6.670882,
+       "prior_season": false
+      }
+     ],
+     "source": "https://sportsbusinessclassroom.com/listing-the-current-nba-trade-exceptions/"
+    }
+   }
+  },
+  {
+   "id": "porzingis",
+   "date": "2026-02-05",
+   "league_year": 2026,
+   "teams": [
+    "GSW",
+    "ATL"
+   ],
+   "moves": [
+    {
+     "player": "Kristaps Porzingis",
+     "from": "ATL",
+     "to": "GSW"
+    },
+    {
+     "player": "Buddy Hield",
+     "from": "GSW",
+     "to": "ATL"
+    },
+    {
+     "player": "Jonathan Kuminga",
+     "from": "GSW",
+     "to": "ATL"
+    }
+   ]
+  },
+  {
+   "id": "kennard",
+   "date": "2026-02-05",
+   "league_year": 2026,
+   "teams": [
+    "LAL",
+    "ATL"
+   ],
+   "moves": [
+    {
+     "player": "Luke Kennard",
+     "from": "ATL",
+     "to": "LAL"
+    },
+    {
+     "player": "Gabe Vincent",
+     "from": "LAL",
+     "to": "ATL"
+    }
+   ]
+  },
+  {
+   "id": "landale",
+   "date": "2026-02-05",
+   "league_year": 2026,
+   "teams": [
+    "ATL",
+    "UTA"
+   ],
+   "moves": [
+    {
+     "player": "Jock Landale",
+     "from": "UTA",
+     "to": "ATL"
+    }
+   ],
+   "team_inputs": {
+    "ATL": {
+     "minimum": [
+      "Jock Landale"
+     ],
+     "source": "https://www.saltcityhoops.com/posts/transaction-details-on-five-jazz-deadline-deals"
+    }
+   }
+  },
+  {
+   "id": "minott",
+   "date": "2026-02-05",
+   "league_year": 2026,
+   "teams": [
+    "BKN",
+    "BOS"
+   ],
+   "moves": [
+    {
+     "player": "Josh Minott",
+     "from": "BOS",
+     "to": "BKN"
+    }
+   ],
+   "team_inputs": {
+    "BKN": {
+     "cap_room_mm": 15.0,
+     "source": "https://basketball.realgm.com/wiretap/283060/Nets-Engage-In-Talks-Using-$15M-In-Cap-Space-To-Absorb-Salary-To-Facilitate-Trades"
+    }
+   }
+  },
+  {
+   "id": "tillman",
+   "date": "2026-02-05",
+   "league_year": 2026,
+   "teams": [
+    "CHA",
+    "BOS"
+   ],
+   "moves": [
+    {
+     "player": "Xavier Tillman",
+     "from": "BOS",
+     "to": "CHA"
+    }
+   ]
+  },
+  {
+   "id": "vucevic",
+   "date": "2026-02-05",
+   "league_year": 2026,
+   "teams": [
+    "BOS",
+    "CHI"
+   ],
+   "moves": [
+    {
+     "player": "Nikola Vucevic",
+     "from": "CHI",
+     "to": "BOS"
+    },
+    {
+     "player": "Anfernee Simons",
+     "from": "BOS",
+     "to": "CHI"
+    }
+   ]
+  },
+  {
+   "id": "boucher",
+   "date": "2026-02-05",
+   "league_year": 2026,
+   "teams": [
+    "UTA",
+    "BOS"
+   ],
+   "moves": [
+    {
+     "player": "Chris Boucher",
+     "from": "BOS",
+     "to": "UTA"
+    },
+    {
+     "player": "John Tonje",
+     "from": "UTA",
+     "to": "BOS"
+    }
+   ],
+   "team_inputs": {
+    "UTA": {
+     "minimum": [
+      "Chris Boucher"
+     ],
+     "source": "https://www.saltcityhoops.com/posts/transaction-details-on-five-jazz-deadline-deals"
+    }
+   }
+  },
+  {
+   "id": "tyson",
+   "date": "2026-02-05",
+   "league_year": 2026,
+   "teams": [
+    "BKN",
+    "DEN"
+   ],
+   "moves": [
+    {
+     "player": "Hunter Tyson",
+     "from": "DEN",
+     "to": "BKN"
+    }
+   ],
+   "team_inputs": {
+    "BKN": {
+     "cap_room_mm": 15.0,
+     "source": "https://basketball.realgm.com/wiretap/283060/Nets-Engage-In-Talks-Using-$15M-In-Cap-Space-To-Absorb-Salary-To-Facilitate-Trades"
+    }
+   }
+  },
+  {
+   "id": "dosunmu",
+   "date": "2026-02-05",
+   "league_year": 2026,
+   "teams": [
+    "MIN",
+    "CHI"
+   ],
+   "moves": [
+    {
+     "player": "Ayo Dosunmu",
+     "from": "CHI",
+     "to": "MIN"
+    },
+    {
+     "player": "Julian Phillips",
+     "from": "CHI",
+     "to": "MIN"
+    },
+    {
+     "player": "Rob Dillingham",
+     "from": "MIN",
+     "to": "CHI"
+    },
+    {
+     "player": "Leonard Miller",
+     "from": "MIN",
+     "to": "CHI"
+    }
+   ]
+  },
+  {
+   "id": "yabusele",
+   "date": "2026-02-05",
+   "league_year": 2026,
+   "teams": [
+    "CHI",
+    "NYK"
+   ],
+   "moves": [
+    {
+     "player": "Guerschon Yabusele",
+     "from": "NYK",
+     "to": "CHI"
+    },
+    {
+     "player": "Dalen Terry",
+     "from": "CHI",
+     "to": "NYK"
+    }
+   ]
+  },
+  {
+   "id": "lonzo",
+   "date": "2026-02-05",
+   "league_year": 2026,
+   "teams": [
+    "UTA",
+    "CLE"
+   ],
+   "moves": [
+    {
+     "player": "Lonzo Ball",
+     "from": "CLE",
+     "to": "UTA"
+    }
+   ],
+   "team_inputs": {
+    "UTA": {
+     "exceptions": [
+      {
+       "kind": "trade_exception",
+       "amount_mm": 12.215,
+       "prior_season": false
+      }
+     ],
+     "source": "https://www.saltcityhoops.com/posts/transaction-details-on-five-jazz-deadline-deals"
+    }
+   }
+  },
+  {
+   "id": "jackson-davis",
+   "date": "2026-02-05",
+   "league_year": 2026,
+   "teams": [
+    "TOR",
+    "GSW"
+   ],
+   "moves": [
+    {
+     "player": "Trayce Jackson-Davis",
+     "from": "GSW",
+     "to": "TOR"
+    }
+   ],
+   "team_inputs": {
+    "TOR": {
+     "exceptions": [
+      {
+       "kind": "non_taxpayer_mle"
+      }
+     ],
+     "source": "https://www.hoopsrumors.com/2025/07/nba-teams-with-hard-caps-for-2025-26.html"
+    }
+   }
+  },
+  {
+   "id": "zubac",
+   "date": "2026-02-05",
+   "league_year": 2026,
+   "teams": [
+    "IND",
+    "LAC"
+   ],
+   "moves": [
+    {
+     "player": "Ivica Zubac",
+     "from": "LAC",
+     "to": "IND"
+    },
+    {
+     "player": "Kobe Brown",
+     "from": "LAC",
+     "to": "IND"
+    },
+    {
+     "player": "Isaiah Jackson",
+     "from": "IND",
+     "to": "LAC"
+    },
+    {
+     "player": "Bennedict Mathurin",
+     "from": "IND",
+     "to": "LAC"
+    }
+   ]
+  },
+  {
+   "id": "gordon",
+   "date": "2026-02-05",
+   "league_year": 2026,
+   "teams": [
+    "MEM",
+    "PHI"
+   ],
+   "moves": [
+    {
+     "player": "Eric Gordon",
+     "from": "PHI",
+     "to": "MEM"
+    }
+   ],
+   "team_inputs": {
+    "MEM": {
+     "minimum": [
+      "Eric Gordon"
+     ],
+     "source": "https://www.hoopsrumors.com/2025/06/nba-minimum-salaries-for-2025-26.html"
+    }
+   }
+  },
+  {
+   "id": "alvarado",
+   "date": "2026-02-05",
+   "league_year": 2026,
+   "teams": [
+    "NYK",
+    "NOP"
+   ],
+   "moves": [
+    {
+     "player": "Jose Alvarado",
+     "from": "NOP",
+     "to": "NYK"
+    },
+    {
+     "player": "Dalen Terry",
+     "from": "NYK",
+     "to": "NOP"
+    }
+   ]
+  },
+  {
+   "id": "agbaji-paul",
+   "date": "2026-02-05",
+   "league_year": 2026,
+   "teams": [
+    "TOR",
+    "BKN",
+    "LAC"
+   ],
+   "moves": [
+    {
+     "player": "Chris Paul",
+     "from": "LAC",
+     "to": "TOR"
+    },
+    {
+     "player": "Ochai Agbaji",
+     "from": "TOR",
+     "to": "BKN"
+    }
+   ],
+   "team_inputs": {
+    "BKN": {
+     "cap_room_mm": 15.0,
+     "source": "https://basketball.realgm.com/wiretap/283060/Nets-Engage-In-Talks-Using-$15M-In-Cap-Space-To-Absorb-Salary-To-Facilitate-Trades"
+    }
+   }
+  },
+  {
+   "id": "davis",
+   "date": "2026-02-05",
+   "league_year": 2026,
+   "teams": [
+    "WAS",
+    "DAL",
+    "CHA"
+   ],
+   "moves": [
+    {
+     "player": "Anthony Davis",
+     "from": "DAL",
+     "to": "WAS"
+    },
+    {
+     "player": "Jaden Hardy",
+     "from": "DAL",
+     "to": "WAS"
+    },
+    {
+     "player": "D'Angelo Russell",
+     "from": "DAL",
+     "to": "WAS"
+    },
+    {
+     "player": "Dante Exum",
+     "from": "DAL",
+     "to": "WAS"
+    },
+    {
+     "player": "Khris Middleton",
+     "from": "WAS",
+     "to": "DAL"
+    },
+    {
+     "player": "AJ Johnson",
+     "from": "WAS",
+     "to": "DAL"
+    },
+    {
+     "player": "Marvin Bagley III",
+     "from": "WAS",
+     "to": "DAL"
+    },
+    {
+     "player": "Tyus Jones",
+     "from": "CHA",
+     "to": "DAL"
+    },
+    {
+     "player": "Malaki Branham",
+     "from": "WAS",
+     "to": "CHA"
+    }
+   ]
+  },
+  {
+   "id": "richards",
+   "date": "2026-02-05",
+   "league_year": 2026,
+   "teams": [
+    "CHI",
+    "MIL",
+    "PHX"
+   ],
+   "moves": [
+    {
+     "player": "Nick Richards",
+     "from": "PHX",
+     "to": "CHI"
+    },
+    {
+     "player": "Ousmane Dieng",
+     "from": "CHI",
+     "to": "MIL"
+    },
+    {
+     "player": "Nigel Hayes-Davis",
+     "from": "PHX",
+     "to": "MIL"
+    },
+    {
+     "player": "Cole Anthony",
+     "from": "MIL",
+     "to": "PHX"
+    },
+    {
+     "player": "Amir Coffey",
+     "from": "MIL",
+     "to": "PHX"
+    }
+   ]
+  },
+  {
+   "id": "kam-jones",
+   "date": "2026-06-24",
+   "league_year": 2026,
+   "teams": [
+    "CHI",
+    "IND"
+   ],
+   "moves": [
+    {
+     "player": "Kam Jones",
+     "from": "IND",
+     "to": "CHI"
+    }
+   ],
+   "team_inputs": {
+    "CHI": {
+     "exceptions": [
+      {
+       "kind": "trade_exception",
+       "amount_mm": 1.218007,
+       "prior_season": false
+      }
+     ],
+     "source": "https://salaryswish.com/trade-exception/history"
+    }
+   }
+  },
+  {
+   "id": "morant",
+   "date": "2026-06-29",
+   "league_year": 2026,
+   "teams": [
+    "POR",
+    "MEM"
+   ],
+   "moves": [
+    {
+     "player": "Ja Morant",
+     "from": "MEM",
+     "to": "POR"
+    },
+    {
+     "player": "Jerami Grant",
+     "from": "POR",
+     "to": "MEM"
+    },
+    {
+     "player": "Kris Murray",
+     "from": "POR",
+     "to": "MEM"
+    }
+   ]
+  },
+  {
+   "id": "carter",
+   "date": "2026-06-30",
+   "league_year": 2026,
+   "teams": [
+    "ATL",
+    "SAC"
+   ],
+   "moves": [
+    {
+     "player": "Devin Carter",
+     "from": "SAC",
+     "to": "ATL"
+    }
+   ],
+   "team_inputs": {
+    "ATL": {
+     "exceptions": [
+      {
+       "kind": "trade_exception",
+       "amount_mm": 6.7,
+       "prior_season": false
+      }
+     ],
+     "source": "https://salaryswish.com/trade-exception/history"
+    }
+   }
+  },
+  {
+   "id": "wiggins",
+   "date": "2026-07-06",
+   "league_year": 2027,
+   "teams": [
+    "ATL",
+    "OKC"
+   ],
+   "moves": [
+    {
+     "player": "Aaron Wiggins",
+     "from": "OKC",
+     "to": "ATL"
+    }
+   ],
+   "team_inputs": {
+    "ATL": {
+     "exceptions": [
+      {
+       "kind": "trade_exception",
+       "amount_mm": 11.0,
+       "prior_season": true
+      }
+     ],
+     "source": "https://salaryswish.com/trade-exception/history"
+    }
+   }
+  },
+  {
+   "id": "brown-george",
+   "date": "2026-07-06",
+   "league_year": 2027,
+   "teams": [
+    "PHI",
+    "BOS"
+   ],
+   "moves": [
+    {
+     "player": "Jaylen Brown",
+     "from": "BOS",
+     "to": "PHI"
+    },
+    {
+     "player": "Paul George",
+     "from": "PHI",
+     "to": "BOS"
+    }
+   ]
+  },
+  {
+   "id": "joe",
+   "date": "2026-07-06",
+   "league_year": 2027,
+   "teams": [
+    "DET",
+    "OKC"
+   ],
+   "moves": [
+    {
+     "player": "Isaiah Joe",
+     "from": "OKC",
+     "to": "DET"
+    }
+   ],
+   "team_inputs": {
+    "DET": {
+     "exceptions": [
+      {
+       "kind": "non_taxpayer_mle"
+      }
+     ],
+     "source": "https://www.hoopsrumors.com/2026/07/nba-teams-with-hard-caps-for-2026-27.html"
+    }
+   }
+  },
+  {
+   "id": "antetokounmpo",
+   "date": "2026-07-06",
+   "league_year": 2027,
+   "teams": [
+    "MIA",
+    "MIL"
+   ],
+   "moves": [
+    {
+     "player": "Giannis Antetokounmpo",
+     "from": "MIL",
+     "to": "MIA"
+    },
+    {
+     "player": "Bobby Portis",
+     "from": "MIL",
+     "to": "MIA"
+    },
+    {
+     "player": "Tyler Herro",
+     "from": "MIA",
+     "to": "MIL"
+    },
+    {
+     "player": "Kel'el Ware",
+     "from": "MIA",
+     "to": "MIL"
+    },
+    {
+     "player": "Jaime Jaquez Jr.",
+     "from": "MIA",
+     "to": "MIL"
+    },
+    {
+     "player": "Kasparas Jakucionis",
+     "from": "MIA",
+     "to": "MIL"
+    }
+   ],
+   "team_inputs": {
+    "MIA": {
+     "exceptions": [
+      {
+       "kind": "trade_exception",
+       "amount_mm": 16.834692,
+       "prior_season": true
+      }
+     ],
+     "source": "https://salaryswish.com/trade-exception/history"
+    }
+   }
+  },
+  {
+   "id": "finney-smith-cha",
+   "date": "2026-07-06",
+   "league_year": 2027,
+   "teams": [
+    "CHA",
+    "HOU"
+   ],
+   "moves": [
+    {
+     "player": "Dorian Finney-Smith",
+     "from": "HOU",
+     "to": "CHA"
+    }
+   ],
+   "team_inputs": {
+    "CHA": {
+     "exceptions": [
+      {
+       "kind": "non_taxpayer_mle"
+      }
+     ],
+     "source": "https://www.hoopsrumors.com/2026/07/nba-teams-with-hard-caps-for-2026-27.html"
+    }
+   }
+  },
+  {
+   "id": "ayton",
+   "date": "2026-07-07",
+   "league_year": 2027,
+   "teams": [
+    "WAS",
+    "LAL"
+   ],
+   "moves": [
+    {
+     "player": "Deandre Ayton",
+     "from": "LAL",
+     "to": "WAS"
+    },
+    {
+     "player": "Jaden Hardy",
+     "from": "WAS",
+     "to": "LAL"
+    }
+   ]
+  },
+  {
+   "id": "kessler",
+   "date": "2026-07-08",
+   "league_year": 2027,
+   "teams": [
+    "LAL",
+    "UTA"
+   ],
+   "moves": [
+    {
+     "player": "Walker Kessler",
+     "from": "UTA",
+     "to": "LAL"
+    }
+   ],
+   "team_inputs": {
+    "LAL": {
+     "cap_room_mm": 51.2,
+     "source": "https://x.com/KeithSmithNBA/status/2072076526971957518"
+    }
+   }
+  },
+  {
+   "id": "aldama",
+   "date": "2026-07-08",
+   "league_year": 2027,
+   "teams": [
+    "DAL",
+    "MEM",
+    "DET",
+    "MIL",
+    "WAS",
+    "LAC"
+   ],
+   "moves": [
+    {
+     "player": "Santi Aldama",
+     "from": "MEM",
+     "to": "DAL"
+    },
+    {
+     "player": "Marcus Sasser",
+     "from": "DET",
+     "to": "DAL"
+    },
+    {
+     "player": "Isaiah Stewart",
+     "from": "DET",
+     "to": "MEM"
+    },
+    {
+     "player": "AJ Johnson",
+     "from": "DAL",
+     "to": "MEM"
+    },
+    {
+     "player": "D'Angelo Russell",
+     "from": "WAS",
+     "to": "MEM"
+    },
+    {
+     "player": "John Collins",
+     "from": "LAC",
+     "to": "DET"
+    },
+    {
+     "player": "Taurean Prince",
+     "from": "MIL",
+     "to": "DET"
+    },
+    {
+     "player": "Gary Harris",
+     "from": "MIL",
+     "to": "DET"
+    },
+    {
+     "player": "Caris LeVert",
+     "from": "DET",
+     "to": "MIL"
+    },
+    {
+     "player": "Khris Middleton",
+     "from": "DAL",
+     "to": "WAS"
+    }
+   ],
+   "team_inputs": {
+    "DAL": {
+     "exceptions": [
+      {
+       "kind": "bi_annual"
+      }
+     ],
+     "source": "https://www.hoopsrumors.com/2026/07/nba-teams-with-hard-caps-for-2026-27.html"
+    }
+   }
+  },
+  {
+   "id": "ball",
+   "date": "2026-07-10",
+   "league_year": 2027,
+   "teams": [
+    "MIN",
+    "CHA",
+    "BKN",
+    "CHI"
+   ],
+   "moves": [
+    {
+     "player": "LaMelo Ball",
+     "from": "CHA",
+     "to": "MIN"
+    },
+    {
+     "player": "Josh Green",
+     "from": "CHA",
+     "to": "MIN"
+    },
+    {
+     "player": "Naz Reid",
+     "from": "MIN",
+     "to": "CHA"
+    },
+    {
+     "player": "Mouhamadou Gueye",
+     "from": "CHI",
+     "to": "CHA"
+    },
+    {
+     "player": "Julius Randle",
+     "from": "MIN",
+     "to": "BKN"
+    },
+    {
+     "player": "Nic Claxton",
+     "from": "BKN",
+     "to": "CHI"
+    }
+   ],
+   "team_inputs": {
+    "BKN": {
+     "cap_room_mm": 30.9,
+     "source": "https://x.com/KeithSmithNBA/status/2072076526971957518"
+    },
+    "CHI": {
+     "cap_room_mm": 30.9,
+     "source": "https://x.com/KeithSmithNBA/status/2072076526971957518"
+    }
+   }
+  },
+  {
+   "id": "bridges",
+   "date": "2026-07-13",
+   "league_year": 2027,
+   "teams": [
+    "PHX",
+    "CHA"
+   ],
+   "moves": [
+    {
+     "player": "Miles Bridges",
+     "from": "CHA",
+     "to": "PHX"
+    },
+    {
+     "player": "Grayson Allen",
+     "from": "PHX",
+     "to": "CHA"
+    },
+    {
+     "player": "Royce O'Neale",
+     "from": "PHX",
+     "to": "CHA"
+    }
+   ]
+  },
+  {
+   "id": "dort",
+   "date": "2026-07-19",
+   "league_year": 2027,
+   "teams": [
+    "ATL",
+    "DAL",
+    "OKC"
+   ],
+   "moves": [
+    {
+     "player": "Luguentz Dort",
+     "from": "OKC",
+     "to": "ATL"
+    },
+    {
+     "player": "Ryan Nembhard",
+     "from": "DAL",
+     "to": "ATL"
+    },
+    {
+     "player": "Zaccharie Risacher",
+     "from": "ATL",
+     "to": "DAL"
+    }
+   ]
+  },
+  {
+   "id": "broome",
+   "date": "2026-07-28",
+   "league_year": 2027,
+   "teams": [
+    "LAC",
+    "PHI"
+   ],
+   "moves": [
+    {
+     "player": "Johni Broome",
+     "from": "PHI",
+     "to": "LAC"
+    }
+   ]
+  },
+  {
+   "id": "watson",
+   "date": "2026-08-20",
+   "league_year": 2027,
+   "teams": [
+    "CLE",
+    "LAC",
+    "CHA",
+    "WAS",
+    "DEN"
+   ],
+   "moves": [
+    {
+     "player": "Peyton Watson",
+     "from": "DEN",
+     "to": "CLE"
+    },
+    {
+     "player": "Cam Whitmore",
+     "from": "WAS",
+     "to": "CLE"
+    },
+    {
+     "player": "Max Strus",
+     "from": "CLE",
+     "to": "LAC"
+    },
+    {
+     "player": "Dennis Schroder",
+     "from": "CLE",
+     "to": "CHA"
+    },
+    {
+     "player": "Tre Mann",
+     "from": "CHA",
+     "to": "WAS"
+    },
+    {
+     "player": "Julian Reese",
+     "from": "WAS",
+     "to": "DEN"
+    }
+   ]
+  },
+  {
+   "id": "green-williams",
+   "date": "2026-08-29",
+   "league_year": 2027,
+   "teams": [
+    "UTA",
+    "MIN"
+   ],
+   "moves": [
+    {
+     "player": "Josh Green",
+     "from": "MIN",
+     "to": "UTA"
+    },
+    {
+     "player": "Cody Williams",
+     "from": "UTA",
+     "to": "MIN"
+    },
+    {
+     "player": "John Konchar",
+     "from": "UTA",
+     "to": "MIN"
+    }
+   ]
+  },
+  {
+   "id": "hawkins",
+   "date": "2026-09-08",
+   "league_year": 2027,
+   "teams": [
+    "MEM",
+    "NOP"
+   ],
+   "moves": [
+    {
+     "player": "Jordan Hawkins",
+     "from": "NOP",
+     "to": "MEM"
+    },
+    {
+     "player": "Micah Peavy",
+     "from": "NOP",
+     "to": "MEM"
+    },
+    {
+     "player": "AJ Johnson",
+     "from": "MEM",
+     "to": "NOP"
+    },
+    {
+     "player": "Taj Gibson",
+     "from": "MEM",
+     "to": "NOP"
+    }
+   ]
+  },
+  {
+   "id": "leonard",
+   "date": "2026-09-14",
+   "league_year": 2027,
+   "teams": [
+    "TOR",
+    "LAC"
+   ],
+   "moves": [
+    {
+     "player": "Kawhi Leonard",
+     "from": "LAC",
+     "to": "TOR"
+    },
+    {
+     "player": "Brandon Ingram",
+     "from": "TOR",
+     "to": "LAC"
+    },
+    {
+     "player": "Gradey Dick",
+     "from": "TOR",
+     "to": "LAC"
+    }
+   ]
+  },
+  {
+   "id": "finney-smith-atl",
+   "date": "2026-09-22",
+   "league_year": 2027,
+   "teams": [
+    "ATL",
+    "CHA"
+   ],
+   "moves": [
+    {
+     "player": "Dorian Finney-Smith",
+     "from": "CHA",
+     "to": "ATL"
+    },
+    {
+     "player": "Buddy Hield",
+     "from": "ATL",
+     "to": "CHA"
+    },
+    {
+     "player": "Ryan Nembhard",
+     "from": "ATL",
+     "to": "CHA"
+    }
+   ]
+  },
+  {
+   "id": "dillingham",
+   "date": "2026-09-27",
+   "league_year": 2027,
+   "teams": [
+    "CHA",
+    "CHI"
+   ],
+   "moves": [
+    {
+     "player": "Rob Dillingham",
+     "from": "CHI",
+     "to": "CHA"
+    },
+    {
+     "player": "Buddy Hield",
+     "from": "CHA",
+     "to": "CHI"
+    }
+   ]
+  },
+  {
+   "id": "clifford",
+   "date": "2026-11-08",
+   "league_year": 2027,
+   "teams": [
+    "OKC",
+    "SAC"
+   ],
+   "moves": [
+    {
+     "player": "Nique Clifford",
+     "from": "SAC",
+     "to": "OKC"
+    }
+   ],
+   "team_inputs": {
+    "OKC": {
+     "exceptions": [
+      {
+       "kind": "trade_exception",
+       "amount_mm": 9.2243,
+       "prior_season": false
+      }
+     ],
+     "source": "https://salaryswish.com/trade-exception/history"
+    }
+   }
+  },
+  {
+   "id": "murray-green",
+   "date": "2026-12-03",
+   "league_year": 2027,
+   "teams": [
+    "NOP",
+    "PHX"
+   ],
+   "moves": [
+    {
+     "player": "Jalen Green",
+     "from": "PHX",
+     "to": "NOP"
+    },
+    {
+     "player": "Dejounte Murray",
+     "from": "NOP",
+     "to": "PHX"
+    }
+   ]
+  },
+  {
+   "id": "murphy-porter",
+   "date": "2026-12-11",
+   "league_year": 2027,
+   "teams": [
+    "BKN",
+    "NOP"
+   ],
+   "moves": [
+    {
+     "player": "Trey Murphy III",
+     "from": "NOP",
+     "to": "BKN"
+    },
+    {
+     "player": "Jordan Poole",
+     "from": "NOP",
+     "to": "BKN"
+    },
+    {
+     "player": "Michael Porter Jr.",
+     "from": "BKN",
+     "to": "NOP"
+    },
+    {
+     "player": "Terance Mann",
+     "from": "BKN",
+     "to": "NOP"
+    }
+   ]
+  },
+  {
+   "id": "gordon-hachimura",
+   "date": "2026-12-16",
+   "league_year": 2027,
+   "teams": [
+    "DEN",
+    "LAC"
+   ],
+   "moves": [
+    {
+     "player": "Rui Hachimura",
+     "from": "LAC",
+     "to": "DEN"
+    },
+    {
+     "player": "Derrick Jones Jr.",
+     "from": "LAC",
+     "to": "DEN"
+    },
+    {
+     "player": "Kris Dunn",
+     "from": "LAC",
+     "to": "DEN"
+    },
+    {
+     "player": "Aaron Gordon",
+     "from": "DEN",
+     "to": "LAC"
+    },
+    {
+     "player": "Zeke Nnaji",
+     "from": "DEN",
+     "to": "LAC"
+    }
+   ]
+  }
+ ],
+ "about_team_inputs": "Cap room and exceptions each team had. Cap room figures are published estimates near the trade date, not exact amounts on the day."
+}
