@@ -1,0 +1,245 @@
+{
+ "about": "Trades that break one rule each. Built by hand from real players and 2025-26 salaries; none was completed. 'kind' is 'salary' when the broken rule is one the app claims to check.",
+ "examples": [
+  {
+   "id": "over-the-allowance",
+   "kind": "salary",
+   "rule": "Below the first apron, $27.7M out allows at most $36.2M back.",
+   "source": "https://cbaguide.com/transactions/trades/tpe/",
+   "a": {
+    "label": "BOS",
+    "players": [
+     "Anfernee Simons"
+    ]
+   },
+   "b": {
+    "label": "NOP",
+    "players": [
+     "Zion Williamson"
+    ]
+   }
+  },
+  {
+   "id": "second-apron-takes-more",
+   "kind": "salary",
+   "rule": "A team over the second apron cannot take back more than it sends.",
+   "source": "https://www.hoopsrumors.com/2026/01/what-each-nba-team-can-cant-do-on-the-trade-market-2.html",
+   "a": {
+    "label": "CLE",
+    "salary_bracket": "second_apron",
+    "players": [
+     "Darius Garland"
+    ]
+   },
+   "b": {
+    "label": "ATL",
+    "players": [
+     "Trae Young"
+    ]
+   }
+  },
+  {
+   "id": "second-apron-combines",
+   "kind": "salary",
+   "rule": "A team over the second apron cannot combine salaries.",
+   "source": "https://www.hoopsrumors.com/2026/01/what-each-nba-team-can-cant-do-on-the-trade-market-2.html",
+   "a": {
+    "label": "CLE",
+    "salary_bracket": "second_apron",
+    "players": [
+     "De'Andre Hunter",
+     "Max Strus"
+    ]
+   },
+   "b": {
+    "label": "BOS",
+    "players": [
+     "Derrick White"
+    ]
+   }
+  },
+  {
+   "id": "nothing-sent",
+   "kind": "salary",
+   "rule": "A capped-out team needs outgoing salary or an exception to take on a star.",
+   "source": "https://cbaguide.com/transactions/trades/tpe/",
+   "a": {
+    "label": "LAL",
+    "players": []
+   },
+   "b": {
+    "label": "MIL",
+    "players": [
+     "Giannis Antetokounmpo"
+    ]
+   }
+  },
+  {
+   "id": "tier-left-on-default",
+   "kind": "salary",
+   "rule": "The Cavaliers were over the second apron in January 2026. The app does not know, and assumes 'below first apron' unless the user changes it.",
+   "source": "https://www.hoopsrumors.com/2026/01/what-each-nba-team-can-cant-do-on-the-trade-market-2.html",
+   "a": {
+    "label": "CLE",
+    "players": [
+     "Darius Garland"
+    ]
+   },
+   "b": {
+    "label": "ATL",
+    "players": [
+     "Trae Young"
+    ]
+   }
+  },
+  {
+   "id": "unknown-salary-counts-as-zero",
+   "kind": "salary",
+   "rule": "Jimmy Butler's salary is missing from the data, so the app treats him as free.",
+   "source": "data/players.csv",
+   "a": {
+    "label": "LAL",
+    "players": []
+   },
+   "b": {
+    "label": "GSW",
+    "players": [
+     "Jimmy Butler III"
+    ]
+   }
+  },
+  {
+   "id": "sign-and-trade-half-salary",
+   "kind": "salary",
+   "rule": "Base year compensation: Nickeil Alexander-Walker's $15.2M sign-and-trade salary counts as only half for Minnesota's outgoing total. The app uses the full amount unless the user overrides it.",
+   "source": "https://www.hoopsrumors.com/2025/07/hoops-rumors-glossary-base-year-compensation-5.html",
+   "a": {
+    "label": "MIN",
+    "players": [
+     "Nickeil Alexander-Walker"
+    ]
+   },
+   "b": {
+    "label": "ATL",
+    "players": [
+     "Terance Mann",
+     "Vit Krejci"
+    ]
+   }
+  },
+  {
+   "id": "no-trade-clause",
+   "kind": "other",
+   "rule": "LeBron James has a no-trade clause, so he must agree.",
+   "source": "https://www.hoopsrumors.com/2025/07/nba-players-who-can-veto-trades-in-2025-26.html",
+   "a": {
+    "label": "LAL",
+    "players": [
+     "LeBron James"
+    ]
+   },
+   "b": {
+    "label": "PHI",
+    "players": [
+     "Paul George"
+    ]
+   }
+  },
+  {
+   "id": "signed-too-recently",
+   "kind": "other",
+   "rule": "Dorian Finney-Smith signed in July 2025 and could not be traded before 15 December. The app has no trade date.",
+   "source": "https://www.hoopsrumors.com/2025/08/players-who-cant-be-traded-until-december-15-9.html",
+   "a": {
+    "label": "HOU",
+    "players": [
+     "Dorian Finney-Smith"
+    ]
+   },
+   "b": {
+    "label": "ATL",
+    "players": [
+     "Zaccharie Risacher"
+    ]
+   }
+  },
+  {
+   "id": "recombined-too-soon",
+   "kind": "other",
+   "rule": "Atlanta got CJ McCollum and Corey Kispert on 9 January 2026 by matching salary, so it could not combine them for two months.",
+   "source": "https://www.hoopsrumors.com/2025/12/players-traded-after-tuesday-cant-be-re-aggregated-by-feb-5-deadline.html",
+   "a": {
+    "label": "ATL",
+    "players": [
+     "CJ McCollum",
+     "Corey Kispert"
+    ]
+   },
+   "b": {
+    "label": "MEM",
+    "players": [
+     "Jaren Jackson Jr.",
+     "John Konchar"
+    ]
+   }
+  },
+  {
+   "id": "back-to-back-firsts",
+   "kind": "other",
+   "rule": "Stepien rule: a team cannot leave itself without a first-round pick in consecutive future drafts.",
+   "source": "https://hoopsrumors.com/2024/05/hoops-rumors-glossary-ted-stepien-rule-5.html",
+   "a": {
+    "label": "DET",
+    "players": [
+     "Tobias Harris"
+    ],
+    "picks": [
+     "2027_1st_unprotected",
+     "2028_1st_unprotected"
+    ]
+   },
+   "b": {
+    "label": "BOS",
+    "players": [
+     "Anfernee Simons"
+    ]
+   }
+  },
+  {
+   "id": "same-player-both-sides",
+   "kind": "other",
+   "rule": "A player cannot be sent by both teams.",
+   "source": "basic validity",
+   "a": {
+    "label": "LAL",
+    "players": [
+     "Austin Reaves"
+    ]
+   },
+   "b": {
+    "label": "BOS",
+    "players": [
+     "Austin Reaves"
+    ]
+   }
+  },
+  {
+   "id": "wrong-team",
+   "kind": "other",
+   "rule": "The Celtics cannot trade a player on another team's roster.",
+   "source": "basic validity",
+   "a": {
+    "label": "BOS",
+    "players": [
+     "Trae Young"
+    ]
+   },
+   "b": {
+    "label": "LAC",
+    "players": [
+     "James Harden"
+    ]
+   }
+  }
+ ]
+}
