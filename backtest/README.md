@@ -28,11 +28,11 @@ Nine teams are still rejected because no source confirmed how they took the sala
 
 | Rule broken | Caught |
 |---|---|
-| Salary matching | 4 of 7 |
+| Salary matching | 4 of 7, and 1 undecided |
 | Cap room and exceptions | 7 of 7 |
 | Other: no-trade clause, recent signing, recombining too soon, back-to-back firsts, same player on both sides, wrong team | 0 of 6 |
 
-The three salary misses are a team left on the default tier, an unknown salary counted as $0, and a sign-and-trade salary that should count half.
+The two salary misses are a team left on the default tier and a sign-and-trade salary that should count half. The undecided one involves a player with no salary on file, which the app reports as unknown.
 
 ## Limits
 
@@ -42,8 +42,8 @@ The three salary misses are a team left on the default tier, an unknown salary c
 - From July to September the app defaults to the season that just ended. That changes one verdict here (Dallas, July 2026), so set the season year by hand in those months.
 - Deals with only picks, draft rights or cash are left out, because the salary rule has nothing to check.
 - `players.csv` holds end-of-season salaries, which are wrong for some players on their trade date. `salary_at_trade` corrects the ones found, with sources.
-- With its own uncorrected salaries, the app accepts 26 of the 57 two-team trades, and 6 stop with "Player not found".
+- With its own uncorrected salaries, the app accepts 23 of the 57 two-team trades, leaves 3 undecided because a salary is unknown, and 6 stop with "Player not found".
 
 ## Sources
 
-Trades through September 2026 are from Wikipedia ([2025–26](https://en.wikipedia.org/wiki/List_of_2025–26_NBA_season_transactions), [2026–27](https://en.wikipedia.org/wiki/List_of_2026–27_NBA_season_transactions)), used under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) and compared with Hoops Rumors. Later ones are from Hoops Rumors only. No new Basketball-Reference or NBA.com data was collected. Salaries come from data already in this repository and in PR 4.
+Trades through September 2026 are from Wikipedia ([2025–26](https://en.wikipedia.org/wiki/List_of_2025–26_NBA_season_transactions), [2026–27](https://en.wikipedia.org/wiki/List_of_2026–27_NBA_season_transactions)), used under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) and compared with Hoops Rumors. Later ones are from Hoops Rumors only. No new Basketball-Reference or NBA.com data was collected. Salaries come from data already in this repository's history.

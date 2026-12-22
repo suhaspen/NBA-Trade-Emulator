@@ -1,119 +1,330 @@
 """
-Draft pick trade-value presets (0–100 scale, comparable to player trade_value_score).
+Draft picks: generic what-if presets, plus the first-round picks each team really holds.
 
+Trade values are on a 0-100 scale, comparable to player trade_value_score.
 ``draft_year`` plus ``league_year`` in resolve_pick applies a small future discount.
 Salary is always $0 for picks in salary matching.
+
+Picks expire by date: once a draft is over, its picks are neither listed nor accepted,
+whatever league year the caller asks for. See ``season_utils.next_draft_year``.
 """
 
 import os
+from datetime import date
+from itertools import combinations
+
+from season_utils import next_draft_year
 
 PICK_FUTURE_DECAY = float(os.environ.get("PICK_FUTURE_DECAY", "0.94"))
 
+# --- Generic presets -------------------------------------------------------------------
+# Not tied to a team, so ownership is unknown. Balancing tips never suggest these.
+# From 2028 on the base value is flat and PICK_FUTURE_DECAY alone discounts for distance.
+
+
+def _preset(label: str, trade_value: float, draft_year: int, rnd: int | None) -> dict:
+    return {
+        "label": label,
+        "trade_value": trade_value,
+        "salary_mm": 0.0,
+        "draft_year": draft_year,
+        "round": rnd,
+    }
+
+
+_FIRST_VALUE = {2025: 30, 2026: 27, 2027: 24}
+_SECOND_VALUE = {2025: 4, 2026: 3.5}
+_LATER_FIRST_VALUE = 21
+_LATER_SECOND_VALUE = 3
+LAST_CATALOG_YEAR = 2033  # Teams may trade picks up to seven drafts ahead.
+
+
+def _first_value(year: int) -> float:
+    return _FIRST_VALUE.get(year, _LATER_FIRST_VALUE)
+
+
 PICK_CATALOG = {
-    "2025_1st_unprotected": {
-        "label": "2025 1st (unprotected)",
-        "trade_value": 30,
-        "salary_mm": 0.0,
-        "draft_year": 2025,
+    **{
+        f"{y}_1st_unprotected": _preset(f"{y} 1st (unprotected)", _first_value(y), y, 1)
+        for y in range(2025, LAST_CATALOG_YEAR + 1)
     },
-    "2026_1st_unprotected": {
-        "label": "2026 1st (unprotected)",
-        "trade_value": 27,
-        "salary_mm": 0.0,
-        "draft_year": 2026,
+    "2025_1st_top10_prot": _preset("2025 1st (top-10 protected)", 22, 2025, 1),
+    "2026_1st_lottery_prot": _preset("2026 1st (lottery protected)", 18, 2026, 1),
+    "2027_1st_lottery_prot": _preset("2027 1st (lottery protected)", 16, 2027, 1),
+    **{
+        f"{y}_2nd": _preset(
+            f"{y} 2nd round", _SECOND_VALUE.get(y, _LATER_SECOND_VALUE), y, 2
+        )
+        for y in range(2025, LAST_CATALOG_YEAR + 1)
     },
-    "2027_1st_unprotected": {
-        "label": "2027 1st (unprotected)",
-        "trade_value": 24,
-        "salary_mm": 0.0,
-        "draft_year": 2027,
-    },
-    "2028_1st_unprotected": {
-        "label": "2028 1st (unprotected)",
-        "trade_value": 21,
-        "salary_mm": 0.0,
-        "draft_year": 2028,
-    },
-    "2025_1st_top10_prot": {
-        "label": "2025 1st (top-10 protected)",
-        "trade_value": 22,
-        "salary_mm": 0.0,
-        "draft_year": 2025,
-    },
-    "2026_1st_lottery_prot": {
-        "label": "2026 1st (lottery protected)",
-        "trade_value": 18,
-        "salary_mm": 0.0,
-        "draft_year": 2026,
-    },
-    "2025_2nd": {
-        "label": "2025 2nd round",
-        "trade_value": 4,
-        "salary_mm": 0.0,
-        "draft_year": 2025,
-    },
-    "2026_2nd": {
-        "label": "2026 2nd round",
-        "trade_value": 3.5,
-        "salary_mm": 0.0,
-        "draft_year": 2026,
-    },
-    "2027_2nd": {
-        "label": "2027 2nd round",
-        "trade_value": 3,
-        "salary_mm": 0.0,
-        "draft_year": 2027,
-    },
-    "swap_2026_favorable": {
-        "label": "2026 pick swap (best of)",
-        "trade_value": 6,
-        "salary_mm": 0.0,
-        "draft_year": 2026,
-    },
+    "swap_2026_favorable": _preset("2026 pick swap (best of)", 6, 2026, None),
+    "swap_2027_favorable": _preset("2027 pick swap (best of)", 6, 2027, None),
+}
+
+# --- Who holds which first -------------------------------------------------------------
+# Checked 2026-12-21. A pick is CLEAR only where the sources agree the team holds it with
+# no protection, swap or freeze attached. Anything else is marked, not guessed at.
+#   RealGM   https://basketball.realgm.com/nba/draft/future_drafts/team
+#   ESPN     https://www.espn.com/nba/story/_/id/50782048/trade-deadline-preview-30-team-priorities
+#   MassiveBall  https://massiveball.net/en/draft/
+#   Bucks penalty (2031, 2032)  https://www.espn.com/nba/story/_/id/50832043/sources-nba-finds-bucks-guilty-salary-cap-circumvention
+#   Clippers penalty (2029-33)  https://www.espn.com/nba/story/_/id/49806356/nba-announces-punishments-clippers-kawhi-probe
+OWNERSHIP_AS_OF = date(2026, 12, 21)
+
+CLEAR = "C"  # Held outright: tradable.
+SWAP = "S"  # The team will have a first that year, but which one depends on a swap.
+UNSURE = "U"  # Protections or conflicting reports: the team may end up with no first.
+FROZEN = "F"  # Held, but the league does not allow it to be traded.
+GONE = "X"  # Traded away or forfeited.
+
+OWNERSHIP_YEARS = range(2027, 2034)
+
+# One letter per draft, 2027 through 2033, for the first each team has in its own slot.
+OWN_FIRSTS = {
+    "ATL": "XSCCCCC",
+    "BOS": "CUXCCFC",
+    "BKN": "SSCCCCC",
+    "CHA": "CSSSCCC",
+    "CHI": "CCCCCCC",
+    "CLE": "XSXCXCF",
+    "DAL": "USXSCCC",
+    "DEN": "UUUUCXC",
+    "DET": "CCCCCCC",
+    "GSW": "CCCUCCC",
+    "HOU": "SCSCCCC",
+    "IND": "CCXCCCC",  # 2029 went to LAC; sources conflict on it after LAC's penalty.
+    "LAC": "UXUXXXX",  # 2029 forfeited per ESPN; RealGM still shows a protected slot.
+    "LAL": "USXSXCX",
+    "MEM": "CCSSCCC",
+    "MIA": "UUCSXCX",
+    "MIL": "XSXSXXC",  # 2031 and 2032 forfeited on 2026-12-19.
+    "MIN": "XSUUXFX",
+    "NOP": "SCCCCCC",
+    "NYK": "XSXCXCC",
+    "OKC": "SSCCCCC",
+    "ORL": "CXSXCCC",
+    "PHI": "CUSCXCC",
+    "PHX": "SUUUXFX",
+    "POR": "CSSSCCC",
+    "SAC": "CCCCSCC",
+    "SAS": "XSCSSCC",
+    "TOR": "SCCCXCX",
+    "UTA": "SSSSCCC",
+    "WAS": "CSCSCCC",
+}
+
+# (holder, draft year, original team, status) for firsts acquired from other teams.
+ACQUIRED_FIRSTS = [
+    ("ATL", 2027, "MIL/NOP", UNSURE),
+    ("BKN", 2027, "NYK", UNSURE),
+    ("BKN", 2029, "NYK", CLEAR),
+    ("BKN", 2031, "NYK", CLEAR),
+    ("BKN", 2032, "DEN", CLEAR),
+    ("BOS", 2031, "PHI", CLEAR),
+    ("CHA", 2027, "DAL", UNSURE),
+    ("CHA", 2027, "MIA", UNSURE),
+    ("CHA", 2028, "MIA", UNSURE),
+    ("CHA", 2033, "MIN", CLEAR),
+    ("CHA", 2033, "PHX", CLEAR),
+    ("DAL", 2029, "LAL", CLEAR),
+    ("HOU", 2027, "PHX", CLEAR),
+    ("LAC", 2031, "CLE", CLEAR),
+    ("LAC", 2031, "TOR", CLEAR),
+    ("LAC", 2033, "TOR", CLEAR),
+    ("MEM", 2027, "LAL", UNSURE),
+    ("MEM", 2027, "CLE/MIN/UTA", UNSURE),
+    ("MEM", 2030, "ORL", CLEAR),
+    ("MEM", 2030, "GSW", UNSURE),
+    ("MEM", 2031, "PHX", CLEAR),
+    ("MIL", 2031, "MIA", CLEAR),
+    ("MIL", 2033, "MIA", CLEAR),
+    ("NOP", 2027, "NYK", UNSURE),
+    ("NOP", 2029, "DAL/HOU/PHX", SWAP),
+    ("OKC", 2027, "SAS", UNSURE),
+    ("POR", 2028, "ORL", CLEAR),
+    ("SAC", 2027, "SAS", UNSURE),
+    ("SAC", 2031, "MIN", CLEAR),
+    ("SAS", 2027, "ATL", CLEAR),
+    ("UTA", 2031, "LAL", CLEAR),
+    ("UTA", 2033, "LAL", CLEAR),
+    ("WAS", 2029, "BOS/MIL/POR", SWAP),
+]
+
+# Codes used by data/players.csv (Basketball-Reference style) and other common variants.
+_TEAM_ALIASES = {
+    "BRK": "BKN", "CHO": "CHA", "PHO": "PHX", "GOS": "GSW",
+    "PHL": "PHI", "SAN": "SAS", "UTH": "UTA", "NOR": "NOP",
+}
+
+# A pick that may change hands or slot is worth less than a clean one. Roughly the ratio
+# between the protected and unprotected presets above.
+CONDITIONAL_VALUE_FACTOR = 0.7
+_CONDITION_TEXT = {
+    SWAP: "conditional: swap rights apply",
+    UNSURE: "conditional: may not convey",
+    FROZEN: "frozen: cannot be traded",
 }
 
 
-def list_pick_options(league_year: int = 2025):
-    """Omit picks whose draft year already passed for this season-end model year."""
-    rows = []
-    ly = int(league_year)
-    for k, v in PICK_CATALOG.items():
-        dy = v.get("draft_year")
-        if dy is not None and int(dy) < ly:
-            continue
-        r = resolve_pick(k, league_year=ly)
-        rows.append({"id": r["id"], "label": r["label"], "trade_value": r["trade_value"]})
-    return rows
+def _build_team_picks() -> dict[str, dict]:
+    held = [
+        (team, year, team, status)
+        for team, row in OWN_FIRSTS.items()
+        for year, status in zip(OWNERSHIP_YEARS, row, strict=True)
+        if status != GONE
+    ]
+    out = {}
+    for holder, year, original, status in held + ACQUIRED_FIRSTS:
+        pick_id = f"{holder}_{year}_1st"
+        name = f"{holder} {year} 1st"
+        if original != holder:
+            pick_id += f"_via_{original.replace('/', '-')}"
+            name = f"{year} 1st from {original}"
+        clear = status == CLEAR
+        out[pick_id] = {
+            **_preset(
+                name if clear else f"{name} ({_CONDITION_TEXT[status]})",
+                _first_value(year) * (1 if clear else CONDITIONAL_VALUE_FACTOR),
+                year,
+                1,
+            ),
+            "holder": holder,
+            "status": status,
+        }
+    return out
 
 
-def resolve_pick(pick_id: str, *, league_year: int = 2025) -> dict:
+TEAM_PICKS = _build_team_picks()
+
+
+def normalize_team(label: str | None) -> str | None:
+    """Canonical team code for a side label, or None if it is not an NBA team code."""
+    code = (label or "").strip().upper()
+    code = _TEAM_ALIASES.get(code, code)
+    return code if code in OWN_FIRSTS else None
+
+
+def _first_open_draft(league_year: int, today: date | None) -> int:
+    """Earliest draft whose picks still exist, by the calendar and by the chosen season."""
+    return max(int(league_year), next_draft_year(today))
+
+
+def _as_option(pick_id: str, league_year: int, today: date | None) -> dict:
+    r = resolve_pick(pick_id, league_year=league_year, today=today)
+    return {k: r[k] for k in ("id", "label", "trade_value")}
+
+
+def list_pick_options(
+    league_year: int = 2025, team: str | None = None, *, today: date | None = None
+):
+    """
+    Picks still available, omitting every draft that is over.
+
+    For a known NBA team: the firsts it holds, then generic seconds and swaps. Generic
+    firsts are left out because real ownership is known. Otherwise: all generic presets.
+    """
+    start = _first_open_draft(league_year, today)
+    code = normalize_team(team)
+    ids = []
+    if code:
+        ids = [k for k, v in TEAM_PICKS.items() if v["holder"] == code and v["status"] != FROZEN]
+        ids.sort(key=lambda k: TEAM_PICKS[k]["draft_year"])
+    ids += [k for k, v in PICK_CATALOG.items() if not (code and v["round"] == 1)]
+    every = {**PICK_CATALOG, **TEAM_PICKS}
+    return [_as_option(k, league_year, today) for k in ids if every[k]["draft_year"] >= start]
+
+
+def resolve_pick(pick_id: str, *, league_year: int = 2025, today: date | None = None) -> dict:
     """
     Value one pick for a given season-end year.
 
-    Raises ValueError for an unknown id, and for a draft that has already happened —
-    the same rule ``list_pick_options`` applies, so /api/picks and /api/analyze agree
-    on which picks exist. A pick for the current league year is *not* expired: it
-    resolves at full catalog value with no discount.
+    Raises ValueError for an unknown id, for a frozen pick, and for a draft that has
+    already happened. ``list_pick_options`` applies the same rules, so /api/picks and
+    /api/analyze agree on which picks exist. A pick in the next draft is *not* expired:
+    it resolves at full value with no discount.
     """
-    if pick_id not in PICK_CATALOG:
+    base = PICK_CATALOG.get(pick_id) or TEAM_PICKS.get(pick_id)
+    if base is None:
         raise ValueError(f"Unknown pick id: {pick_id}")
-    base = PICK_CATALOG[pick_id]
-    tv = float(base["trade_value"])
-    dy = base.get("draft_year")
-    if dy is not None:
-        ly = int(league_year)
-        if int(dy) < ly:
-            raise ValueError(
-                f"Pick {pick_id!r} is from the {int(dy)} draft, which has already "
-                f"happened for league year {ly}, so it is not a tradeable asset. "
-                f"See GET /api/picks?league_year={ly} for the picks available."
-            )
-        # Guaranteed non-negative by the check above; no flooring needed.
-        years_ahead = int(dy) - ly
-        tv = tv * (PICK_FUTURE_DECAY**years_ahead)
+    if base.get("status") == FROZEN:
+        raise ValueError(f"Pick {pick_id!r} is frozen by the league and cannot be traded.")
+    ly = int(league_year)
+    dy = int(base["draft_year"])
+    if dy < _first_open_draft(ly, today):
+        raise ValueError(
+            f"Pick {pick_id!r} is from the {dy} draft, which has already "
+            f"happened for league year {ly}, so it is not a tradeable asset. "
+            f"See GET /api/picks?league_year={ly} for the picks available."
+        )
+    # Guaranteed non-negative by the check above; no flooring needed.
+    tv = float(base["trade_value"]) * PICK_FUTURE_DECAY ** (dy - ly)
     return {
         "id": pick_id,
         "label": base["label"],
         "trade_value": round(tv, 3),
         "salary_mm": float(base["salary_mm"]),
+        "holder": base.get("holder"),
     }
+
+
+def _firsts_by_year(team: str, start: int, sent: set[str]) -> dict[int, int]:
+    """How many firsts the team is sure to have in each open draft after sending ``sent``."""
+    counts = {y: 0 for y in OWNERSHIP_YEARS if y >= start}
+    for pick_id, p in TEAM_PICKS.items():
+        if p["holder"] == team and p["draft_year"] in counts and p["status"] != UNSURE:
+            counts[p["draft_year"]] -= pick_id in sent
+            counts[p["draft_year"]] += 1
+    # A generic first in the package has to come out of that year's holdings too.
+    for pick_id in sent:
+        p = PICK_CATALOG.get(pick_id)
+        if p and p["round"] == 1 and p["draft_year"] in counts:
+            counts[p["draft_year"]] -= 1
+    return counts
+
+
+def _empty_pairs(counts: dict[int, int]) -> set[int]:
+    return {y for y in counts if y + 1 in counts and counts[y] <= 0 and counts[y + 1] <= 0}
+
+
+def suggest_picks(
+    team: str | None,
+    target_tv: float,
+    *,
+    league_year: int,
+    already_sent: list[str] | None = None,
+    today: date | None = None,
+    max_picks: int = 4,
+) -> list[dict]:
+    """
+    The bundle of firsts that comes closest to ``target_tv`` and that the team can trade.
+
+    Uses only CLEAR picks not already in the deal, and skips any bundle that would newly
+    leave the team without a sure first in two drafts in a row (the Stepien rule). Returns
+    an empty list for an unknown team, or when no bundle narrows the gap.
+    """
+    code = normalize_team(team)
+    if code is None or target_tv <= 0:
+        return []
+    start = _first_open_draft(league_year, today)
+    sent = set(already_sent or [])
+    options = [
+        resolve_pick(k, league_year=league_year, today=today)
+        for k, v in TEAM_PICKS.items()
+        if v["holder"] == code
+        and v["status"] == CLEAR
+        and v["draft_year"] >= start
+        and k not in sent
+    ]
+    before = _empty_pairs(_firsts_by_year(code, start, sent))
+    best: list[dict] = []
+    best_miss = float(target_tv)
+    for size in range(1, max_picks + 1):
+        for bundle in combinations(options, size):
+            miss = abs(target_tv - sum(p["trade_value"] for p in bundle))
+            if miss >= best_miss - 1e-9:
+                continue
+            after = _firsts_by_year(code, start, sent | {p["id"] for p in bundle})
+            overdrawn = any(after[TEAM_PICKS[p["id"]]["draft_year"]] < 0 for p in bundle)
+            if not overdrawn and _empty_pairs(after) <= before:
+                best, best_miss = list(bundle), miss
+    return best

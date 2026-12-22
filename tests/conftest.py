@@ -1,4 +1,5 @@
 import sys
+from datetime import date
 from pathlib import Path
 
 import pandas as pd
@@ -8,9 +9,24 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+import picks  # noqa: E402
+import season_utils  # noqa: E402
 from trade_logic import enrich_player_pool  # noqa: E402
 
 from tests.minimal_pool_data import MINIMAL_PLAYER_ROWS  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def set_today(monkeypatch):
+    """Pin the date used for pick expiry, so tests do not start failing after a draft."""
+
+    def _set(day: date) -> None:
+        monkeypatch.setattr(
+            picks, "next_draft_year", lambda today=None: season_utils.next_draft_year(today or day)
+        )
+
+    _set(date(2026, 12, 21))
+    return _set
 
 
 @pytest.fixture

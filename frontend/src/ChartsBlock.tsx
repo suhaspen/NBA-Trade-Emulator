@@ -57,10 +57,8 @@ export function ChartsBlock({ data }: { data: AnalysisResult }) {
       label,
       backgroundColor: bc.colors[i],
       borderColor: bc.colors[i],
-      data: metrics.map((m) => {
-        const v = bc.metrics[m]![i];
-        return v == null ? 0 : v;
-      }),
+      // null draws no bar, so an unknown salary is not charted as $0
+      data: metrics.map((m) => bc.metrics[m]![i] ?? null),
     })),
   };
 
