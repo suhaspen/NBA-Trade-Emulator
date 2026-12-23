@@ -1,0 +1,326 @@
+{
+  "target": "raptor_total, points per 100 possessions above average",
+  "min_minutes": 500,
+  "split_by_target_season": {
+    "train": "to 2013",
+    "validation": "2014 to 2017",
+    "test": "2018 to 2022"
+  },
+  "low_minutes_average": {
+    "raptor_total": -3.906,
+    "raptor_offense": -3.034,
+    "raptor_defense": -0.872
+  },
+  "horizons": [
+    {
+      "horizon_seasons": 1,
+      "n_train": 8287,
+      "n_val": 1148,
+      "n_test": 1431,
+      "chosen": {
+        "model": "boosting",
+        "prior_minutes": 2000,
+        "val_mae": 1.5656
+      },
+      "baseline_prior_minutes": 250,
+      "validation_trials": [
+        {
+          "model": "ridge",
+          "prior_minutes": 250,
+          "val_mae": 1.5822
+        },
+        {
+          "model": "boosting",
+          "prior_minutes": 250,
+          "val_mae": 1.5821
+        },
+        {
+          "model": "ridge",
+          "prior_minutes": 500,
+          "val_mae": 1.5765
+        },
+        {
+          "model": "boosting",
+          "prior_minutes": 500,
+          "val_mae": 1.5692
+        },
+        {
+          "model": "ridge",
+          "prior_minutes": 1000,
+          "val_mae": 1.573
+        },
+        {
+          "model": "boosting",
+          "prior_minutes": 1000,
+          "val_mae": 1.5713
+        },
+        {
+          "model": "ridge",
+          "prior_minutes": 2000,
+          "val_mae": 1.5762
+        },
+        {
+          "model": "boosting",
+          "prior_minutes": 2000,
+          "val_mae": 1.5656
+        }
+      ],
+      "test": {
+        "same_as_this_season": {
+          "mae": 1.8241,
+          "bias": -0.1441,
+          "r2": 0.3469
+        },
+        "three_season_average": {
+          "mae": 1.6323,
+          "bias": -0.1369,
+          "r2": 0.4827
+        },
+        "model_without_age": {
+          "mae": 1.5653,
+          "bias": -0.209,
+          "r2": 0.5246
+        },
+        "model": {
+          "mae": 1.55,
+          "bias": -0.1012,
+          "r2": 0.5359
+        }
+      },
+      "mae_gain_over_three_season_average": {
+        "mean": 0.0823,
+        "ci95": [
+          0.0389,
+          0.1286
+        ]
+      },
+      "test_by_age": {
+        "under_24": {
+          "n": 420,
+          "mae": 1.6468,
+          "bias": -0.0087,
+          "r2": 0.4233
+        },
+        "24_to_29": {
+          "n": 711,
+          "mae": 1.4783,
+          "bias": -0.1678,
+          "r2": 0.5945
+        },
+        "30_and_over": {
+          "n": 300,
+          "mae": 1.5889,
+          "bias": -0.0691,
+          "r2": 0.4928
+        }
+      }
+    },
+    {
+      "horizon_seasons": 2,
+      "n_train": 7046,
+      "n_val": 993,
+      "n_test": 1219,
+      "chosen": {
+        "model": "ridge",
+        "prior_minutes": 1000,
+        "val_mae": 1.6406
+      },
+      "baseline_prior_minutes": 250,
+      "validation_trials": [
+        {
+          "model": "ridge",
+          "prior_minutes": 250,
+          "val_mae": 1.6537
+        },
+        {
+          "model": "boosting",
+          "prior_minutes": 250,
+          "val_mae": 1.6566
+        },
+        {
+          "model": "ridge",
+          "prior_minutes": 500,
+          "val_mae": 1.6462
+        },
+        {
+          "model": "boosting",
+          "prior_minutes": 500,
+          "val_mae": 1.6434
+        },
+        {
+          "model": "ridge",
+          "prior_minutes": 1000,
+          "val_mae": 1.6406
+        },
+        {
+          "model": "boosting",
+          "prior_minutes": 1000,
+          "val_mae": 1.6576
+        },
+        {
+          "model": "ridge",
+          "prior_minutes": 2000,
+          "val_mae": 1.6411
+        },
+        {
+          "model": "boosting",
+          "prior_minutes": 2000,
+          "val_mae": 1.643
+        }
+      ],
+      "test": {
+        "same_as_this_season": {
+          "mae": 1.9961,
+          "bias": -0.1775,
+          "r2": 0.2221
+        },
+        "three_season_average": {
+          "mae": 1.7584,
+          "bias": -0.1584,
+          "r2": 0.3936
+        },
+        "model_without_age": {
+          "mae": 1.6818,
+          "bias": -0.2871,
+          "r2": 0.4513
+        },
+        "model": {
+          "mae": 1.6487,
+          "bias": -0.0863,
+          "r2": 0.4739
+        }
+      },
+      "mae_gain_over_three_season_average": {
+        "mean": 0.1097,
+        "ci95": [
+          0.0474,
+          0.1726
+        ]
+      },
+      "test_by_age": {
+        "under_24": {
+          "n": 362,
+          "mae": 1.6024,
+          "bias": -0.0031,
+          "r2": 0.4239
+        },
+        "24_to_29": {
+          "n": 636,
+          "mae": 1.6717,
+          "bias": -0.1278,
+          "r2": 0.4849
+        },
+        "30_and_over": {
+          "n": 221,
+          "mae": 1.6609,
+          "bias": -0.1083,
+          "r2": 0.5037
+        }
+      }
+    },
+    {
+      "horizon_seasons": 3,
+      "n_train": 5964,
+      "n_val": 866,
+      "n_test": 1053,
+      "chosen": {
+        "model": "ridge",
+        "prior_minutes": 1000,
+        "val_mae": 1.7873
+      },
+      "baseline_prior_minutes": 250,
+      "validation_trials": [
+        {
+          "model": "ridge",
+          "prior_minutes": 250,
+          "val_mae": 1.7999
+        },
+        {
+          "model": "boosting",
+          "prior_minutes": 250,
+          "val_mae": 1.805
+        },
+        {
+          "model": "ridge",
+          "prior_minutes": 500,
+          "val_mae": 1.7937
+        },
+        {
+          "model": "boosting",
+          "prior_minutes": 500,
+          "val_mae": 1.7904
+        },
+        {
+          "model": "ridge",
+          "prior_minutes": 1000,
+          "val_mae": 1.7873
+        },
+        {
+          "model": "boosting",
+          "prior_minutes": 1000,
+          "val_mae": 1.808
+        },
+        {
+          "model": "ridge",
+          "prior_minutes": 2000,
+          "val_mae": 1.7886
+        },
+        {
+          "model": "boosting",
+          "prior_minutes": 2000,
+          "val_mae": 1.8111
+        }
+      ],
+      "test": {
+        "same_as_this_season": {
+          "mae": 2.1469,
+          "bias": -0.1597,
+          "r2": 0.1263
+        },
+        "three_season_average": {
+          "mae": 1.8711,
+          "bias": -0.22,
+          "r2": 0.3321
+        },
+        "model_without_age": {
+          "mae": 1.7642,
+          "bias": -0.3749,
+          "r2": 0.4166
+        },
+        "model": {
+          "mae": 1.7183,
+          "bias": -0.1424,
+          "r2": 0.4512
+        }
+      },
+      "mae_gain_over_three_season_average": {
+        "mean": 0.1528,
+        "ci95": [
+          0.0812,
+          0.2329
+        ]
+      },
+      "test_by_age": {
+        "under_24": {
+          "n": 327,
+          "mae": 1.6943,
+          "bias": -0.0821,
+          "r2": 0.4198
+        },
+        "24_to_29": {
+          "n": 572,
+          "mae": 1.7518,
+          "bias": -0.1785,
+          "r2": 0.4422
+        },
+        "30_and_over": {
+          "n": 154,
+          "mae": 1.6378,
+          "bias": -0.1422,
+          "r2": 0.5405
+        }
+      }
+    }
+  ],
+  "note": "Players who fell below the minutes cutoff or left the league are not scored, so these errors describe players who kept playing. See DATA_GAPS.md."
+}

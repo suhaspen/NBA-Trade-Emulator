@@ -5,3 +5,4 @@ __pycache__
 .git
 frontend/node_modules
 **/.DS_Store
+data/history
