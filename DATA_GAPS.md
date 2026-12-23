@@ -54,7 +54,8 @@ team in every full season, so no block of games or players appears to be missing
 | 11 | App pool | A snapshot from 21 December 2026, about a third of a season | Ratings are noisy and go stale. No free source allows clear ongoing reuse | A licensed source |
 | 12 | App pool | PIE and net rating stand in for value | PIE gives little credit for defense; net rating reflects teammates | An impact stat, as in 1 |
 | 13 | Cap | No team payrolls, apron status, cap room or trade exceptions | They must be entered by hand. In the real-trades test, 28 of 57 pass without them and 52 with them | A licensed source, or hand-kept team sheets |
-| 14 | Draft picks | Ownership is a hand-checked snapshot dated 2026-12-21; some protections are unconfirmed | Can be wrong after any trade | Refresh `picks.py` after trades |
+| 14 | NBA.com PIE | Past seasons are not downloaded yet. The terms limit use to news or private, non-commercial use, and this repository is public | The PIE-to-RAPTOR step (`ml/pie_bridge.py`) has only been tested on made-up data. Downloads stay in `data/nba_com/`, which git ignores | Run `python -m history.nba_pie` on a home computer |
+| 15 | Draft picks | Ownership is a hand-checked snapshot dated 2026-12-21; some protections are unconfirmed | Can be wrong after any trade | Refresh `picks.py` after trades |
 
 ## Resolved
 

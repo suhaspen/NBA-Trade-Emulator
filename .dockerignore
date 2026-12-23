@@ -6,3 +6,4 @@ __pycache__
 frontend/node_modules
 **/.DS_Store
 data/history
+data/nba_com

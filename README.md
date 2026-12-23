@@ -280,6 +280,17 @@ yearly change by age: players improve until about 24 and decline from about 26.
 RAPTOR stops in 2021-22 and the app rates players on PIE, so this cannot score today's
 players yet. See [DATA_GAPS.md](DATA_GAPS.md).
 
+`ml/pie_bridge.py` is meant to close that gap by estimating RAPTOR from PIE. It is written but
+not yet run on real data, because it needs past seasons from NBA.com:
+
+```bash
+python -m history.nba_pie     # from a home computer; NBA.com ignores cloud servers
+python -m ml.pie_bridge
+```
+
+NBA.com limits its stats to news or private, non-commercial use, so the downloads go to
+`data/nba_com/`, which git ignores. Do not commit them.
+
 ## Limitations
 
 Data holes and inaccuracies are tracked in [DATA_GAPS.md](DATA_GAPS.md).
