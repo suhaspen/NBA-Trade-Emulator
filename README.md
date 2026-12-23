@@ -23,6 +23,9 @@ value_stats.py               NBA.com value stats and the small-sample adjustment
 fetch_nba_league_stats.py    Build data/players.csv from the NBA Stats API
 merge_bref_salaries.py       Merge contract dollars into that CSV
 salary_data.py               Basketball-Reference contract parsing used by the above
+history/                     Free player history (RAPTOR, Wikidata) and data checks
+DATA_GAPS.md                 Known holes and inaccuracies in the data
+ml/aging_model.py            Offline experiment: forecast ratings 1 to 3 seasons ahead
 ml/train_predict_pie.py      Offline training; writes scores CSV, metrics JSON, joblib
 tests/                       163 pytest cases across 13 files
 frontend/                    React + Vite UI (built to frontend/dist)
@@ -251,7 +254,36 @@ attributions, which is why permutation importance is reported alongside them.
 `salary_mm` contributes almost nothing once box stats are present, and `stl` and `blk`
 barely register, so the model is close to blind on defense.
 
+## Aging model (experiment, not used by the app)
+
+```bash
+python -m history.sources     # download RAPTOR and birth dates into data/history/
+python -m history.quality     # refresh the measured part of DATA_GAPS.md
+python -m ml.aging_model      # train, test, write artifacts/aging_metrics.json
+```
+
+Forecasts a player's RAPTOR, an impact rating in points per 100 possessions, from his last
+three seasons and his age. It learns from seasons up to 2016-17 and is tested on 2017-18 to
+2021-22. Average test error, in RAPTOR points, weighted by minutes:
+
+| Seasons ahead | Same as this season | Three-season average | Model without age | **Model** | Model R² |
+|---|---|---|---|---|---|
+| 1 | 1.82 | 1.63 | 1.57 | **1.55** | 0.54 |
+| 2 | 2.00 | 1.76 | 1.68 | **1.65** | 0.47 |
+| 3 | 2.15 | 1.87 | 1.76 | **1.72** | 0.45 |
+
+The gain over the three-season average is 5% to 8%, and its 95% interval stays above zero at
+each distance. Most of it comes from using the inputs better; age adds 1% to 3%. Only players
+with 500+ minutes in both seasons are scored. `data/history/aging_curve.csv` has the average
+yearly change by age: players improve until about 24 and decline from about 26.
+
+RAPTOR stops in 2021-22 and the app rates players on PIE, so this cannot score today's
+players yet. See [DATA_GAPS.md](DATA_GAPS.md).
+
 ## Limitations
+
+Data holes and inaccuracies are tracked in [DATA_GAPS.md](DATA_GAPS.md).
+
 
 - The salary check relies on the tier, cap room and exceptions you enter. It has no team cap
   sheets, so it cannot tell whether they are real or whether a trade breaks a hard cap. It does
@@ -267,8 +299,9 @@ barely register, so the model is close to blind on defense.
 - 85 of the 500 bundled players have no salary on file, most of them on two-way deals. They
   are listed with the reason in `data/unknown_salaries.csv`. The app flags them as unknown,
   and ML training fills them with the median.
-- The ML model is a single-season cross-section with a random split, so it measures
-  within-season fit, not forecasting. There is no walk-forward validation in the repo.
+- The ML model behind the app is a single-season cross-section with a random split, so it
+  measures within-season fit, not forecasting. `ml/aging_model.py` does forecast, but the app
+  does not use it yet.
 - PIE and net rating are not BPM or VORP. PIE gives little credit for defense, and net
   rating reflects teammates, so role players on strong teams score high.
 - PIE is itself built from box-score stats, so the model partly reconstructs its target.
