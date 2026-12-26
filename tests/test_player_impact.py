@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 
 from ml import player_impact as pi
-from trade_logic import VALUE_CURVE, load_player_pool
+from trade_logic import GROWTH_ENDS_AT, VALUE_CURVE, load_player_pool
 from value_stats import MINIMUM_CONTRACT_IMPACT, impact_for_minutes, worth_mm
 
 
@@ -58,6 +58,7 @@ def test_fewer_minutes_mean_less_value():
 
 def test_a_contract_only_scales_talent():
     pool = load_player_pool()
+    pool = pool[pool["age"] >= GROWTH_ENDS_AT]  # younger players also get growth points
     curved = (pool["talent_score"] * pool["age_multiplier"]) ** VALUE_CURVE
     factor = (pool["trade_value_score"] / curved)[curved > 1]
     spread = factor / factor[pool["contract_surplus_mm"].abs().where(curved > 1).idxmin()]

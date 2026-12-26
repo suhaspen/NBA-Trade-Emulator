@@ -17,6 +17,7 @@ from cap_sheet import team_cap_inputs
 from cba_rules import RULES, SideCheck, apply_hard_cap, check_side, make_exception, min_outgoing_mm, tier_after
 from picks import OWNERSHIP_AS_OF, normalize_team, resolve_pick, suggest_picks
 from trade_rules import check_trade_rules
+from trade_salary import BONUS_SOURCE, is_one_year_minimum, load_terms, trade_bonus_mm
 from value_stats import (
     MINIMUM_SALARY_MM,
     NET_RATING_PRIOR_MINUTES,
@@ -49,6 +50,9 @@ EVEN_MARGIN = 5.0
 # Contract surplus counts up to this much either way, so one extreme deal does not squeeze
 # everyone else's contract score together.
 MAX_SURPLUS_MM = 50.0
+# Young players go on to do more than their rating so far suggests. Each year under GROWTH_ENDS_AT adds
+# this many points of impact when valuing a player. See ml/growth_test.py.
+GROWTH_PER_YEAR, GROWTH_ENDS_AT, MAX_GROWTH_YEARS = 0.3, 24.0, 5.0
 # The most a contract can add to or take off a player's value. Overpaying hurts more because it
 # uses up cap room, while a bargain still needs minutes to matter. Both are judgement calls.
 MAX_CONTRACT_BONUS = 0.15
@@ -147,6 +151,11 @@ def _forecast(forecasts: pd.DataFrame | None, player_id: Any) -> dict[str, Any] 
     return {"starts_from": f"{start - 1}-{start % 100:02d}", "seasons": seasons}
 
 
+def age_multiplier(age: pd.Series) -> pd.Series:
+    """+15% at 22 or younger, then 1.8 points less for each year."""
+    return (1.15 - (age - 22) * 0.018).clip(0.55, 1.15)
+
+
 def enrich_player_pool(raw: pd.DataFrame) -> pd.DataFrame:
     """
     Add salary_mm, health, age curve, impact, contract_surplus_mm, trade_value_score.
@@ -175,7 +184,7 @@ def enrich_player_pool(raw: pd.DataFrame) -> pd.DataFrame:
     df["health_score"] = (gp / 82.0).clip(0, 1)
 
     age = _safe_series(df, "age", 26.0)
-    df["age_multiplier"] = np.clip(1.15 - (age - 22) * 0.018, 0.55, 1.15)
+    df["age_multiplier"] = age_multiplier(age)
 
     rough = (
         ROUGH_IMPACT["base"]
@@ -197,7 +206,8 @@ def enrich_player_pool(raw: pd.DataFrame) -> pd.DataFrame:
         return (s - lo) / (hi - lo)
 
     # On-court value vs contract / durability — reported separately + blended
-    talent_comp = _norm(impact_for_minutes(df["impact"], _safe_series(df, "min_per_game")))
+    role_impact = impact_for_minutes(df["impact"], _safe_series(df, "min_per_game"))
+    talent_comp = _norm(role_impact)
     tmax = float(talent_comp.max()) or 1.0
     df["talent_score"] = (100.0 * talent_comp / tmax).clip(0, 100)
 
@@ -208,7 +218,10 @@ def enrich_player_pool(raw: pd.DataFrame) -> pd.DataFrame:
     # A contract scales what a player is worth on court; it cannot replace it.
     share = surplus_mm / MAX_SURPLUS_MM
     contract_factor = 1.0 + MAX_CONTRACT_BONUS * share.clip(lower=0.0) + MAX_CONTRACT_PENALTY * share.clip(upper=0.0)
-    aged = df["talent_score"] * df["age_multiplier"]
+    # Impact points still to come, on the talent scale of 0 to 100.
+    per_point = 100.0 / ((float(role_impact.max()) - float(role_impact.min())) or 1.0)
+    growth = GROWTH_PER_YEAR * (GROWTH_ENDS_AT - age).clip(0.0, MAX_GROWTH_YEARS) * per_point
+    aged = (df["talent_score"] + growth) * df["age_multiplier"]
     value = (aged / (float(aged.max()) or 1.0)) ** VALUE_CURVE * contract_factor
     df["trade_value_score"] = (100.0 * value / (float(value.max()) or 1.0)).clip(0, 100)
 
@@ -379,6 +392,24 @@ def _apply_salary(row: dict[str, Any], match_salary_mm: float | None) -> None:
         row["contract_years_remaining"] = None
 
 
+def _apply_trade_terms(row: dict[str, Any], own_figure: bool, league_year: int, day: date) -> None:
+    """
+    Set what the player counts for on the team getting him, which can differ from the team sending him.
+
+    ``trade_bonus_mm`` is kept apart because the player can give it up. A salary typed in by the
+    caller (``own_figure``) is used for both teams as it is.
+    """
+    row["incoming_salary_mm"], row["trade_bonus_mm"] = row["aggregation_salary_mm"], 0.0
+    terms = load_terms().get((league_year, normalize_name(str(row["player_name"]))))
+    if own_figure or terms is None or row["salary_mm"] is None:
+        return
+    if terms["kind"] == "new_extension":
+        row["incoming_salary_mm"] = float(terms["incoming_mm"])
+    else:
+        row["trade_bonus_mm"] = trade_bonus_mm(terms, day)
+    row["salary_terms_check"] = terms["check"]
+
+
 def _text_or_none(value: Any) -> str | None:
     return value if isinstance(value, str) else None
 
@@ -427,7 +458,7 @@ def _salary_suggestion(
 ) -> dict[str, str]:
     """Explain why one side fails salary matching and what would fix it."""
     if check.routes[0].rule == "hard_cap":
-        added, room = incoming_mm - outgoing_mm, check.routes[0].limit_mm or 0.0
+        added, room = check.routes[0].salary_mm, check.routes[0].limit_mm or 0.0
         return {
             "category": "salary",
             "title": f"{label} would go over its hard cap",
@@ -484,16 +515,29 @@ def _tier(side: dict[str, Any], added_mm: float, league_year: int) -> tuple[str,
     return tier_after(room, added_mm, league_year), f"Tier: about {where} after this trade, from the room entered."
 
 
+def _added_mm(sent: list[dict[str, Any]], received: list[dict[str, Any]], with_bonuses: bool = False) -> float:
+    """
+    Known salary a team adds, for its apron position.
+
+    This counts what players are paid this season, not the average used to match a new extension.
+    """
+    bonuses = sum(r["trade_bonus_mm"] for r in received) if with_bonuses else 0.0
+    got, gone = (sum(r["aggregation_salary_mm"] or 0.0 for r in rows) for rows in (received, sent))
+    return got - gone + bonuses
+
+
 def _check_team(
     side: dict[str, Any],
     sent: list[dict[str, Any]],
     received: list[dict[str, Any]],
     league_year: int,
+    with_bonuses: bool = False,
 ) -> tuple[SideCheck, list[dict[str, Any]]]:
     """
     Run the salary rules for one team, and describe each rule its verdict rests on.
 
     Players whose salary is unknown are left out, so the caller must treat the result as undecided.
+    ``with_bonuses`` adds the trade bonuses of the players coming in.
     """
     sent = [r for r in sent if r["aggregation_salary_mm"] is not None]
     received = [r for r in received if r["aggregation_salary_mm"] is not None]
@@ -503,7 +547,7 @@ def _check_team(
     ]
     check = check_side(
         [float(r["aggregation_salary_mm"]) for r in sent],
-        [float(r["aggregation_salary_mm"]) for r in received],
+        [r["incoming_salary_mm"] + (r["trade_bonus_mm"] if with_bonuses else 0.0) for r in received],
         side.get("salary_bracket"),
         league_year,
         cap_room_mm=side.get("cap_room_mm"),
@@ -511,9 +555,7 @@ def _check_team(
         minimum={i for i, r in enumerate(received) if r["minimum_contract"]},
     )
     if side.get("hard_cap") and side.get("first_apron_room_mm") is not None:
-        added_mm = sum(float(r["aggregation_salary_mm"]) for r in received) - sum(
-            float(r["aggregation_salary_mm"]) for r in sent
-        )
+        added_mm = _added_mm(sent, received, with_bonuses)
         check = apply_hard_cap(
             check, len(received), added_mm, side["first_apron_room_mm"], side["hard_cap"], league_year
         )
@@ -542,6 +584,7 @@ def _rule_side(
     picks: list[tuple[str, str]],
     check: SideCheck,
     league_year: int,
+    bonus_check: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """What the non-salary rules need to know about one team."""
     size = side.get("standard_players")
@@ -550,6 +593,7 @@ def _rule_side(
     salaried = [r for r in sent if r["aggregation_salary_mm"]]
     return {
         "label": label,
+        "salary_checks": [bonus_check] if bonus_check else [],
         "players": sent,
         "picks": picks,
         "standard_players": size,
@@ -578,6 +622,8 @@ class _Side:
     ok: bool | None = None
     rules: list[dict[str, Any]] = field(default_factory=list)
     tier_note: str | None = None
+    # Set when the trade only works for this team if a player gives up his trade bonus.
+    bonus_check: dict[str, str] | None = None
 
     @property
     def outgoing_mm(self) -> float:
@@ -586,7 +632,8 @@ class _Side:
 
     @property
     def incoming_mm(self) -> float:
-        return sum(r["aggregation_salary_mm"] or 0.0 for r in self.got_players)
+        """What the players coming in count for when matching salary, before any trade bonus."""
+        return sum(r["incoming_salary_mm"] or 0.0 for r in self.got_players)
 
     @property
     def unknown_salaries(self) -> list[str]:
@@ -644,7 +691,7 @@ def _pick_row(pick: dict[str, Any], side: _Side, to: _Side, color: str) -> dict[
     }
 
 
-def _add_players(sides: list[_Side], pool: pd.DataFrame) -> None:
+def _add_players(sides: list[_Side], pool: pd.DataFrame, league_year: int, day: date) -> None:
     """Resolve every player and hand him to the team that gets him."""
     sent_by: dict[Any, str] = {}
     count = 0
@@ -665,8 +712,10 @@ def _add_players(sides: list[_Side], pool: pd.DataFrame) -> None:
             to = _destination(sides, side, spec.get("to"), name)
             d = row.to_dict()
             _apply_salary(d, spec.get("match_salary_mm"))
+            _apply_trade_terms(d, spec.get("match_salary_mm") is not None, league_year, day)
             d.update(
-                minimum_contract=bool(spec.get("minimum_contract")),
+                minimum_contract=bool(spec.get("minimum_contract"))
+                or is_one_year_minimum(d["salary_mm"], d["contract_years_remaining"], league_year),
                 agrees_to_trade=bool(spec.get("agrees_to_trade")),
                 asset_type="player",
                 side=side.label,
@@ -698,10 +747,34 @@ def _add_picks(sides: list[_Side], league_year: int, day: date | None) -> None:
             count += 1
 
 
+def _bonus_check(side: _Side, league_year: int) -> dict[str, str] | None:
+    """A condition if the team can match salary only when trade bonuses are given up."""
+    paid = [r for r in side.got_players if r["trade_bonus_mm"] >= 0.005]
+    if not paid or _unknown_salary_names(side.players + side.got_players):
+        return None
+
+    def fits(with_bonuses: bool) -> bool:
+        added = _added_mm(side.players, side.got_players, with_bonuses)
+        spec = {**side.spec, "salary_bracket": _tier(side.spec, added, league_year)[0]}
+        return _check_team(spec, side.players, side.got_players, league_year, with_bonuses)[0].ok
+
+    if fits(True) or not fits(False):
+        return None
+    names = " and ".join(f"{r['player_name']} (about ${r['trade_bonus_mm']:.1f}M)" for r in paid)
+    doubts = "".join(f" Check: {r['salary_terms_check']}." for r in paid if r["salary_terms_check"])
+    return {
+        "rule": "Trade bonus",
+        "status": "condition",
+        "detail": f"{side.label} can fit this trade only if some or all of the trade bonus is given up by {names}.{doubts}",
+        "source": BONUS_SOURCE,
+    }
+
+
 def _check_salaries(sides: list[_Side], league_year: int) -> bool | None:
     """Run every team's salary rules. None if any team is undecided and none fails."""
     for side in sides:
-        bracket, side.tier_note = _tier(side.spec, side.incoming_mm - side.outgoing_mm, league_year)
+        bracket, side.tier_note = _tier(side.spec, _added_mm(side.players, side.got_players), league_year)
+        side.bonus_check = _bonus_check(side, league_year)
         side.spec = {**side.spec, "salary_bracket": bracket}
         side.check, side.rules = _check_team(side.spec, side.players, side.got_players, league_year)
         side.ok = side.check.ok
@@ -960,7 +1033,7 @@ def analyze_trade(
     pick_day = trade_date if trade_date and trade_date > date.today() else None
 
     sides = _build_sides(teams)
-    _add_players(sides, pool)
+    _add_players(sides, pool, ly, trade_date or date.today())
     _add_picks(sides, ly, pick_day)
     if len(sides) > 2:
         for s in sides:
@@ -970,7 +1043,7 @@ def analyze_trade(
     trade_legal = _check_salaries(sides, ly)
     trade_rules = check_trade_rules(
         [
-            _rule_side(s.spec, s.label, s.players, [(r["pick_id"], r["to"]) for r in s.picks], s.check, ly)
+            _rule_side(s.spec, s.label, s.players, [(r["pick_id"], r["to"]) for r in s.picks], s.check, ly, s.bonus_check)
             for s in sides
         ],
         league_year=ly,
@@ -1000,6 +1073,11 @@ def analyze_trade(
                 "aggregation_salary_mm": round(p["aggregation_salary_mm"], 3)
                 if p.get("aggregation_salary_mm") is not None
                 else None,
+                # Set only where the team getting him counts him differently.
+                "incoming_salary_mm": round(p["incoming_salary_mm"], 3)
+                if p.get("incoming_salary_mm") != p.get("aggregation_salary_mm")
+                else None,
+                "trade_bonus_mm": round(p["trade_bonus_mm"], 2) if p.get("trade_bonus_mm") else None,
                 "two_way": bool(p.get("two_way")),
                 "stats_season": _text_or_none(p.get("stats_season")),
                 "forecast": _forecast(forecasts, p.get("player_id")),

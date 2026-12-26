@@ -1,0 +1,69 @@
+{
+  "note": "Correlation of value before contract with production over the next three seasons",
+  "used": {
+    "growth_per_year": 0.3,
+    "ends_at": 24.0
+  },
+  "n_choosing": 4895,
+  "n_checking": 5107,
+  "choosing": {
+    "0.0": {
+      "rank_correlation": 0.731,
+      "curved_correlation": 0.795
+    },
+    "0.2": {
+      "rank_correlation": 0.746,
+      "curved_correlation": 0.807
+    },
+    "0.3": {
+      "rank_correlation": 0.75,
+      "curved_correlation": 0.811
+    },
+    "0.4": {
+      "rank_correlation": 0.753,
+      "curved_correlation": 0.814
+    },
+    "0.5": {
+      "rank_correlation": 0.754,
+      "curved_correlation": 0.814
+    },
+    "0.6": {
+      "rank_correlation": 0.753,
+      "curved_correlation": 0.812
+    },
+    "0.8": {
+      "rank_correlation": 0.748,
+      "curved_correlation": 0.801
+    }
+  },
+  "checking": {
+    "0.0": {
+      "rank_correlation": 0.709,
+      "curved_correlation": 0.781
+    },
+    "0.2": {
+      "rank_correlation": 0.728,
+      "curved_correlation": 0.792
+    },
+    "0.3": {
+      "rank_correlation": 0.733,
+      "curved_correlation": 0.796
+    },
+    "0.4": {
+      "rank_correlation": 0.735,
+      "curved_correlation": 0.798
+    },
+    "0.5": {
+      "rank_correlation": 0.734,
+      "curved_correlation": 0.796
+    },
+    "0.6": {
+      "rank_correlation": 0.73,
+      "curved_correlation": 0.792
+    },
+    "0.8": {
+      "rank_correlation": 0.716,
+      "curved_correlation": 0.775
+    }
+  }
+}
