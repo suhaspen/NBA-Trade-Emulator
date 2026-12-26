@@ -1,0 +1,33 @@
+{
+  "note": "Gap between the two sides of real trades: 0 is even, 1 is no better than random sides",
+  "n_trades": 57,
+  "players_without_stats": 3,
+  "chosen": {
+    "value_curve": 2.5,
+    "pick_scale": 0.35
+  },
+  "all_trades": {
+    "straight_line_full_picks": {
+      "plain": 0.631,
+      "square_root": 0.745
+    },
+    "chosen": {
+      "plain": 0.449,
+      "square_root": 0.566
+    }
+  },
+  "cross_validated": {
+    "straight_line_full_picks": {
+      "plain": 0.659,
+      "square_root": 0.757
+    },
+    "chosen": {
+      "plain": 0.509,
+      "square_root": 0.586
+    }
+  },
+  "best_on_all_trades": [
+    3.0,
+    0.35
+  ]
+}

@@ -141,12 +141,12 @@ def test_decay_constant_is_read_at_import_time(monkeypatch, minimal_pool_df: pd.
     """
     monkeypatch.setenv("PICK_FUTURE_DECAY", "0.10")
     unchanged = resolve_pick("2028_1st_unprotected", league_year=2026)["trade_value"]
-    assert unchanged == pytest.approx(21 * PICK_FUTURE_DECAY**2, abs=0.01)
+    assert unchanged == pytest.approx(7.35 * PICK_FUTURE_DECAY**2, abs=0.01)
 
     # Patching the module attribute is the way that actually works.
     monkeypatch.setattr(picks_mod, "PICK_FUTURE_DECAY", 0.5)
     changed = resolve_pick("2028_1st_unprotected", league_year=2026)["trade_value"]
-    assert changed == pytest.approx(21 * 0.25, abs=0.01)
+    assert changed == pytest.approx(7.35 * 0.25, abs=0.01)
 
 
 def test_ml_totals_include_picks_at_heuristic_value(monkeypatch, tmp_path):
@@ -225,10 +225,10 @@ def test_pick_for_current_league_year_is_valid(minimal_pool_df: pd.DataFrame, se
     """
     set_today(date(2025, 1, 15))
     for ly, pid, expected in [
-        (2025, "2025_1st_unprotected", 30.0),
-        (2026, "2026_1st_unprotected", 27.0),
-        (2027, "2027_1st_unprotected", 24.0),
-        (2028, "2028_1st_unprotected", 21.0),
+        (2025, "2025_1st_unprotected", 10.5),
+        (2026, "2026_1st_unprotected", 9.45),
+        (2027, "2027_1st_unprotected", 8.4),
+        (2028, "2028_1st_unprotected", 7.35),
     ]:
         r = resolve_pick(pid, league_year=ly)
         assert r["trade_value"] == pytest.approx(expected, abs=0.01), f"{pid} at ly={ly}"
