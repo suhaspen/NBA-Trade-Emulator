@@ -1,6 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
-import { getPicks, getTeamCap, getTeamRoster, type ExceptionType, type RosterPlayer } from "./api";
-import { EMPTY_CAP_TOOLS, CapToolsInput, capToolsBody, fromSheet, type CapTools } from "./CapToolsInput";
+import {
+  getCashAndRights,
+  getPicks,
+  getTeamCap,
+  getTeamRoster,
+  type CashAndRights,
+  type ExceptionType,
+  type RosterPlayer,
+} from "./api";
+import { EMPTY_CAP_TOOLS, CapToolsInput, capToolsBody, fromSheet, parseAmount, type CapTools } from "./CapToolsInput";
 import { lineKey, mergeRosterAndManualLines, parsePlayerLines } from "./playerLines";
 import { teamOptionLabel } from "./teamMeta";
 
@@ -17,6 +25,9 @@ export type TeamDraft = {
   agreedIds: number[];
   manualText: string;
   pickIds: string[];
+  rightsIds: string[];
+  /** Cash sent to each team in $M, as typed. */
+  cash: Record<string, string>;
   capTools: CapTools;
   /** Chosen destination by asset key; see destination(). */
   to: Record<string, string>;
@@ -32,12 +43,19 @@ export function emptyTeam(id: number, label: string): TeamDraft {
     agreedIds: [],
     manualText: "",
     pickIds: [],
+    rightsIds: [],
+    cash: {},
     capTools: EMPTY_CAP_TOOLS,
     to: {},
   };
 }
 
 export const pickKey = (id: string) => `pick:${id}`;
+export const rightsKey = (id: string) => `rights:${id}`;
+
+const EMPTY_EXTRAS: CashAndRights = { draft_rights: [], cash: null };
+/** The API refuses more. Above it the amount was most likely typed in dollars. */
+const MAX_CASH_MM = 100;
 
 /** The team an asset goes to: the one chosen, or the first other team until one is. */
 function destination(t: TeamDraft, key: string, others: string[]): string {
@@ -55,6 +73,15 @@ export function teamBody(t: TeamDraft, others: string[], types: ExceptionType[])
       to: destination(t, lineKey(p), others),
     })),
     picks: t.pickIds.map((id) => ({ id, to: destination(t, pickKey(id), others) })),
+    draft_rights: t.rightsIds.map((id) => ({ id, to: destination(t, rightsKey(id), others) })),
+    cash: others.flatMap((to) => {
+      const text = t.cash[to]?.trim();
+      if (!text) return [];
+      const what = `Cash from ${t.label} to ${to}`;
+      const amount_mm = parseAmount(text, what);
+      if (amount_mm > MAX_CASH_MM) throw new Error(`${what}: enter the amount in $M, such as 1.1.`);
+      return amount_mm > 0 ? [{ amount_mm, to }] : [];
+    }),
     ...capToolsBody(t.capTools, types),
   };
 }
@@ -115,6 +142,7 @@ export function TeamPanel({
   const [roster, setRoster] = useState<RosterPlayer[]>([]);
   const [rosterLoading, setRosterLoading] = useState(false);
   const [picks, setPicks] = useState<PickOption[]>([]);
+  const [extras, setExtras] = useState<CashAndRights>(EMPTY_EXTRAS);
 
   useEffect(() => {
     let stale = false;
@@ -149,6 +177,22 @@ export function TeamPanel({
         const ids = new Set(r.picks.map((p) => p.id));
         setPicks(r.picks);
         onChange((t) => ({ pickIds: t.pickIds.filter((id) => ids.has(id)) }));
+      })
+      .catch(() => {});
+    return () => {
+      stale = true;
+    };
+  }, [leagueYear, value.label]);
+
+  useEffect(() => {
+    let stale = false;
+    setExtras(EMPTY_EXTRAS);
+    getCashAndRights(leagueYear, value.label)
+      .then((r) => {
+        if (stale) return;
+        const ids = new Set(r.draft_rights.map((d) => d.id));
+        setExtras(r);
+        onChange((t) => ({ rightsIds: t.rightsIds.filter((id) => ids.has(id)) }));
       })
       .catch(() => {});
     return () => {
@@ -191,6 +235,10 @@ export function TeamPanel({
       name: p.query || `Player ${p.player_id}`,
     })),
     ...value.pickIds.map((id) => ({ key: pickKey(id), name: picks.find((p) => p.id === id)?.label ?? id })),
+    ...value.rightsIds.map((id) => ({
+      key: rightsKey(id),
+      name: extras.draft_rights.find((r) => r.id === id)?.label ?? id,
+    })),
   ];
 
   return (
@@ -359,6 +407,48 @@ export function TeamPanel({
             </select>
           )}
         </label>
+
+        {extras.draft_rights.length > 0 && (
+          <label className="mt-5 block text-sm font-medium text-ink2">
+            Draft rights to unsigned players (multi-select)
+            <select
+              multiple
+              size={Math.min(5, Math.max(2, extras.draft_rights.length))}
+              value={value.rightsIds}
+              onChange={(e) => onChange({ rightsIds: Array.from(e.target.selectedOptions).map((o) => o.value) })}
+              className="mt-2 w-full rounded-xl border border-line bg-[#0d1018] px-2 py-2 text-sm text-ink2 shadow-inset outline-none ring-accent/15 transition focus:border-accent/35 focus:ring-2"
+            >
+              {extras.draft_rights.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+
+        <fieldset className="mt-5 text-sm text-ink2">
+          <legend className="font-medium">Cash sent ($M)</legend>
+          {others.map((code) => (
+            <label key={code} className="mt-2 flex items-center justify-between gap-3">
+              to {code}
+              <input
+                aria-label={`Cash from ${value.label} to ${code} ($M)`}
+                inputMode="decimal"
+                value={value.cash[code] ?? ""}
+                onChange={(e) => onChange({ cash: { ...value.cash, [code]: e.target.value } })}
+                placeholder="none"
+                className="w-24 rounded-xl border border-line bg-elevated px-3 py-2 font-mono text-sm text-ink shadow-inset outline-none ring-accent/15 transition focus:border-accent/35 focus:ring-2"
+              />
+            </label>
+          ))}
+          {extras.cash && (
+            <p className="mt-1.5 text-xs text-muted">
+              {value.label} can still send ${extras.cash.can_send_mm}M and receive ${extras.cash.can_receive_mm}M this
+              season, as of {extras.cash.as_of}.
+            </p>
+          )}
+        </fieldset>
 
         {others.length > 1 && assets.length > 0 && (
           <fieldset className="mt-5 text-sm text-ink2">
