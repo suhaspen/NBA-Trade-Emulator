@@ -404,7 +404,8 @@ Who can veto a trade or signed too recently is in `data/trade_restrictions.csv`,
 the `standard_players` column of `data/team_caps.csv`. Both were collected on
 26 December 2026, mostly from [jjnba.com](https://jjnba.com/cba/trade-restrictions/)
 ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). [One command](#updating-the-data)
-updates them. Rules: [The CBA Guide](https://cbaguide.com/transactions/trades/traderules/).
+updates them. Without that first file, no trade that sends a player is called allowed: the app says "not decided".
+Rules: [The CBA Guide](https://cbaguide.com/transactions/trades/traderules/).
 
 ### Heuristic vs offline ML
 

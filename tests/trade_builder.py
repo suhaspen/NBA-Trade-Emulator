@@ -6,7 +6,6 @@ import random
 from typing import Any
 
 import pandas as pd
-import pytest
 
 from trade_logic import load_player_pool
 from cap_sheet import DATA
@@ -14,17 +13,6 @@ from cap_sheet import DATA
 LEAGUE_YEAR = 2027
 # A fixed day, so signing dates and the deadline never change an answer.
 TRADE_DATE = "2026-12-26"
-
-FINDINGS = "See 'What the test bank found' in tests/README.md."
-
-
-def known_bug(what: str) -> pytest.MarkDecorator:
-    """
-    Marks a test of the right behavior that the app does not have yet.
-
-    ``strict`` makes the test fail once the bug is fixed, so that the mark is removed with it.
-    """
-    return pytest.mark.xfail(strict=True, reason=f"Known bug: {what} {FINDINGS}")
 
 
 _pool: pd.DataFrame | None = None

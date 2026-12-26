@@ -18,9 +18,11 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 
 import pandas as pd
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -90,7 +92,9 @@ class PlayerSpec(BaseModel):
     )
     match_salary_mm: float | None = Field(
         None,
-        description="Salary used for aggregation if BYC/poison pill differs from cap hit",
+        ge=0,
+        le=500,
+        description="Salary used for aggregation if BYC/poison pill differs from cap hit, $M",
     )
     minimum_contract: bool = Field(
         False,
@@ -133,9 +137,8 @@ class ExceptionInput(BaseModel):
 
 class SideInput(BaseModel):
     label: str = "Team A"
-    salary_bracket: str = Field(
-        "below_first_apron",
-        description="Tier after the trade: auto (from first_apron_room_mm) | below_first_apron | first_apron | second_apron",
+    salary_bracket: Literal["auto", "below_first_apron", "first_apron", "second_apron"] = Field(
+        "below_first_apron", description="Tier after the trade; auto works it out from first_apron_room_mm"
     )
     first_apron_room_mm: float | None = Field(
         None, ge=-500, le=500, description="Room under the first apron before the trade, $M; negative if over"
@@ -144,7 +147,7 @@ class SideInput(BaseModel):
         None, description="Apron the team is hard-capped at. Checked only with first_apron_room_mm"
     )
     players: list[PlayerSpec] = Field(default_factory=list, max_length=20)
-    picks: list[str | PickSpec] = Field(default_factory=list)
+    picks: list[str | PickSpec] = Field(default_factory=list, max_length=40)
     draft_rights: list[RightsSpec] = Field(default_factory=list, max_length=40)
     cash: list[CashSpec] = Field(default_factory=list, max_length=MAX_TEAMS - 1)
     league_year: int | None = Field(None, description="Season end year")
@@ -182,6 +185,14 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.exception_handler(RequestValidationError)
+def refuse(_request: Request, error: RequestValidationError) -> JSONResponse:
+    """FastAPI's own answer without the values sent: NaN and infinity cannot be written as JSON."""
+    reasons = [{k: v for k, v in e.items() if k != "input"} for e in error.errors()]
+    return JSONResponse({"detail": jsonable_encoder(reasons)}, status_code=422)
+
 
 assets_dir = FRONTEND_DIST / "assets"
 if assets_dir.is_dir():
@@ -327,7 +338,7 @@ def api_players(
     if team:
         df = df[df["team"].astype(str).str.upper() == team.strip().upper()]
     if q:
-        mask = df["player_name"].astype(str).str.contains(q.strip(), case=False, na=False)
+        mask = df["player_name"].astype(str).str.contains(q.strip(), case=False, na=False, regex=False)
         df = df.loc[mask]
     if team and roster:
         # Full franchise list for trade UI (small N per team); name order for scanning
@@ -335,7 +346,7 @@ def api_players(
     else:
         rows = df.sort_values("trade_value_score", ascending=False).head(120)
     out = []
-    sheet, today = load_restrictions(), date.today()
+    sheet, today = load_restrictions() or {}, date.today()
     for _, r in rows.iterrows():
         age, years = r.get("age"), r.get("contract_years_remaining")
         entry = {

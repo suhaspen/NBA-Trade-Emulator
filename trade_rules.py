@@ -62,14 +62,15 @@ def _day(d: date) -> str:
     return f"{d.day} {d:%B %Y}"
 
 
-def load_restrictions(folder: Path = DATA) -> dict[str, list[dict[str, str]]]:
-    """Rows of the restriction sheet by normalized player name."""
+def load_restrictions(folder: Path = DATA) -> dict[str, list[dict[str, str]]] | None:
+    """Rows of the restriction sheet by normalized player name, or None if there is no sheet."""
     path = folder / RESTRICTIONS_FILE
+    if not path.is_file():
+        return None
     out: dict[str, list[dict[str, str]]] = {}
-    if path.is_file():
-        with path.open(encoding="utf-8", newline="") as f:
-            for row in csv.DictReader(f):
-                out.setdefault(normalize_name(row["player"]), []).append(row)
+    with path.open(encoding="utf-8", newline="") as f:
+        for row in csv.DictReader(f):
+            out.setdefault(normalize_name(row["player"]), []).append(row)
     return out
 
 
@@ -337,11 +338,14 @@ def check_trade_rules(
         others = [s for s in sides if s is not me]
         got_players = [p for s in others for p in s["players"] if p["to"] == label]
         got_picks = [pick_id for s in others for pick_id, to in s["picks"] if to == label]
-        mine = _player_checks(label, me["players"], me["combines"], day, sheet) + me.get("salary_checks", [])
+        mine = _player_checks(label, me["players"], me["combines"], day, sheet or {}) + me.get("salary_checks", [])
         if me["players"] and not _covered(day):
             season = f"{SHEET_SEASON_END - 1}-{SHEET_SEASON_END % 100}"
             detail = f"The list of who can veto a trade or signed too recently covers {season} only."
             mine.append(_check("Player restrictions", "unchecked", detail, _RULES_SOURCE))
+        elif me["players"] and sheet is None:
+            detail = "The list of who can veto a trade or signed too recently is missing, so this can't be decided."
+            mine.append(_check("Player restrictions", "undecided", detail, _RULES_SOURCE))
         mine += _roster_checks(label, me["standard_players"], me["players"], got_players, day)
         gaps = None
         if me["picks"]:
