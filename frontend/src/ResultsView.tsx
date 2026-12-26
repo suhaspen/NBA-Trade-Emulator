@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import type { AnalysisResult, PlayerForecast, RuleCheck, SalaryRule } from "./api";
 import { ChartsBlock } from "./ChartsBlock";
 
@@ -41,17 +42,12 @@ export function ResultsView({
           <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">Salary matching</h3>
           <dl className="mt-4 grid gap-2 text-sm sm:grid-cols-2">
             {teams.map(({ key, label }) => (
-              <Stat key={key} k={`${label} rule`} v={`${String(sal[`${key}_band`])} (${sal[`${key}_rule`]})`} />
-            ))}
-            {teams.map(({ key, label }) => (
-              <Stat key={key} k={`${label} outgoing`} v={outgoing(sal[`${key}_outgoing_mm`], unknownFor(key))} />
-            ))}
-            {teams.length > 2 &&
-              teams.map(({ key, label }) => (
-                <Stat key={key} k={`${label} incoming (known)`} v={`$${sal[`${key}_incoming_mm`]}M`} />
-              ))}
-            {teams.map(({ key, label }) => (
-              <Stat key={key} k={`${label} max by matching`} v={maxTakeBack(sal[`${key}_max_incoming_mm`])} />
+              <Fragment key={key}>
+                <Stat k={`${label} rule`} v={`${String(sal[`${key}_band`])} (${sal[`${key}_rule`]})`} />
+                <Stat k={`${label} max by matching`} v={maxTakeBack(sal[`${key}_max_incoming_mm`])} />
+                <Stat k={`${label} outgoing`} v={outgoing(sal[`${key}_outgoing_mm`], unknownFor(key))} />
+                <Stat k={`${label} incoming (known)`} v={`$${sal[`${key}_incoming_mm`]}M`} />
+              </Fragment>
             ))}
           </dl>
           <p
