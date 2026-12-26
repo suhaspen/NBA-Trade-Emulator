@@ -51,6 +51,7 @@ scripts/experimental/        Archived notebook exports; nothing imports them
 | `ml/train_predict_pie.py` | Offline only: 60/20/20 split, Ridge vs Random Forest, two baselines, cross-validation, coefficients, permutation importance. |
 | `cba_rules.py` | Salary rules by apron tier, cap room and exceptions. Not a CBA simulator. |
 | `trade_salary.py` | Trade bonuses, new rookie extensions and one-year minimum contracts. |
+| `ml/pick_outlook.py` | Offline only: how good each team's first-round picks are likely to be. |
 | `ml/growth_test.py` | Offline only: whether young players deserve more value than their rating. |
 | `picks.py` | Generic pick presets, a table of which team holds which first, date-based expiry, a future-year discount, and the picks the balancing tips may suggest. |
 | `season_utils.py` | Calendar-derived NBA season id and league year. |
@@ -312,6 +313,13 @@ generic second-round and swap presets. Without `team` it lists generic presets o
   RealGM, ESPN and MassiveBall (links in `picks.py`). It does not update itself: refresh
   `OWN_FIRSTS`, `ACQUIRED_FIRSTS` and `OWNERSHIP_AS_OF` after trades, and add a year after
   each draft.
+- **A pick is worth more from a team expected to be bad.** `python -m ml.pick_outlook` predicts each team's
+  net rating up to four seasons on from its net rating and age, plays out the
+  [2027 draft lottery](https://pr.nba.com/nba-board-of-governors-approves-new-draft-lottery-system-to-address-tanking/),
+  and weighs each slot by what players drafted there went on to do. The next first from Washington is worth
+  about 2.7 times San Antonio's. Later firsts count as average, because today's teams say nothing
+  about them. On seasons after 2011-12 the best third of picks a year ahead was said to be worth 1.23 times an average first
+  and turned out at 1.20 (`artifacts/pick_outlook_test.json`). Rerun it after refreshing `players.csv`.
 - **Uncertain picks are marked.** Picks with protections or swap rights, or on which sources
   conflict, are labelled "conditional" and valued at 70% of a clean first. That 70% is a
   judgment call. Some acquired conditional picks are not itemised. Frozen picks are not
@@ -320,8 +328,8 @@ generic second-round and swap presets. Without `team` it lists generic presets o
   already in the deal, and never leave the team without a sure first in two drafts in a row
   (the Stepien rule). If nothing fits, the tip says so.
 
-Not modeled: who owns second-round picks and swap rights, how good a pick is likely to be
-(every clean first in the same year has the same value). How the league treats years in which the Clippers and Bucks forfeited their
+Not modeled: who owns second-round picks and swap rights, and how trades made after the stats
+snapshot change a team's outlook. How the league treats years in which the Clippers and Bucks forfeited their
 firsts was not confirmed; the tips treat those years as having no first, and a trade that turns on
 one is reported as undecided.
 
