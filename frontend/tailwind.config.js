@@ -17,5 +17,11 @@ export default {
       ),
     },
   },
-  plugins: [],
+  plugins: [
+    // For parts that need room for columns, however wide the window is. Goes inside a container-type: inline-size element.
+    ({ addVariant }) => {
+      addVariant("wide", "@container (min-width: 34rem)");
+      addVariant("narrow", "@container not (min-width: 34rem)");
+    },
+  ],
 };

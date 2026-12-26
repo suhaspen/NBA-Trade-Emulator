@@ -147,7 +147,7 @@ function TeamBlock({ team: t, count }: { team: DealTeam; count: number }) {
   );
 }
 
-/** On a phone: the first name with two teams, and a count with more. */
+/** On a phone: the first name with two teams, and a count with more. A sent name lands here too. */
 function SmallBlock({ team: t, count }: { team: DealTeam; count: number }) {
   const more = t.gets.length - 1;
   return (
@@ -156,7 +156,7 @@ function SmallBlock({ team: t, count }: { team: DealTeam; count: number }) {
         {t.label}
         <span className={count > 4 ? "sr-only" : ""}> gets</span>
       </span>
-      <span className="flex gap-1.5 font-display text-xl font-extrabold leading-none max-[20rem]:text-base">
+      <span data-deal-gets={t.label} className="flex gap-1.5 font-display text-xl font-extrabold leading-none max-[20rem]:text-base">
         {count === 2 ? (
           <>
             <span className="truncate">{t.gets[0] ?? "Nothing yet"}</span>
