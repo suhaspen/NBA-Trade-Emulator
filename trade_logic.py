@@ -369,6 +369,8 @@ def find_player_row(
     if not mask.any():
         work = pool.copy()
         nk = normalize_name(q)
+        if not nk:  # Nothing left to search for, which would match everyone.
+            raise ValueError(f"Player not found: {query!r}")
         work["_nk"] = work["player_name"].apply(normalize_name)
         mask = work["_nk"].str.contains(re.escape(nk), case=False, na=False, regex=True)
         sub = work.loc[mask].drop(columns=["_nk"], errors="ignore")

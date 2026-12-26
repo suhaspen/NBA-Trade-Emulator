@@ -6,8 +6,9 @@ from datetime import date
 
 import pytest
 
+import merge_bref_salaries
 from cap_sheet import DATA
-from data_update.__main__ import run
+from data_update.__main__ import main, run
 from data_update.compare import FILES, HOLDS_FILE, read_rows
 from data_update.pages import TEAMS, Amount, PageError, amount
 from tests.fake_site import FakeSite
@@ -187,3 +188,47 @@ def test_amounts():
     with pytest.raises(PageError):
         amount("unknown")
     assert len(set(TEAMS.values())) == 30
+
+
+def command(monkeypatch, capsys, *args):
+    """Run ``python -m data_update`` with these arguments. Returns what it printed and how it ended."""
+    monkeypatch.setattr("sys.argv", ["data_update", *map(str, args)])
+    try:
+        main()
+        end = None
+    except SystemExit as e:
+        end = e.code
+    return capsys.readouterr().out, end
+
+
+def test_the_command_previews_unless_told_to_write(world, tmp_path, monkeypatch, capsys):
+    pages = tmp_path / "pages"
+    world.save(pages)
+    before = {n: (DATA / n).read_bytes() for n in FILES}
+    out, end = command(monkeypatch, capsys, "--pages", pages)
+    assert end is None
+    assert "Nothing written: this is a preview. Add --apply to write it." in out
+    assert {n: (DATA / n).read_bytes() for n in FILES} == before
+
+
+def test_the_command_fails_when_a_page_is_missing(tmp_path, monkeypatch, capsys):
+    out, end = command(monkeypatch, capsys, "--pages", tmp_path)
+    assert out == ""
+    assert end.startswith("Nothing written. ") and "is missing" in end
+
+
+def test_the_command_fails_when_the_update_cannot_be_right(world, tmp_path, monkeypatch, capsys):
+    world.updated = "1/1/26"
+    pages = tmp_path / "pages"
+    world.save(pages)
+    out, end = command(monkeypatch, capsys, "--pages", pages)
+    assert "Cannot be written" in out and "older than the cap sheet" in out
+    assert "Nothing written." in end
+
+
+def test_salary_command_passes_its_options_on(monkeypatch):
+    calls = []
+    monkeypatch.setattr(merge_bref_salaries, "merge_file", lambda *a: calls.append(a))
+    monkeypatch.setattr("sys.argv", ["x", "--players", "a.csv", "--out", "b.csv", "--season", "2025-26", "--html-dir", "pages"])
+    merge_bref_salaries.main()
+    assert calls == [("a.csv", "b.csv", "2025-26", "pages")]
