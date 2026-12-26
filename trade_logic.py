@@ -39,6 +39,10 @@ PACKAGE_COLOR_B = "#4f46e5"
 # Contract surplus counts up to this much either way, so one extreme deal does not squeeze
 # everyone else's contract score together.
 MAX_SURPLUS_MM = 50.0
+# The most a contract can add to or take off a player's value. Overpaying hurts more because it
+# uses up cap room, while a bargain still needs minutes to matter. Both are judgement calls.
+MAX_CONTRACT_BONUS = 0.15
+MAX_CONTRACT_PENALTY = 0.50
 
 RADAR_LABELS = [
     "Scoring",
@@ -184,14 +188,15 @@ def enrich_player_pool(raw: pd.DataFrame) -> pd.DataFrame:
     tmax = float(talent_comp.max()) or 1.0
     df["talent_score"] = (100.0 * talent_comp / tmax).clip(0, 100)
 
-    long_raw = df["age_multiplier"] * df["health_score"]
-    contract_comp = 0.55 * _norm(df["contract_surplus_mm"].clip(-MAX_SURPLUS_MM, MAX_SURPLUS_MM)) + 0.45 * _norm(long_raw)
-    cvm = float(contract_comp.max()) or 1.0
-    df["contract_value_score"] = (100.0 * contract_comp / cvm).clip(0, 100)
+    # 50 is a fair contract; each $1M of surplus moves it by one point.
+    surplus_mm = df["contract_surplus_mm"].clip(-MAX_SURPLUS_MM, MAX_SURPLUS_MM)
+    df["contract_value_score"] = 50.0 + surplus_mm * 50.0 / MAX_SURPLUS_MM
 
-    df["trade_value_score"] = (
-        0.62 * df["talent_score"] + 0.38 * df["contract_value_score"]
-    ).clip(0, 100)
+    # A contract scales what a player is worth on court; it cannot replace it.
+    share = surplus_mm / MAX_SURPLUS_MM
+    contract_factor = 1.0 + MAX_CONTRACT_BONUS * share.clip(lower=0.0) + MAX_CONTRACT_PENALTY * share.clip(upper=0.0)
+    value = df["talent_score"] * df["age_multiplier"] * contract_factor
+    df["trade_value_score"] = (100.0 * value / (float(value.max()) or 1.0)).clip(0, 100)
 
     ml = load_ml_score_lookup()
     if ml is not None and "player_id" in df.columns:
@@ -1050,7 +1055,7 @@ def analyze_trade(
         },
         "meta": {
             "league_year": ly,
-            "trade_value_blend": "62% talent / 38% contract value (on-court vs deal shape)",
+            "trade_value_blend": "talent, adjusted for age and contract (+15% to -50%)",
             "ml_scores_loaded": ml_scores_loaded,
             "ml_model_note": (
                 "ml_value_score is from an offline model predicting PIE (NBA.com Player Impact Estimate) from "

@@ -49,6 +49,14 @@ def test_a_star_on_a_big_salary_beats_a_role_player_on_a_small_one():
     assert score["Shai Gilgeous-Alexander"] > score["Cam Spencer"] + 10
 
 
+def test_a_contract_only_scales_talent():
+    pool = load_player_pool()
+    aged = pool["talent_score"] * pool["age_multiplier"]
+    factor = pool["trade_value_score"] / aged.where(aged > 5)
+    spread = factor / factor[pool["contract_surplus_mm"].abs().idxmin()]
+    assert spread.max() <= 1.16 and spread.min() >= 0.49
+
+
 def test_published_test_favours_impact():
     test = json.loads(pi.TEST_JSON.read_text())["test"]
     for measure in ("player_correlation", "team_correlation"):
