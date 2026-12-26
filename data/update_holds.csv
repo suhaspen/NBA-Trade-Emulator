@@ -1,1 +1,9 @@
 file,team,player,column,theirs,reason
+team_caps.csv,TOR,,non_taxpayer_mle_mm,15.044,Hoops Rumors says part of it has been used
+trade_exceptions.csv,OKC,Ousmane Dieng,amount_mm,6.670882,Two trackers give that amount to Chicago's Dieng exception
+players.csv,,Aaron Wiggins,salary,8.83,shamsports.com and SI.com agree on $9.03M
+players.csv,,Dorian Finney-Smith,salary,14.2,Sources disagree: see gap 30 in DATA_GAPS.md
+players.csv,,Moritz Wagner,salary,9.0,Sources disagree: see gap 30 in DATA_GAPS.md
+players.csv,,Nic Claxton,salary,23.32,Sources disagree: see gap 30 in DATA_GAPS.md
+players.csv,,De'Anthony Melton,salary,6.06,Sources disagree: see gap 30 in DATA_GAPS.md
+players.csv,,Bones Hyland,salary,2.45,Sources disagree: see gap 30 in DATA_GAPS.md
