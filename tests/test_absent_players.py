@@ -3,6 +3,7 @@
 import pandas as pd
 import pytest
 
+from cap_sheet import DATA
 from tests.minimal_pool_data import MINIMAL_PLAYER_ROWS
 from trade_logic import analyze_trade, load_player_pool
 from value_stats import absent_players
@@ -51,7 +52,7 @@ def test_absent_player_can_be_traded_and_is_labelled(data_dir):
 
 
 def test_bundled_rows_are_complete():
-    away = pd.read_csv("data/absent_players.csv")
+    away = pd.read_csv(DATA / "absent_players.csv")
     pool = load_player_pool().set_index("player_id")
     assert set(away["player_id"]) <= set(pool.index)
     assert away[["team", "age", "pie", "source", "as_of"]].notna().all(axis=None)

@@ -1,3 +1,4 @@
+import os
 import sys
 from datetime import date
 from pathlib import Path
@@ -8,6 +9,10 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+
+# Many tests name real players and teams. They use a copy of the data from 26 December 2026, so a
+# refresh of data/ cannot break them. test_data_files.py checks the real files.
+os.environ["TRADE_EMULATOR_DATA_DIR"] = str(ROOT / "tests" / "fixtures" / "data")
 
 import picks  # noqa: E402
 import season_utils  # noqa: E402

@@ -13,7 +13,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from cap_sheet import team_cap_inputs
+from cap_sheet import DATA, team_cap_inputs
 from cash_rights import resolve_rights
 from cba_rules import RULES, SideCheck, apply_hard_cap, check_side, make_exception, min_outgoing_mm, tier_after
 from picks import OWNERSHIP_AS_OF, normalize_team, resolve_pick, suggest_picks
@@ -92,7 +92,7 @@ def _safe_series(df: pd.DataFrame, col: str, default: float = 0.0) -> pd.Series:
 
 def ml_scores_csv_path() -> Path:
     env = os.environ.get("TRADE_EMULATOR_ML_SCORES")
-    return Path(env).resolve() if env else (Path(__file__).resolve().parent / "data" / "ml_player_scores.csv")
+    return Path(env).resolve() if env else DATA / "ml_player_scores.csv"
 
 
 def load_ml_score_lookup() -> pd.DataFrame | None:
@@ -116,7 +116,7 @@ def load_ml_score_lookup() -> pd.DataFrame | None:
 
 def _impact_by_player(df: pd.DataFrame) -> pd.Series:
     """Ratings from ml/player_impact.py, NaN for anyone not in the file."""
-    path = Path(__file__).resolve().parent / "data" / "player_impact.csv"
+    path = DATA / "player_impact.csv"
     if "player_id" not in df.columns or not path.is_file():
         return pd.Series(np.nan, index=df.index)
     ratings = pd.read_csv(path).set_index("player_id")["impact"]
@@ -143,7 +143,7 @@ def load_forecasts() -> pd.DataFrame | None:
     Shown beside a trade only. Nothing here may feed a value, total or verdict.
     """
     env = os.environ.get("TRADE_EMULATOR_FORECASTS")
-    path = Path(env) if env else Path(__file__).resolve().parent / "data" / "player_forecasts.csv"
+    path = Path(env) if env else DATA / "player_forecasts.csv"
     if not path.is_file():
         return None
     df = pd.read_csv(path)
@@ -284,7 +284,7 @@ def enrich_player_pool(raw: pd.DataFrame) -> pd.DataFrame:
 
 
 def load_player_pool(csv_path: Path | str | None = None) -> pd.DataFrame:
-    path = Path(csv_path) if csv_path else Path(__file__).resolve().parent / "data" / "players.csv"
+    path = Path(csv_path) if csv_path else DATA / "players.csv"
     if not path.exists():
         raise FileNotFoundError(
             f"Player data not found at {path}. Add a CSV (see data/players.csv) or set TRADE_EMULATOR_DATA."
