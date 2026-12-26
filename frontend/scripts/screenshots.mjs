@@ -112,14 +112,14 @@ const STATES = {
   async picks(page) {
     await setUp(page);
     const cell = (year) => draft(page, year).locator("li").filter({ hasText: /^DEN/ }).first();
-    await expectText(cell(2031), "Own first");
-    await expectText(cell(2032), "No first");
+    await expectText(cell(2031), "Own 2031 first");
+    await expectText(cell(2032), "No first in 2032");
     await sendPick(page, DEN_2031);
     await expectText(cell(2031), "Going to OKC");
-    await expectText(cell(2031), "No first left");
+    await expectText(cell(2031), "No first left in 2031");
     await expectText(cell(2032), "Breaks the back-to-back rule");
     await expectText(draft(page, 2031), "DEN would have no first-round pick in 2031 and 2032.");
-    await expectText(draft(page, 2031).locator("li").first(), "DEN first");
+    await expectText(draft(page, 2031).locator("li").first(), "DEN 2031 first");
     await expectText(draft(page, 2031), "Coming from DEN");
     return picks(page).getByRole("heading", { name: "2031" });
   },

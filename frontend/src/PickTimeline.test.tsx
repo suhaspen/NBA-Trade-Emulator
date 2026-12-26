@@ -61,7 +61,7 @@ test("a pick is sent and taken back, with focus left on its button", async () =>
   button("Send to OKC: DEN 2028 1st")!.focus();
   await click("Send to OKC: DEN 2028 1st");
   expect(drafts[1]).toMatchObject({ pickIds: ["DEN_2028"], to: { "pick:DEN_2028": "OKC" } });
-  for (const text of ["Going to OKC", "Coming from DEN", "No first left", "Back-to-back rule not checked yet"]) {
+  for (const text of ["Going to OKC", "Coming from DEN", "No first left in 2028", "Back-to-back rule not checked yet"]) {
     expect(page.textContent).toContain(text);
   }
   expect(document.activeElement).toBe(button("Undo: DEN 2028 1st"));
@@ -85,9 +85,17 @@ test("a failed load never reads as no picks, and can be tried again", async () =
   expect(page.textContent).not.toMatch(/No first(?!”)/);
   expect(page.textContent).toContain("Unknown until every team's picks load");
   expect(drafts[0]!.pickIds).toEqual(["OKC_2028"]);
-  respond = (team) => Response.json(answer(team));
+  // What it sends can still be taken back, and the button keeps focus while it loads.
+  expect(button("Undo: OKC 2028 from OKC")).toBeDefined();
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  vi.stubGlobal("fetch", async () => (await held, Response.json(answer("OKC"))));
+  button("Load OKC picks")!.focus();
   await click("Load OKC picks");
+  expect(document.activeElement!.textContent).toBe("Loading OKC picks…");
+  await act(async () => release());
   expect(button("Undo: OKC 2028 1st")).toBeDefined();
+  expect(document.activeElement!.textContent).toBe("Draft picks");
 });
 
 test("a team with no ownership on file is not said to have no firsts", async () => {
