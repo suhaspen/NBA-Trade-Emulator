@@ -43,7 +43,8 @@ team in every full season, so no block of games or players appears to be missing
 ## Open, with a solution for each
 
 **Status:** *partly fixed* means the free part is done. *Needs approval* means it is free, but needs
-data whose terms the owner has to accept each time. *Costs money* means only a paid source fixes it.
+data whose terms the owner has to accept each time. *Needs a decision* or *a manual download* means the
+owner has to choose or do something first. *Costs money* means only a paid source fixes it.
 *Accept* means no fix is worth the effort.
 
 | # | Gap or inaccuracy | Effect | Solution | Status |
@@ -51,7 +52,7 @@ data whose terms the owner has to accept each time. *Costs money* means only a p
 | 1 | RAPTOR ended in 2021-22 | More than half of current players have no real rating | Buy a current impact stat. Dunks & Threes' EPM is the best fit found ($250 a year with API access when checked on 22 December 2026). Until then `ml/pie_bridge.py` estimates it | Costs money |
 | 2 | RAPTOR was built three ways: box score only to 1999-2000, plus-minus from 2000-01, player tracking from 2013-14 | The aging model learns mostly from the weaker years | The estimates now skip the box-score years, which lowered the error. Skipping them made no clear difference to the aging model, so it keeps them | Partly fixed |
 | 3 | RAPTOR is an estimate, not a measurement | An error of zero is impossible | None | Accept |
-| 4 | 2022-23 RAPTOR is missing: FiveThirtyEight's site now redirects to ABC News | One less season to test on | Look for the file on web.archive.org, under the same CC BY 4.0 license, then rerun `history.sources` | Needs approval |
+| 4 | 2022-23 RAPTOR is missing: FiveThirtyEight's site now redirects to ABC News | One less season to test on | A copy may exist on web.archive.org (not checked: Claude's workspace cannot reach that site). If someone downloads it, add it to `history.sources` | Needs a manual download |
 | 5 | Forecasts assume a player keeps his place | Decline, above all after 30, is understated | `ml/aging_model.py` now also gives the chance of 500+ minutes, and the app shows it beside the forecast. On test seasons it is close to what happened (said 71%, happened 73%) | Partly fixed |
 | 6 | No injury history | Cannot tell an injured season from a bad one | A licensed injury feed. Games missed is a rough stand-in, but it mixes injuries with benchings | Costs money |
 | 7 | Seasons before 1976-77 are unknown | `seasons_played` is too low for the oldest players | None: only the oldest training rows are affected | Accept |
