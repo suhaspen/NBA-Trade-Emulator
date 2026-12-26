@@ -47,6 +47,9 @@ MAX_SURPLUS_MM = 50.0
 # uses up cap room, while a bargain still needs minutes to matter. Both are judgement calls.
 MAX_CONTRACT_BONUS = 0.15
 MAX_CONTRACT_PENALTY = 0.50
+# Players at or below this score (best player = 100) have no trade value: teams hand players like
+# them over for little or nothing. Chosen with PICK_SCALE on real trades, see backtest/values.py.
+NO_VALUE_SCORE = 20.0
 
 RADAR_LABELS = [
     "Scoring",
@@ -200,7 +203,8 @@ def enrich_player_pool(raw: pd.DataFrame) -> pd.DataFrame:
     share = surplus_mm / MAX_SURPLUS_MM
     contract_factor = 1.0 + MAX_CONTRACT_BONUS * share.clip(lower=0.0) + MAX_CONTRACT_PENALTY * share.clip(upper=0.0)
     value = df["talent_score"] * df["age_multiplier"] * contract_factor
-    df["trade_value_score"] = (100.0 * value / (float(value.max()) or 1.0)).clip(0, 100)
+    score = 100.0 * value / (float(value.max()) or 1.0)
+    df["trade_value_score"] = (100.0 * (score - NO_VALUE_SCORE) / (100.0 - NO_VALUE_SCORE)).clip(0, 100)
 
     ml = load_ml_score_lookup()
     if ml is not None and "player_id" in df.columns:
@@ -1094,7 +1098,7 @@ def analyze_trade(
         "trade_rules": trade_rules,
         "meta": {
             "league_year": ly,
-            "trade_value_blend": "talent, adjusted for age and contract (+15% to -50%)",
+            "trade_value_blend": "talent, adjusted for age and contract (+15% to -50%), above a freely available player",
             "ml_scores_loaded": ml_scores_loaded,
             "ml_model_note": (
                 "ml_value_score is from an offline model predicting PIE (NBA.com Player Impact Estimate) from "

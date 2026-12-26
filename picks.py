@@ -16,6 +16,8 @@ from itertools import combinations
 
 from season_utils import next_draft_year
 
+# Applied to every value below. Chosen on real trades, see backtest/values.py.
+PICK_SCALE = 0.5
 PICK_FUTURE_DECAY = float(os.environ.get("PICK_FUTURE_DECAY", "0.94"))
 
 # --- Generic presets -------------------------------------------------------------------
@@ -26,7 +28,7 @@ PICK_FUTURE_DECAY = float(os.environ.get("PICK_FUTURE_DECAY", "0.94"))
 def _preset(label: str, trade_value: float, draft_year: int, rnd: int | None) -> dict:
     return {
         "label": label,
-        "trade_value": trade_value,
+        "trade_value": trade_value * PICK_SCALE,
         "salary_mm": 0.0,
         "draft_year": draft_year,
         "round": rnd,

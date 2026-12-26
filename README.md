@@ -105,7 +105,9 @@ constant. Scores use the adjusted values; the API returns the raw `net_rating` a
 
 ### Trade value
 
-`trade_value_score` is talent × age × contract, scaled so that the best player is 100.
+`trade_value_score` is talent × age × contract, scaled so that the best player is 100. Players who
+would score 20 or less are worth 0, and the rest are spread over 0 to 100, because teams give such
+players away for little or nothing.
 
 - **Talent** is the player's impact: estimated RAPTOR (see [Aging model](#aging-model-experiment))
   over this season and the two before it. Each earlier season counts 0.3 times as much per minute
@@ -116,7 +118,7 @@ constant. Scores use the adjusted values; the API returns the raw `net_rating` a
 - **Contract** adds up to 15% or takes off up to 50%. It rests on surplus: what the player's production
   is worth minus his salary, in $M, counted up to $50M either way. Worth is priced so that all production
   above a minimum-contract player costs what teams pay above the minimum. Pay below $2.3M counts as
-  $2.3M. `contract_value_score` is 50 for a fair deal, plus or minus the surplus. Contract length is not used.
+  $2.3M. `contract_value_score` is 50 for a fair deal, plus or minus the surplus. Contract length is not used: it made no measurable difference on real trades.
 
 A contract only scales talent, so a cheap deal cannot make a role player outrank a star.
 
@@ -129,10 +131,17 @@ came next like this (`artifacts/player_impact_test.json`):
 | Team's net rating, ratings weighted by minutes | 0.76 | 0.80 |
 
 The old score also used points, which the past-season files do not have. The dollar pricing, the
-age scale and the contract limits are judgement calls, not tested against real trades. Counting minutes
+age scale and the contract limits are judgement calls. Counting minutes
 raised the rank correlation with next-season production slightly (`counting_minutes` in
 `artifacts/player_impact_test.json`). Role players on strong teams can still look too good, and defense
 is still weakly measured.
+
+**Check against real trades.** Both sides of an agreed trade should score about the same.
+`python -m backtest.values` values the 57 two-team trades in `backtest/trades.json`, picks included, and
+divides the average gap by the gap between random sides (0 is even, 1 is no better than chance). Setting
+the zero point at 20 and halving pick values, both chosen on these trades, moved it from 0.67 to 0.63 in
+cross-validation, or from 0.77 to 0.67 on square roots, which stop star trades from dominating. So values
+explain only part of what teams pay. The model score (`ml_value_score`) has no such zero point.
 
 ### Salary matching
 
