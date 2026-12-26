@@ -17,6 +17,7 @@ is a within-season regression, not a forecasting system. See [Limitations](#limi
 webapp.py                    FastAPI app: 10 routes, pool caching, dependency injection
 trade_logic.py               Pool enrichment, player resolution, analyze_trade()
 cba_rules.py                 Salary matching by apron tier
+cash_rights.py               Cash limits and who holds the draft rights to unsigned players
 cap_sheet.py                 Each team's apron room, hard cap, exceptions and roster size, for the trade form
 trade_rules.py               Rules other than salary: right team, consent, recent signings, rosters, picks, deadline
 picks.py                     Draft picks: who holds which first, expiry, future-year discount
@@ -35,7 +36,7 @@ tests/                       pytest suite
 frontend/                    React + Vite UI (built to frontend/dist)
 data/                        players.csv, unknown_salaries.csv, season.json, ml_player_scores.csv,
                              player_forecasts.csv, player_impact.csv, absent_players.csv, team_caps.csv, trade_exceptions.csv,
-                             trade_restrictions.csv
+                             trade_restrictions.csv, team_cash.csv, draft_rights.csv
 artifacts/                   ml_metrics.json, ml_pie_model.joblib
 scripts/experimental/        Archived notebook exports; nothing imports them
 .github/workflows/ci.yml     Three CI jobs: backend, frontend, docker
@@ -98,9 +99,36 @@ fields start with its key: `team_a_ok`, `team_b_ok`, `team_c_ok` and so on.
   comes from. An unknown salary leaves only the two teams it moves between undecided.
 - **Dealing with two others.** Each team must send something to, or get something from, at least two
   other teams ([rule](https://cbaguide.com/transactions/trades/traderules/)). Players and picks count.
-  A swap does not, and a pick that may not convey is reported as undecided. Draft rights and $1.1M in
-  cash also count, but the app cannot add them, so it says what is missing instead of failing the trade.
+  So do draft rights and $1.1M or more in cash. A swap does not, and a pick that may not convey is
+  reported as undecided. If a team falls short, the app says what is missing.
 - **Trade value** shows what each team gets minus what it sends (`team_a_net`).
+
+### Cash and draft rights
+
+Each team can send cash to any other team, and the draft rights to players it picked who never signed. In the API:
+
+```json
+{"label": "BOS", "cash": [{"amount_mm": 1.1, "to": "ATL"}],
+ "draft_rights": [{"id": "rights_2021_2_15", "to": "CHI"}]}
+```
+
+`GET /api/cash-and-rights?team=BOS&league_year=2027` lists the draft rights a team holds and the cash it can still move.
+
+- **Limit.** A team can send $8.495M in 2026-27 trades and, counted separately, receive $8.495M. The app counts what each
+  team has already moved this season and fails a trade that goes over.
+- **Second apron.** A team that ends the trade over it cannot send cash. Any other team that sends cash is hard-capped there.
+- **Enough to count.** In a two-team trade each team must send something: a player, a pick, draft rights or $110,000. With
+  three or more, cash counts as dealing with another team from $1.1M.
+- **Older draft rights.** Rights count if the player was picked in the last three drafts. After that the league must think
+  he may still sign in the NBA, so the app says "not decided" when a trade depends on it.
+- **Salary and value.** Neither counts as salary or takes a roster spot. The app gives them no trade value and says so.
+
+Cash moved is in `data/team_cash.csv` (22 December 2026, from
+[Hoops Rumors](https://www.hoopsrumors.com/2026/08/cash-sent-received-in-nba-trades-for-2026-27.html)) and rights are in
+`data/draft_rights.csv` (16 December 2026, from [RealGM](https://basketball.realgm.com/nba/draft/draft-rights)). Both are
+kept by hand: update them after a trade that includes either, or when a player signs. Rules:
+[The CBA Guide](https://cbaguide.com/transactions/trades/traderules/) and
+[Hoops Rumors on hard caps](https://www.hoopsrumors.com/2026/07/nba-teams-with-hard-caps-for-2026-27.html).
 
 ### Sharing a trade
 
@@ -120,7 +148,8 @@ a link, and the page says so. It shows edited text as plain text, and links only
 The page is in `frontend/viewer` (`npm run build:viewer`), and `.github/workflows/pages.yml` publishes it after each
 frontend change on `main`. This needs Settings > Pages > Source set to "GitHub Actions" once. A fork must change
 `VIEWER_URL` in `frontend/src/report.ts`. Links start with a version number (`#view=1.`, `#trade=1.`): links already
-sent must keep working, so raise it, and still read the old one, when the format changes.
+sent must keep working, so raise it, and still read the old one, when the format changes. A new optional field, such as
+`cash`, does not need that.
 
 ### Value stats
 
@@ -284,6 +313,8 @@ Sources: [NBA/NBPA CBA key points](https://s3.documentcloud.org/documents/237961
 | Roster size | Over 15 standard contracts: must waive players first. Under 14: must sign players within two weeks |
 | Two-way spots | Taking on more two-way players than are sent needs an open spot |
 | No first-round pick in two drafts in a row (Stepien rule) | Not allowed, or undecided if it turns on a protected, swapped or forfeited pick |
+| Cash | Not allowed over the season limit, or from a team over the second apron. See [Cash and draft rights](#cash-and-draft-rights) |
+| A team sends nothing in a two-team trade | Allowed only if it adds something |
 | Trade deadline | Not allowed from the day after it until the regular season ends |
 
 A player traded in the last two months cannot have his salary combined with a teammate's. The app
@@ -519,8 +550,7 @@ Data holes and inaccuracies are tracked in [DATA_GAPS.md](DATA_GAPS.md).
 
 - The salary check relies on the apron room, cap room and exceptions entered. The cap sheet that
   fills them in holds public estimates from one day, so check it before relying on a close result.
-  The app does not check contract length limits on exceptions, BYC or sign-and-trade restrictions, and has no
-  way to add cash or draft rights.
+  The app does not check contract length limits on exceptions, BYC or sign-and-trade restrictions.
 - The lists behind the other trade rules are a snapshot, so a later signing, extension or trade is
   missed until someone adds it. `backtest/README.md` measures what this gets right and wrong on real trades.
 - The API does not use live NBA data. `data/players.csv` is a static snapshot.

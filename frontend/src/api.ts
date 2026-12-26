@@ -78,6 +78,18 @@ export async function getPicks(leagueYear: number, team: string) {
   );
 }
 
+export type CashAndRights = {
+  draft_rights: Array<{ id: string; label: string }>;
+  /** null when the cash sheet does not cover this team and season */
+  cash: { can_send_mm: number; can_receive_mm: number; as_of: string } | null;
+};
+
+export async function getCashAndRights(leagueYear: number, team: string) {
+  return json<CashAndRights>(
+    await fetch(`/api/cash-and-rights?${new URLSearchParams({ league_year: String(leagueYear), team })}`),
+  );
+}
+
 export async function analyzeTrade(body: object) {
   const r = await fetch("/api/analyze", {
     method: "POST",

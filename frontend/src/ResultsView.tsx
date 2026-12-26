@@ -140,7 +140,7 @@ export function ResultsView({ data }: { data: AnalysisResult }) {
             </thead>
             <tbody className="text-ink2">
               {data.profiles.map((p, i) => {
-                const pick = p.asset_type === "pick";
+                const pick = p.asset_type !== "player";
                 return (
                   <tr
                     key={i}
@@ -254,7 +254,7 @@ function TradeVerdict({ data }: { data: AnalysisResult }) {
       </ul>
       <p className="mt-4 text-xs leading-relaxed text-muted">
         Checked besides salary: that each player is on the team sending him, no-trade clauses and vetoes, recent signings, roster size, first-round picks in back-to-back
-        drafts, the trade deadline and, with three or more teams, that each deals with at least two others. Player restrictions are mostly from{" "}
+        drafts, limits on cash, the trade deadline, that each team sends something and, with three or more teams, that each deals with at least two others. Player restrictions are mostly from{" "}
         <a href="https://jjnba.com/" target="_blank" rel="noreferrer" className="text-accent hover:underline">
           jjnba.com
         </a>{" "}
@@ -265,7 +265,7 @@ function TradeVerdict({ data }: { data: AnalysisResult }) {
 }
 
 function Forecasts({ data, note }: { data: AnalysisResult; note: unknown }) {
-  const players = data.profiles.filter((p) => p.asset_type !== "pick");
+  const players = data.profiles.filter((p) => p.asset_type === "player");
   const seasons = players
     .map((p) => p.forecast as PlayerForecast | null)
     .find((f) => f != null)

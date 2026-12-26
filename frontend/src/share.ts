@@ -2,7 +2,7 @@ import type { AnalysisResult, TradeRules } from "./api";
 import type { CapTools } from "./CapToolsInput";
 import { isObject, pack, unpackHash } from "./linkText";
 import { lineKey } from "./playerLines";
-import { emptyTeam, pickKey, type teamBody, type TeamDraft } from "./TeamPanel";
+import { emptyTeam, pickKey, rightsKey, type teamBody, type TeamDraft } from "./TeamPanel";
 import { netValues, VERDICTS } from "./verdict";
 
 type Side = ReturnType<typeof teamBody>;
@@ -71,9 +71,11 @@ export function draftsFrom({ trade }: SharedTrade): TeamDraft[] {
     const listed = players.filter((p) => p.player_id != null);
     const ids = (keep: (p: (typeof listed)[number]) => unknown) => listed.filter(keep).map((p) => p.player_id!);
     const picks = side.picks ?? [];
+    const rights = side.draft_rights ?? [];
     const to: Record<string, string> = {};
     for (const p of players) if (p.to) to[lineKey({ ...p, player_id: p.player_id ?? null })] = p.to;
     for (const p of picks) if (p.to) to[pickKey(p.id!)] = p.to;
+    for (const r of rights) if (r.to) to[rightsKey(r.id!)] = r.to;
     return {
       ...emptyTeam(i, side.label),
       bracket: side.salary_bracket ?? "auto",
@@ -85,6 +87,8 @@ export function draftsFrom({ trade }: SharedTrade): TeamDraft[] {
         .map((p) => (p.team ? `${p.query}|${p.team}` : p.query))
         .join("\n"),
       pickIds: picks.map((p) => p.id!),
+      rightsIds: rights.map((r) => r.id!),
+      cash: Object.fromEntries((side.cash ?? []).map((c) => [c.to!, String(c.amount_mm)])),
       capTools: capToolsFrom(side, trade.league_year),
       to,
     };
@@ -133,6 +137,8 @@ function isSide(v: unknown): boolean {
     typeof v.label === "string" &&
     list(v.players, (p) => typeof p.player_id === "number" || typeof p.query === "string") &&
     list(v.picks, (p) => typeof p.id === "string") &&
+    list(v.draft_rights, (r) => typeof r.id === "string") &&
+    list(v.cash, (c) => typeof c.amount_mm === "number" && typeof c.to === "string") &&
     list(v.exceptions, (e) => typeof e.kind === "string")
   );
 }
