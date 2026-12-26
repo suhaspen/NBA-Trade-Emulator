@@ -300,6 +300,14 @@ def list_frozen_picks(league_year: int, team: str | None, *, today: date | None 
     ]
 
 
+def tracked_drafts(league_year: int, team: str | None, *, today: date | None = None) -> list[int]:
+    """Open drafts whose first-round ownership is on file for the team. Empty if it is not an NBA team."""
+    if normalize_team(team) is None:
+        return []
+    start = _first_open_draft(league_year, today)
+    return [y for y in OWNERSHIP_YEARS if y >= start]
+
+
 def resolve_pick(pick_id: str, *, league_year: int = 2025, today: date | None = None) -> dict:
     """
     Value one pick for a given season-end year.

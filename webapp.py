@@ -27,7 +27,7 @@ from pydantic import BaseModel, Field
 from cap_sheet import DATA, team_cap_inputs
 from cash_rights import cash_used, rights_held
 from cba_rules import BRACKETS, EXCEPTION_MM, RULES
-from picks import list_frozen_picks, list_pick_options
+from picks import OWNERSHIP_AS_OF, list_frozen_picks, list_pick_options, tracked_drafts
 from season_utils import nba_season_end_calendar_year, nba_season_id, season_label
 from trade_logic import MAX_TEAMS, analyze_trade, load_player_pool
 from trade_rules import CONSENT, SHEET_SEASON_END, active_restrictions, load_restrictions
@@ -267,9 +267,18 @@ def api_ml_metrics():
 
 @app.get("/api/picks")
 def api_picks(league_year: int | None = None, team: str | None = None):
-    """Picks still available; with ``team``, the firsts it holds, and under ``frozen`` those it may not trade."""
+    """
+    Picks still available; with ``team``, the firsts it holds, and under ``frozen`` those it may not trade.
+
+    ``drafts`` lists the drafts whose firsts are tracked for that team, so one with no pick means it has none.
+    """
     y = league_year if league_year is not None else nba_season_end_calendar_year()
-    return {"picks": list_pick_options(league_year=y, team=team), "frozen": list_frozen_picks(y, team)}
+    return {
+        "picks": list_pick_options(league_year=y, team=team),
+        "frozen": list_frozen_picks(y, team),
+        "drafts": tracked_drafts(y, team),
+        "as_of": OWNERSHIP_AS_OF.isoformat(),
+    }
 
 
 @app.get("/api/team-cap")

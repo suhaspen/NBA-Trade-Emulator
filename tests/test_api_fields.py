@@ -368,6 +368,83 @@ def test_frozen_picks_go_once_the_draft_is_over(client, set_today):
     assert frozen("BOS", 2027) == [] and frozen("CLE", 2027) == ["CLE_2033_1st"]
 
 
+@pytest.mark.parametrize(
+    "team, league_year, first",
+    [("DET", 2027, 2027), ("PHO", 2027, 2027), ("DET", 2030, 2030), ("DET", 2033, 2033)],
+)
+def test_drafts_on_file_for_a_team(client, team, league_year, first):
+    body = picks(client, team, league_year)
+    assert body["drafts"] == list(range(first, 2034))
+    assert body["as_of"] == "2026-12-21"
+
+
+@pytest.mark.parametrize("team", [None, "AAA"])
+def test_unknown_team_has_no_drafts_on_file(client, team):
+    body = picks(client, team)
+    assert body["drafts"] == [] and body["as_of"] == "2026-12-21"
+
+
+def test_drafts_on_file_drop_one_that_is_over(client, set_today):
+    set_today(datetime.date(2028, 7, 15))
+    assert picks(client, "DET", 2027)["drafts"] == [2029, 2030, 2031, 2032, 2033]
+
+
+def test_drafts_on_file_include_one_the_team_has_no_first_in(client):
+    body = picks(client, "IND")
+    held = {p["year"] for p in body["picks"] + body["frozen"] if p["round"] == 1}
+    assert set(body["drafts"]) - held == {2029}
+
+
+# --- /api/analyze: back-to-back first-round picks -----------------------------------------
+
+
+def stepien(client, *sides, **extra):
+    """The findings by team key, once they are known to match each team's list of checks."""
+    rules = analyze(client, request(*sides, **extra))["trade_rules"]
+    for key, found in rules["stepien"].items():
+        checks = [c for c in rules[key] if c["rule"] == "Back-to-back first-round picks"]
+        assert all(set(c) == {"rule", "status", "detail", "source"} for c in checks)
+        assert [(c["status"], c["detail"]) for c in checks] == [(f["status"], f["detail"]) for f in found or []]
+    return rules["stepien"]
+
+
+@pytest.mark.parametrize(
+    "team, sent, expected",
+    [
+        ("DET", ["DET_2028_1st", "DET_2029_1st"], [("fail", [2028, 2029])]),
+        # IND has already traded its 2029 first.
+        ("IND", ["IND_2028_1st"], [("fail", [2028, 2029])]),
+        ("DET", ["DET_2028_1st", "DET_2029_1st", "DET_2030_1st"], [("fail", [2028, 2029]), ("fail", [2029, 2030])]),
+        # ATL's other 2027 first may not convey.
+        ("ATL", ["ATL_2028_1st"], [("undecided", [2027, 2028])]),
+        ("DET", ["DET_2028_1st"], []),
+        ("DET", ["2028_2nd"], []),
+        ("AAA", ["2028_1st_unprotected"], [("unchecked", [])]),
+    ],
+)
+def test_stepien_findings_name_the_years(client, team, sent, expected):
+    found = stepien(client, side(team, (ALICE, 20.0), picks=sent), side("CHI", (BOB, 20.0)))
+    assert [(f["status"], f["years"]) for f in found["team_a"]] == expected
+    assert all(set(f) == {"status", "years", "detail"} and f["detail"] for f in found["team_a"])
+    assert found["team_b"] is None  # it sends no picks
+
+
+def test_stepien_findings_in_a_later_season_leave_out_earlier_drafts(client):
+    a = side("IND", (ALICE, 20.0), picks=["IND_2030_1st"])
+    assert [f["years"] for f in stepien(client, a, side("CHI", (BOB, 20.0)))["team_a"]] == [[2029, 2030]]
+    assert stepien(client, a, side("CHI", (BOB, 20.0)), league_year=2030)["team_a"] == []
+
+
+def test_stepien_findings_for_three_teams(client):
+    sides = ring(20.0, 25.0, 40.0)
+    sides[1]["picks"] = [{"id": "DET_2027_1st", "to": "CHI"}]
+    sides[2]["picks"] = [{"id": f"CHI_{y}_1st", "to": "OKC"} for y in (2030, 2031)]
+    found = stepien(client, *sides)
+    assert list(found) == ["team_a", "team_b", "team_c"]
+    assert found["team_a"] is None and found["team_b"] == []
+    assert [(f["status"], f["years"]) for f in found["team_c"]] == [("fail", [2030, 2031])]
+
+
 # --- /api/analyze: suggestions a client can apply -----------------------------------------
 
 

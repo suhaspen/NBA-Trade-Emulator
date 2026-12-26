@@ -49,7 +49,7 @@ export function rosterTags(p: RosterPlayer): Tag[] {
 }
 
 /** 2027-01-06 as Jan 6, 2027, whatever the time zone. */
-function dayName(iso: string): string {
+export function dayName(iso: string): string {
   return new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",

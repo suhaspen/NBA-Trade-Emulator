@@ -96,9 +96,18 @@ export type PickOption = PickFacts & { trade_value: number };
 /** Held, but the league does not allow it to be traded. The API refuses a trade that includes it. */
 export type FrozenPick = PickFacts & { status: "frozen" };
 
+type PicksAnswer = {
+  picks: PickOption[];
+  frozen: FrozenPick[];
+  /** Drafts whose firsts are tracked for this team. Empty when they are not on file, which does not mean it has none. */
+  drafts: number[];
+  /** The day pick ownership was checked (YYYY-MM-DD) */
+  as_of: string;
+};
+
 export async function getPicks(leagueYear: number, team: string) {
-  return json<{ picks: PickOption[]; frozen?: FrozenPick[] }>(
-    await fetch(`/api/picks?${new URLSearchParams({ league_year: String(leagueYear), team })}`)
+  return json<PicksAnswer>(
+    await fetch(`/api/picks?${new URLSearchParams({ league_year: String(leagueYear), team })}`, { signal: AbortSignal.timeout(15_000) })
   );
 }
 
@@ -179,11 +188,16 @@ export type RuleCheck = {
   source: string;
 };
 
+/** Two drafts in a row that a team would or may be left without a first in. */
+export type StepienFinding = { status: "fail" | "undecided" | "unchecked"; years: number[]; detail: string };
+
 export type TradeRules = {
   /** Salary and every other rule together */
   status: "allowed" | "conditional" | "undecided" | "not_allowed";
   trade_date: string;
   general: RuleCheck[];
+  /** The back-to-back firsts rule by team. null for a team that sends no picks, empty when its picks leave no new gap */
+  stepien?: Record<TeamKey, StepienFinding[] | null>;
 } & Record<TeamKey, RuleCheck[]>;
 
 /** Prefix of one team's fields in the result: team_a, team_b, team_c and so on. */
