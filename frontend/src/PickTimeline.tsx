@@ -99,11 +99,12 @@ export function PickTimeline(props: Props) {
               {year}
             </h3>
             <ul className="lg:contents">
-              {rows.map(({ team, lines, row }) => (
+              {rows.map(({ team, lines, onFile, row }) => (
                 <Fragment key={team.id}>
                   <YearCell {...props} team={team} year={year} lines={lines} style={at(row, i + 2)} />
                   {lines.map(
                     (line, n) =>
+                      onFile &&
                       line.year === year && (
                         <li key={n} className={`pb-3 max-lg:pl-14 lg:px-1 ${PLACED}`} style={at(row + 1 + n, ACROSS)}>
                           <Result line={line} team={team.label} old={check.state === "old"} />

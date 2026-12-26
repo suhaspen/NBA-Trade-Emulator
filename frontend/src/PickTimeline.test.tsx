@@ -79,7 +79,11 @@ test("conditions are said in words, and a frozen pick cannot be sent", async () 
 
 test("a failed load never reads as no picks, and can be tried again", async () => {
   respond = (team) => (team === "OKC" ? new Response("", { status: 500 }) : Response.json(answer(team)));
-  await open([{ ...emptyTeam(0, "OKC"), pickIds: ["OKC_2028"] }, emptyTeam(1, "DEN")]);
+  await open([{ ...emptyTeam(0, "OKC"), pickIds: ["OKC_2028"] }, emptyTeam(1, "DEN")], {
+    state: "current",
+    findings: { OKC: [{ status: "fail", years: [2028, 2029], detail: "OKC has a gap." }] },
+  });
+  expect(page.textContent!.match(/OKC has a gap/g)).toHaveLength(1);
   expect(page.textContent).toContain("The OKC picks did not load.");
   // DEN has none in 2030, unless that is the one OKC sends.
   expect(page.textContent).not.toMatch(/No first(?!”)/);
