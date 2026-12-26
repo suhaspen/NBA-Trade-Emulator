@@ -37,10 +37,22 @@ export type ExceptionType = {
 
 export type TeamCap = {
   available: boolean;
+  /** null for a season whose aprons are not published */
+  first_apron_mm?: number | null;
+  second_apron_mm?: number | null;
   first_apron_room_mm?: number;
   hard_cap?: "first" | "second" | null;
   cap_room_mm?: number | null;
-  exceptions?: Array<{ kind: string; amount_mm: number; prior_season: boolean; note: string }>;
+  exceptions?: Array<{
+    kind: string;
+    amount_mm: number;
+    prior_season: boolean;
+    note: string;
+    /** Stays the same as the amount changes. Send it to /api/analyze to see which exception a rule used. */
+    id?: string;
+    /** Last day to use it (YYYY-MM-DD); null when not known */
+    expires?: string | null;
+  }>;
   standard_players?: number;
   as_of?: string;
   doubts?: string[];
@@ -63,10 +75,29 @@ export type SalaryRule = {
   players: string[];
   salary_mm: number;
   limit_mm: number | null;
+  /** The exception this rests on; null when it used none, or one sent without an id */
+  exception_id?: string | null;
 };
 
+type PickFacts = {
+  id: string;
+  label: string;
+  year?: number;
+  /** null for a swap */
+  round?: number | null;
+  /** NBA codes such as PHX, not the roster's PHO. Several when the source names several; empty for a generic pick */
+  original_teams?: string[];
+  /** Same codes; null for a generic pick, whose owner is not tracked */
+  holder?: string | null;
+  status?: "clear" | "swap" | "uncertain" | "frozen" | "generic";
+  status_reason?: string;
+};
+export type PickOption = PickFacts & { trade_value: number };
+/** Held, but the league does not allow it to be traded. The API refuses a trade that includes it. */
+export type FrozenPick = PickFacts & { status: "frozen" };
+
 export async function getPicks(leagueYear: number, team: string) {
-  return json<{ picks: Array<{ id: string; label: string; trade_value: number }> }>(
+  return json<{ picks: PickOption[]; frozen?: FrozenPick[] }>(
     await fetch(`/api/picks?${new URLSearchParams({ league_year: String(leagueYear), team })}`)
   );
 }
@@ -112,6 +143,10 @@ export type RosterPlayer = {
   contract_value_score: number;
   /** null when no contract was found; never treat as $0 */
   salary_mm: number | null;
+  /** null when not known */
+  age?: number | null;
+  /** Seasons left, this one included; null when not known, never 0 */
+  contract_years_remaining?: number | null;
   player_id?: number;
   /** On a two-way contract: no cap hit, so no salary to match */
   two_way?: boolean;
@@ -152,11 +187,30 @@ export type TradeRules = {
 /** Prefix of one team's fields in the result: team_a, team_b, team_c and so on. */
 export type TeamKey = `team_${string}`;
 
+/**
+ * Salary counted against the aprons, $M, before any trade bonus. null when the apron room, a player's salary or
+ * the apron itself is unknown. When "after" is null, the tier is not certain either, assumed or not.
+ */
+type ApronFields = {
+  [K in `${TeamKey}_apron_before_mm` | `${TeamKey}_apron_after_mm`]?: number | null;
+} & {
+  /** True when the team was placed below the first apron only because no apron room was sent */
+  [K in `${TeamKey}_tier_assumed`]?: boolean;
+};
+
+export type BalanceSuggestion = {
+  category: string;
+  title: string;
+  detail: string;
+  /** Set when the idea names exact picks: add them to what `from` sends, going to `to` (team labels). */
+  action?: { kind: "add_picks"; from: string; to: string; pick_ids: string[] };
+};
+
 /** Loosely typed API response */
 export type AnalysisResult = {
   teams: Array<{ key: TeamKey; label: string }>;
   profiles: Array<Record<string, unknown>>;
-  salary: Record<string, unknown>;
+  salary: Record<string, unknown> & ApronFields;
   trade_rules: TradeRules;
   trade_value: Record<string, unknown>;
   charts: {
@@ -169,7 +223,7 @@ export type AnalysisResult = {
   };
   verdict: Record<string, unknown>;
   verdict_ml?: Record<string, unknown> | null;
-  balance_suggestions?: Array<{ category: string; title: string; detail: string }>;
+  balance_suggestions?: BalanceSuggestion[];
   meta?: Record<string, unknown>;
 };
 
