@@ -21,6 +21,8 @@ At K minutes the observed value and the replacement value count equally.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pandas as pd
 
 # Minutes-weighted averages of players under 500 minutes in the 2025-26 snapshot. Someone
@@ -73,3 +75,21 @@ def require_value_columns(df: pd.DataFrame) -> None:
             f"Player data is missing {', '.join(missing)}. Older files stored net rating as "
             "'bpm' and PIE x 40 as 'vorp'; rebuild with fetch_nba_league_stats.py."
         )
+
+
+def absent_players(players: pd.DataFrame, players_path: str | Path) -> pd.DataFrame:
+    """
+    Players under contract who have not played this season, from absent_players.csv.
+
+    Their stats are last season's, so ``games_played`` is cut to the same share of the games
+    teams have played so far. A full season would otherwise outweigh everyone else's
+    part-season. Anyone who has since appeared in ``players`` is left out.
+    """
+    path = Path(players_path).with_name("absent_players.csv")
+    if not path.is_file():
+        return pd.DataFrame(columns=["player_id", "stats_season", "contract_type"])
+    out = pd.read_csv(path)
+    out = out[~out["player_id"].isin(players["player_id"])].reset_index(drop=True)
+    team_games = float(players.groupby("team")["games_played"].max().median())
+    out["games_played"] = (out["games_played"] * min(team_games / 82.0, 1.0)).round(1)
+    return out
