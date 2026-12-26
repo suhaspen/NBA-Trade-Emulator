@@ -78,3 +78,6 @@ frontend/.vite/
 # Docker local state (optional)
 # =========================
 docker-compose.override.yml
+
+# NBA.com data is for private use only: never commit it
+data/nba_com/
