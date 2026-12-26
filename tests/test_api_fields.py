@@ -215,6 +215,94 @@ def test_unknown_salary_hides_the_position_after_for_both_teams_it_touches(clien
     assert apron(out, "c") == (pytest.approx(FIRST - 15), pytest.approx(FIRST - 30), False)
 
 
+@pytest.mark.parametrize("year, expected", [(2027, APRONS_MM[2027]), (2030, (None, None))])
+def test_analyze_sends_the_aprons_only_when_published(client, year, expected):
+    salary = analyze(client, request(side("AAA", (ALICE,)), side("BBB", (BOB,)), league_year=year))["salary"]
+    assert (salary["first_apron_mm"], salary["second_apron_mm"]) == expected
+
+
+@pytest.mark.parametrize(
+    "extra, chosen",
+    [
+        ({"salary_bracket": "auto"}, False),
+        ({"salary_bracket": "auto", "first_apron_room_mm": 20}, False),
+        ({"salary_bracket": "below_first_apron"}, True),
+        ({"salary_bracket": "second_apron", "first_apron_room_mm": 20}, True),
+        # Left out, the tier is below the first apron and is not worked out from the room.
+        ({}, True),
+        ({"first_apron_room_mm": -50}, True),
+    ],
+)
+def test_tier_chosen_by_hand(client, minimal_pool_df, extra, chosen):
+    body = request(side("AAA", (ALICE,), **extra), side("BBB", (BOB,), salary_bracket="auto"))
+    direct = trade_logic.analyze_trade(minimal_pool_df, body["team_a"], body["team_b"], league_year=2027)
+    for salary in (analyze(client, body)["salary"], direct["salary"]):
+        assert (salary["team_a_tier_chosen"], salary["team_b_tier_chosen"]) == (chosen, False)
+
+
+# --- /api/analyze: hard caps --------------------------------------------------------------
+
+STANDARD = ([(ALICE, 40.0)], 35.0, "standard_tpe")
+EXPANDED = ([(ALICE, 20.0)], 25.0, "expanded_tpe")
+AGGREGATED = ([(ALICE, 20.0), (CARL, 20.0)], 35.0, "aggregated_tpe")
+TOO_MUCH = ([(CARL, 8.0)], 90.0, "over_limit")
+CASH = {"cash": [{"amount_mm": 1.0}]}
+
+
+def hard_caps(out, key="a"):
+    return tuple(out["salary"][f"team_{key}_hard_cap_{when}"] for when in ("before", "after"))
+
+
+@pytest.mark.parametrize(
+    "trade, extra, expected",
+    [
+        (STANDARD, {}, (None, None)),
+        (STANDARD, {"hard_cap": "first"}, ("first", "first")),
+        (STANDARD, {"hard_cap": "second"}, ("second", "second")),
+        (EXPANDED, {}, (None, "first")),
+        (AGGREGATED, {}, (None, "second")),
+        (STANDARD, CASH, (None, "second")),
+        # The strictest wins, wherever it comes from.
+        (EXPANDED, {"hard_cap": "second"}, ("second", "first")),
+        (AGGREGATED, {"hard_cap": "first"}, ("first", "first")),
+        (EXPANDED, CASH, (None, "first")),
+        (STANDARD, {"hard_cap": "first", **CASH}, ("first", "first")),
+        # A team over the second apron cannot send cash, so sending it sets no cap.
+        (STANDARD, {"salary_bracket": "second_apron", **CASH}, (None, None)),
+        # A trade that breaks the salary rules relies on none of them.
+        (TOO_MUCH, {}, (None, None)),
+        (TOO_MUCH, {"hard_cap": "second"}, ("second", "second")),
+    ],
+)
+def test_hard_cap_before_and_after(client, trade, extra, expected):
+    sent, incoming, rule = trade
+    out = analyze(client, request(side("AAA", *sent, **extra), side("BBB", (BOB, incoming))))
+    assert [r["id"] for r in out["salary"]["team_a_rules"]] == [rule]
+    assert hard_caps(out) == expected
+    # The team receiving the cash is not capped by it.
+    assert hard_caps(out, "b")[0] is None
+    if trade is STANDARD:
+        assert hard_caps(out, "b")[1] == "first"  # it takes back 40 for 35
+
+
+def test_hard_cap_the_trade_would_break_is_still_named(client):
+    a = side("AAA", (CARL, 8.0), first_apron_room_mm=10, hard_cap="first")
+    out = analyze(client, request(a, side("BBB", (BOB, 35.0))))
+    assert [r["id"] for r in out["salary"]["team_a_rules"]] == ["hard_cap"]
+    assert hard_caps(out) == ("first", "first")
+
+
+@pytest.mark.parametrize(
+    "extra, expected",
+    [({}, (None, None)), ({"hard_cap": "first"}, ("first", "first")), (CASH, (None, "second"))],
+)
+def test_hard_cap_after_with_an_unknown_salary_is_only_what_is_known(client, minimal_pool_df, extra, expected):
+    minimal_pool_df.loc[minimal_pool_df["player_id"] == ALICE, "salary_mm"] = float("nan")
+    out = analyze(client, request(side("AAA", (ALICE,), **extra), side("BBB", (BOB, 35.0))))
+    assert out["salary"]["team_a_rules"] == []
+    assert hard_caps(out) == expected
+
+
 # --- /api/analyze: which exception a rule used --------------------------------------------
 
 

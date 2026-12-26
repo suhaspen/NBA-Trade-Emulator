@@ -1,13 +1,36 @@
 import type { SalaryRule } from "./api";
+import { apronText, type ApronScale } from "./apron";
+import { ApronLadder } from "./ApronLadder";
 import { millions, salaryTotal, type TeamResult } from "./results";
 
-/** Each team's salary answer, with a bar for every rule that has a limit. */
-export function SalaryCheck({ teams, colors, disclaimer }: { teams: TeamResult[]; colors: Record<string, string>; disclaimer: string }) {
+/** Where the trade leaves each team against the aprons, then its salary answer, with a bar for every rule that has a limit. */
+export function SalaryCheck({
+  teams,
+  colors,
+  aprons,
+  disclaimer,
+}: {
+  teams: TeamResult[];
+  colors: Record<string, string>;
+  /** null for a season whose aprons are not published. */
+  aprons: ApronScale | null;
+  disclaimer: string;
+}) {
   // One scale for every bar, so that lengths can be compared across teams.
   const scale = 1.12 * Math.max(...teams.flatMap((t) => t.rules.flatMap((r) => [r.salary_mm, r.limit_mm ?? 0])), 1);
   return (
     <section>
       <h2 className="heading">Salary</h2>
+      {aprons ? (
+        <>
+          <ApronLadder teams={teams} colors={colors} scale={aprons} />
+          <p className="mt-3 max-w-prose text-sm text-muted">
+            Salary counted against the aprons, before any trade bonus. The scale is the same for every team and does not start at $0.
+          </p>
+        </>
+      ) : (
+        <p className="mt-3 text-ink2">The aprons for this season are not published, so there is nothing to place the teams against.</p>
+      )}
       <div className="mt-6 grid gap-x-16 gap-y-10 lg:grid-cols-2">
         {teams.map((t) => (
           <div key={t.key}>
@@ -15,6 +38,7 @@ export function SalaryCheck({ teams, colors, disclaimer }: { teams: TeamResult[]
               {t.label} {t.salaryOk === null ? "can't be decided" : t.salaryOk ? "passes" : "fails"}
             </h3>
             <p className="mt-2 text-ink2">
+              {aprons && `${apronText(t.label, t.apron, t.unknown.length > 0 ? t.unknown : [...t.sendsUnknown, ...t.getsUnknown])} `}
               Sends {salaryTotal(t.sendsMm, t.sendsUnknown)} and gets {salaryTotal(t.getsMm, t.getsUnknown)}.
               {t.sendsUnknown.length + t.getsUnknown.length > 0 &&
                 ` No salary on file for ${[...t.sendsUnknown, ...t.getsUnknown].join(", ")}.`}
