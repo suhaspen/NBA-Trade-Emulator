@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 
 from ml import player_impact as pi
-from trade_logic import GROWTH_ENDS_AT, VALUE_CURVE, load_player_pool
+from trade_logic import GROWTH_ENDS_AT, SCORING_CREDIT, VALUE_CURVE, load_player_pool, scoring_credit
 from value_stats import MINIMUM_CONTRACT_IMPACT, impact_for_minutes, worth_mm
 
 
@@ -69,3 +69,21 @@ def test_published_test_favours_impact():
     test = json.loads(pi.TEST_JSON.read_text())["test"]
     for measure in ("player_correlation", "team_correlation"):
         assert test["impact"][measure] > test["old_score_without_points"][measure]
+
+
+def test_scoring_credit_follows_points_per_minute_and_fades_with_few_minutes():
+    df = pd.DataFrame({"pts": [30.0, 10.0, 30.0], "min_per_game": [36.0, 36.0, 36.0]})
+    regular, low, brief = scoring_credit(df, pd.Series([3000.0, 3000.0, 36.0]))
+    assert regular == pytest.approx(10 * SCORING_CREDIT, rel=0.15)
+    assert low == pytest.approx(-10 * SCORING_CREDIT, rel=0.15)
+    assert 0 < brief < regular / 5
+
+
+def test_scoring_credit_is_zero_without_points_or_minutes():
+    assert (scoring_credit(pd.DataFrame({"min_per_game": [30.0, 20.0]}), pd.Series([900.0, 600.0])) == 0).all()
+    assert (scoring_credit(pd.DataFrame({"pts": [0.0]}), pd.Series([0.0])) == 0).all()
+
+
+def test_steals_alone_do_not_put_a_low_scorer_near_the_top():
+    pool = load_player_pool().set_index("player_name")["trade_value_score"].rank(ascending=False)
+    assert pool["Dyson Daniels"] > 20

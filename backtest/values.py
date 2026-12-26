@@ -32,7 +32,7 @@ from history.nba_pie import load
 from history.sources import IDS_CSV, RAPTOR_CSV, ROOT
 from ml.forecast_current import with_snapshot
 from ml.pie_bridge import METRICS_JSON, estimated_history
-from ml.player_impact import DECAY, DEFENSE_SHARE, PART_SEASON_DECAY, PRIOR_MINUTES, low_minutes_level, weighted_impact
+from ml.player_impact import DECAY, DEFENSE_SHARE, PART_SEASON_DECAY, PRIOR_MINUTES, STEALS_SHARE, low_minutes_level, weighted_impact
 from salary_data import normalize_name, split_suffix
 
 OUT_JSON = ROOT / "artifacts" / "real_trade_values.json"
@@ -54,7 +54,7 @@ def stats_season(trade: dict) -> int:
 
 def scored_pool(contracts: pd.DataFrame, stats: pd.DataFrame, curve: float) -> pd.Series:
     """Every player's trade value with the given curve, by name."""
-    df = contracts.merge(stats.drop(columns="player_name"), on="player_id").assign(pts=0.0, ast=0.0, reb=0.0)
+    df = contracts.merge(stats.drop(columns="player_name"), on="player_id").assign(ast=0.0, reb=0.0)
     ratings, app_ratings = df["impact"], trade_logic._impact_by_player
     trade_logic._impact_by_player, base = lambda d: ratings, trade_logic.VALUE_CURVE
     trade_logic.VALUE_CURVE = curve
@@ -63,6 +63,15 @@ def scored_pool(contracts: pd.DataFrame, stats: pd.DataFrame, curve: float) -> p
     finally:
         trade_logic._impact_by_player, trade_logic.VALUE_CURVE = app_ratings, base
     return out.assign(key=out["player_name"].map(_key)).drop_duplicates("key").set_index("key")["trade_value_score"]
+
+
+def scoring(first: pd.DataFrame, now: pd.DataFrame) -> pd.DataFrame:
+    """Points per minute by player and season. 2024-25 has none on file, so it borrows 2025-26's."""
+    rates = [
+        df[["player_id"]].assign(per_minute=df["pts"] / df["min_per_game"].clip(lower=1.0), season=season)
+        for season, df in ((2025, first), (2026, first), (2027, now))
+    ]
+    return pd.concat(rates).drop_duplicates(["player_id", "season"])
 
 
 def pick_value(pick: dict, next_draft: int) -> float:
@@ -106,6 +115,7 @@ def main() -> None:
         int(raptor["season"].max()),
         load_defense(),
         DEFENSE_SHARE,
+        STEALS_SHARE,
     )
     level = low_minutes_level(est)
     in_progress = weighted_impact(est, level, PART_SEASON_DECAY, PRIOR_MINUTES)
@@ -115,6 +125,9 @@ def main() -> None:
     )
 
     first = _git_csv(data["player_data"]["2026"])
+    stats = stats.merge(scoring(first, now), on=["player_id", "season"], how="left")
+    league = stats.groupby("season")["per_minute"].transform("median")
+    stats["pts"] = stats["per_minute"].fillna(league) * stats["min_per_game"]
     absent = pd.read_csv(ROOT / "data" / "absent_players.csv")
     second = pd.concat([now[CONTRACT], absent[CONTRACT]]).drop_duplicates("player_id")
     # Players without a 2026-27 contract still need a score; an unknown salary counts as a fair one.

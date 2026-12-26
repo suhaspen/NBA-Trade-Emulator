@@ -57,6 +57,8 @@ DEFENSE_STEPS = [
     (FIRST_SEASON["defend"], [c.lower() for c in BOX + SHOTS]),
     (FIRST_SEASON["hustle"], [c.lower() for c in BOX + SHOTS + HUSTLE]),
 ]
+# RAPTOR rewards these far more than teams or fans do.
+STEALS = ("stl", "deflections")
 MIN_TRAINING_SEASONS = 3
 # RAPTOR used box scores alone before 2000-01, so leaving those seasons out is worth trying.
 FIRST_SEASONS = (1997, 2001)
@@ -171,12 +173,14 @@ def estimated_history(
     fit_through: int,
     defense: pd.DataFrame,
     defense_share: float = 1.0,
+    steals_share: float = 1.0,
 ) -> pd.DataFrame:
     """The aging model's input table, built from NBA.com stats alone.
 
     Ratings are estimates fitted on seasons to ``fit_through``, so estimates for later
     seasons never saw the ratings they replace. Minutes are regular season only. Below 1.0,
-    ``defense_share`` mixes in the estimate made without defensive stats.
+    ``defense_share`` mixes in the estimate made without defensive stats, and ``steals_share``
+    mixes in, within the defensive part, the estimate made without steals and deflections.
     """
     cols = FEATURE_SETS[chosen["features"]]
     known = training_rows(pie, raptor, ids, defense)
@@ -187,7 +191,12 @@ def estimated_history(
         for first, extra in steps_for(fit_through):
             rows, use = known[known["season"] >= first].assign(target=lambda d: d[rating]), cols + extra
             now = out["season"] >= first
-            out.loc[now, rating] = fit(chosen["model"], rows, use).predict(out.loc[now, use])
+            estimate = fit(chosen["model"], rows, use).predict(out.loc[now, use])
+            if steals_share < 1:
+                fewer = [c for c in use if c not in STEALS]
+                without_steals = fit(chosen["model"], rows, fewer).predict(out.loc[now, fewer])
+                estimate = steals_share * estimate + (1 - steals_share) * without_steals
+            out.loc[now, rating] = estimate
         if defense_share < 1:
             without = fit(chosen["model"], known.assign(target=known[rating]), cols).predict(out[cols])
             out[rating] = defense_share * out[rating] + (1 - defense_share) * without

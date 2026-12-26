@@ -60,6 +60,10 @@ MAX_CONTRACT_PENALTY = 0.25
 # Value rises faster than talent: teams pay far more for one star than for several role players,
 # and give bench players away for little. Chosen with PICK_SCALE on real trades, see backtest/values.py.
 VALUE_CURVE = 2.5
+# Impact points per point scored above average per 36 minutes. The impact estimate gives scoring little
+# credit beyond PIE, and well-known scorers sat far below where expert lists and a fan's picks between 30 pairs of players put them.
+# A judgement call: past seasons have no points on file, so it cannot be tested on what came next.
+SCORING_CREDIT, SCORING_PRIOR_MINUTES = 0.1, 300.0
 
 RADAR_LABELS = [
     "Scoring",
@@ -116,6 +120,20 @@ def _impact_by_player(df: pd.DataFrame) -> pd.Series:
         return pd.Series(np.nan, index=df.index)
     ratings = pd.read_csv(path).set_index("player_id")["impact"]
     return pd.to_numeric(df["player_id"], errors="coerce").map(ratings)
+
+
+def scoring_credit(df: pd.DataFrame, minutes: pd.Series) -> pd.Series:
+    """Impact points added for scoring more than average per 36 minutes, or taken off for less.
+
+    Teams and fans pay for scoring beyond what the impact estimate gives it. Averages over few
+    minutes are pulled toward the league's.
+    """
+    per_36 = _safe_series(df, "pts") / _safe_series(df, "min_per_game").clip(lower=1.0) * 36.0
+    played = minutes.fillna(0.0)
+    if played.sum() <= 0:
+        return pd.Series(0.0, index=df.index)
+    above = per_36.fillna(0.0) - float(np.average(per_36.fillna(0.0), weights=played))
+    return SCORING_CREDIT * above * played / (played + SCORING_PRIOR_MINUTES)
 
 
 def load_forecasts() -> pd.DataFrame | None:
@@ -192,7 +210,8 @@ def enrich_player_pool(raw: pd.DataFrame) -> pd.DataFrame:
         + ROUGH_IMPACT["net_rating_adj"] * df["net_rating_adj"]
     )
     df["impact"] = _impact_by_player(df).fillna(rough)
-    df["worth_mm"] = worth_mm(df["impact"], _safe_series(df, "min_per_game"), df["salary_mm"])
+    rating = df["impact"] + scoring_credit(df, minutes)
+    df["worth_mm"] = worth_mm(rating, _safe_series(df, "min_per_game"), df["salary_mm"])
     # Part-season pay below the minimum is priced as a minimum deal. Unknown salaries stay
     # NaN here and take the pool median below, i.e. a neutral contract.
     surplus = df["worth_mm"] - df["salary_mm"].clip(lower=MINIMUM_SALARY_MM)
@@ -206,7 +225,7 @@ def enrich_player_pool(raw: pd.DataFrame) -> pd.DataFrame:
         return (s - lo) / (hi - lo)
 
     # On-court value vs contract / durability — reported separately + blended
-    role_impact = impact_for_minutes(df["impact"], _safe_series(df, "min_per_game"))
+    role_impact = impact_for_minutes(rating, _safe_series(df, "min_per_game"))
     talent_comp = _norm(role_impact)
     tmax = float(talent_comp.max()) or 1.0
     df["talent_score"] = (100.0 * talent_comp / tmax).clip(0, 100)
