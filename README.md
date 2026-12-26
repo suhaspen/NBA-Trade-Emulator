@@ -17,6 +17,7 @@ is a within-season regression, not a forecasting system. See [Limitations](#limi
 webapp.py                    FastAPI app: 10 routes, pool caching, dependency injection
 trade_logic.py               Pool enrichment, player resolution, analyze_trade()
 cba_rules.py                 Salary matching by apron tier
+cap_sheet.py                 Each team's apron room, hard cap and exceptions, for the trade form
 picks.py                     Draft picks: who holds which first, expiry, future-year discount
 season_utils.py              Calendar to NBA season id / league year
 value_stats.py               NBA.com value stats and the small-sample adjustment
@@ -29,10 +30,10 @@ ml/aging_model.py            Offline experiment: forecast ratings 1 to 3 seasons
 ml/pie_bridge.py             Offline experiment: estimate RAPTOR from the app's stats
 ml/forecast_current.py       Offline experiment: forecasts for current players
 ml/train_predict_pie.py      Offline training; writes scores CSV, metrics JSON, joblib
-tests/                       163 pytest cases across 13 files
+tests/                       pytest suite
 frontend/                    React + Vite UI (built to frontend/dist)
 data/                        players.csv, unknown_salaries.csv, season.json, ml_player_scores.csv,
-                             player_forecasts.csv
+                             player_forecasts.csv, team_caps.csv, trade_exceptions.csv
 artifacts/                   ml_metrics.json, ml_pie_model.joblib
 scripts/experimental/        Archived notebook exports; nothing imports them
 .github/workflows/ci.yml     Three CI jobs: backend, frontend, docker
@@ -105,7 +106,8 @@ cap charge, as $2.3M, so part-season and two-way pay does not look like a huge b
 ### Salary matching
 
 A team's outgoing salary limits what it can take back. The tier is the team's position
-**after** the trade, and you choose it; the app does not have team payrolls.
+**after** the trade. The app works it out from the team's room under the first apron, or you can
+choose it.
 
 | Tier | Most it can take back |
 |---|---|
@@ -133,8 +135,16 @@ and the app looks for a way to fit every incoming player:
 | Minimum contract (ticked per player) | Any one- or two-year minimum deal | Any |
 
 One player cannot be split across exceptions. Each team's verdict lists the rules it rests on
-(`salary.team_a_rules`), with a source and any hard cap that using the rule triggers. The app
-does not know which exceptions a team really has.
+(`salary.team_a_rules`), with a source and any hard cap that using the rule triggers. 
+
+**Cap sheet.** For 2026-27 the form starts with each team's apron room, hard cap, cap room and
+exceptions, from two files kept by hand: `data/team_caps.csv` and `data/trade_exceptions.csv`. A
+team that would end over its hard cap fails, whatever exception it uses. The figures are public
+estimates by [jjnba.com](https://jjnba.com/), licensed
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); one row and one amount come from
+elsewhere, as their `source` or `check` column says, and amounts were converted to $M. To update a
+team after a trade, edit its rows and `as_of`. Expired exceptions drop out by themselves, and
+`check` marks rows where sources disagree.
 
 Sources: [NBA/NBPA CBA key points](https://s3.documentcloud.org/documents/23796130/nba-cba-keypoints.pdf),
 [The CBA Guide on traded player exceptions](https://cbaguide.com/transactions/trades/tpe/),
@@ -346,9 +356,9 @@ NBA.com limits its stats to news or private, non-commercial use, so the download
 Data holes and inaccuracies are tracked in [DATA_GAPS.md](DATA_GAPS.md).
 
 
-- The salary check relies on the tier, cap room and exceptions you enter. It has no team cap
-  sheets, so it cannot tell whether they are real or whether a trade breaks a hard cap. It does
-  not check contract length limits on exceptions, BYC, sign-and-trade restrictions or trades
+- The salary check relies on the apron room, cap room and exceptions entered. The cap sheet that
+  fills them in holds public estimates from one day, so check it before relying on a close result.
+  The app does not check contract length limits on exceptions, BYC, sign-and-trade restrictions or trades
   with three or more teams.
 - It checks salary rules only: not no-trade clauses, recently signed players, roster limits or
   pick rules. `backtest/README.md` measures what this gets right and wrong on real trades.

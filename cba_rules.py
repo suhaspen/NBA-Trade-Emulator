@@ -16,7 +16,7 @@ each one relies on.
 
 A team's tier is its position *after* the trade. The caller chooses it, and enters any cap
 room and exceptions. Not checked: whether the team really has them, contract length limits
-on the mid-level, room and bi-annual exceptions, payroll against a hard cap, trade
+on the mid-level, room and bi-annual exceptions, trade
 exceptions created by a sign-and-trade (barred over the second apron), base year compensation.
 
 Sources:
@@ -30,7 +30,7 @@ Sources:
 from __future__ import annotations
 
 from collections.abc import Collection, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 CUSHION_MM = 0.25
 _EPS = 1e-6
@@ -39,6 +39,11 @@ _MAX_DEAD_ENDS = 50_000
 
 # "E" above, keyed by the calendar year the season ends. It moves with the salary cap.
 EXPANDED_TPE_MM = {2026: 8.527, 2027: 9.096}
+
+# First and second apron, same key.
+# 2025-26 and 2026-27: the salary cap articles above and
+# https://www.hoopsrumors.com/2026/07/nba-teams-with-hard-caps-for-2026-27.html
+APRONS_MM = {2026: (195.945, 207.824), 2027: (209.015, 221.686)}
 
 
 @dataclass(frozen=True)
@@ -167,6 +172,11 @@ RULES: dict[str, Rule] = {
         "Incoming salary does not fit the outgoing salary, cap room or exceptions entered.",
         _TPE_SOURCE,
     ),
+    "hard_cap": Rule(
+        "Hard cap exceeded",
+        "This team has already used a move that bars it from ending any day this season over that apron.",
+        f"{_HR}/2026/07/nba-teams-with-hard-caps-for-2026-27.html",
+    ),
     "no_combining": Rule(
         "No combining salaries over the second apron",
         "Each incoming player must fit under one outgoing player's salary.",
@@ -227,13 +237,40 @@ def get_band(key: str | None) -> SalaryBand:
     return BRACKETS.get(key or "", BRACKETS["below_first_apron"])
 
 
-def _nearest_year(by_year: dict[int, float], league_year: int) -> float:
+def _nearest_year[T](by_year: dict[int, T], league_year: int) -> T:
     return by_year[min(by_year, key=lambda y: abs(y - league_year))]
 
 
 def expanded_tpe_mm(league_year: int) -> float:
     """Seasonal allowance; years without a published figure use the nearest known one."""
     return _nearest_year(EXPANDED_TPE_MM, league_year)
+
+
+def first_apron_mm(league_year: int) -> float:
+    return _nearest_year(APRONS_MM, league_year)[0]
+
+
+def _apron_gap_mm(league_year: int) -> float:
+    first, second = _nearest_year(APRONS_MM, league_year)
+    return second - first
+
+
+def tier_after(first_apron_room_mm: float, added_mm: float, league_year: int) -> str:
+    """Tier once a trade adds ``added_mm`` of salary, from the room under the first apron before it."""
+    room = first_apron_room_mm - added_mm
+    if room >= -_EPS:
+        return "below_first_apron"
+    return "first_apron" if room >= -_apron_gap_mm(league_year) - _EPS else "second_apron"
+
+
+def apply_hard_cap(
+    check: SideCheck, incoming: int, added_mm: float, first_apron_room_mm: float, hard_cap: str, league_year: int
+) -> SideCheck:
+    """Fail a side that would end over the apron it is hard-capped at, whatever rule it used."""
+    room = first_apron_room_mm + (_apron_gap_mm(league_year) if hard_cap == "second" else 0.0)
+    if added_mm <= max(room, 0.0) + _EPS:
+        return check
+    return replace(check, ok=False, routes=(Route("hard_cap", tuple(range(incoming)), added_mm, max(room, 0.0)),))
 
 
 def make_exception(
@@ -354,7 +391,7 @@ def check_side(
     needs = [incoming[i] for i in todo]
 
     def result(ok: bool, routes: list[Route], blocked: bool = False) -> SideCheck:
-        return SideCheck(ok, limit, band, blocked, tuple(routes), tuple(notes))
+        return SideCheck(ok, limit, band, blocked, tuple(routes), tuple(dict.fromkeys(notes)))
 
     def attempt(buckets: list[tuple[str, float]]) -> list[Route] | None:
         """Fit everyone into (rule, capacity) buckets; "match" is outgoing salary."""
