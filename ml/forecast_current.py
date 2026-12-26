@@ -19,6 +19,7 @@ import json
 import numpy as np
 import pandas as pd
 
+from history.nba_defense import load as load_defense
 from history.nba_pie import load
 from history.sources import IDS_CSV, RAPTOR_CSV, ROOT
 from ml.aging_model import (
@@ -114,7 +115,7 @@ def main() -> None:
     if season - 1 not in set(pie["season"]):
         raise SystemExit(f"The season before {season} is missing: run python -m history.nba_pie")
 
-    inputs = estimated_history(pie, raptor, ids, chosen, fit_through=last_real)
+    inputs = estimated_history(pie, raptor, ids, chosen, fit_through=last_real, defense=load_defense())
     history = load_history()
     prior = low_minutes_average(inputs)
     since_pie = history[history["season"] >= inputs["season"].min()]

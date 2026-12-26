@@ -22,10 +22,11 @@ import json
 import numpy as np
 import pandas as pd
 
+from history.nba_defense import load as load_defense
 from history.nba_pie import load
 from history.sources import IDS_CSV, RAPTOR_CSV, ROOT
 from ml.pie_bridge import METRICS_JSON, estimated_history
-from ml.player_impact import DECAY, PRIOR_MINUTES, low_minutes_level, weighted_impact
+from ml.player_impact import DECAY, DEFENSE_SHARE, PRIOR_MINUTES, low_minutes_level, weighted_impact
 from trade_logic import GROWTH_ENDS_AT, GROWTH_PER_YEAR, MAX_GROWTH_YEARS, VALUE_CURVE, age_multiplier
 from value_stats import MINIMUM_CONTRACT_IMPACT, impact_for_minutes
 
@@ -66,7 +67,7 @@ def compare(rows: pd.DataFrame, growth: float) -> dict:
 def main() -> None:
     pie, raptor, ids = load(), pd.read_csv(RAPTOR_CSV), pd.read_csv(IDS_CSV)
     chosen = json.loads(METRICS_JSON.read_text())["chosen"]
-    est = estimated_history(pie, raptor, ids, chosen, int(raptor["season"].max()))
+    est = estimated_history(pie, raptor, ids, chosen, int(raptor["season"].max()), load_defense(), DEFENSE_SHARE)
     est["impact"] = weighted_impact(est, low_minutes_level(est), DECAY, PRIOR_MINUTES)
     rows = est.merge(pie[["nba_id", "season", "games_played", "min_per_game"]], on=["nba_id", "season"])
     rows = add_future_production(rows)

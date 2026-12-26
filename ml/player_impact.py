@@ -22,6 +22,7 @@ import json
 import numpy as np
 import pandas as pd
 
+from history.nba_defense import load as load_defense
 from history.nba_pie import load
 from history.sources import IDS_CSV, RAPTOR_CSV, ROOT
 from ml.aging_model import LAST_TRAIN_SEASON, LAST_VAL_SEASON, MIN_MINUTES
@@ -43,6 +44,10 @@ DECAY = 0.3
 PART_SEASON_DECAY = 0.5
 PART_SEASON_GAMES = 60
 PRIOR_MINUTES = 600.0
+# How much of the estimate comes from the version with defensive stats. All of it predicts the next
+# season best (correlation 0.636, against 0.629 for half and 0.606 for none), but RAPTOR rewards steals heavily,
+# and past half the ranking moves away from expert lists faster than the prediction improves.
+DEFENSE_SHARE = 0.5
 TRIALS = [(a, k) for a in (0.0, 0.3, 0.5, 0.7) for k in (100.0, 300.0, 600.0)]
 
 
@@ -171,9 +176,9 @@ def _z_by_season(rating: pd.Series, season: pd.Series) -> pd.Series:
     return rating.groupby(season).transform(_z)
 
 
-def run_test(pie: pd.DataFrame, raptor: pd.DataFrame, ids: pd.DataFrame, chosen: dict) -> dict:
+def run_test(pie: pd.DataFrame, raptor: pd.DataFrame, ids: pd.DataFrame, chosen: dict, defense: pd.DataFrame) -> dict:
     """Pick the weights on 2013-14 to 2016-17, then compare once on 2017-18 onward."""
-    est = estimated_history(pie, raptor, ids, chosen, LAST_TRAIN_SEASON)
+    est = estimated_history(pie, raptor, ids, chosen, LAST_TRAIN_SEASON, defense, DEFENSE_SHARE)
     est = est[["nba_id", "player_id", "season", "mp", "raptor_total"]]
     rows = est.merge(pie.drop(columns=["player_name"]), on=["nba_id", "season"], validate="one_to_one")
     level = low_minutes_level(rows)
@@ -203,13 +208,14 @@ def run_test(pie: pd.DataFrame, raptor: pd.DataFrame, ids: pd.DataFrame, chosen:
 def main() -> None:
     pie, raptor, ids = load(), pd.read_csv(RAPTOR_CSV), pd.read_csv(IDS_CSV)
     chosen = json.loads(METRICS_JSON.read_text())["chosen"]
-    result = run_test(pie, raptor, ids, chosen)
+    defense = load_defense()
+    result = run_test(pie, raptor, ids, chosen, defense)
     if result["chosen"] != {"decay": DECAY, "prior_minutes": PRIOR_MINUTES}:
         raise SystemExit(f"The test now prefers {result['chosen']}: update DECAY and PRIOR_MINUTES")
 
     pool = pd.read_csv(PLAYERS_CSV)
     season = int(json.loads((ROOT / "data" / "season.json").read_text())["stats_season"][:4]) + 1
-    est = estimated_history(with_snapshot(pie, pool, season), raptor, ids, chosen, int(raptor["season"].max()))
+    est = estimated_history(with_snapshot(pie, pool, season), raptor, ids, chosen, int(raptor["season"].max()), defense, DEFENSE_SHARE)
     # Players yet to appear this season get a row with no minutes, so only their past counts.
     absent = absent_players(pool, PLAYERS_CSV)["player_id"]
     waiting = est[(est["season"] == season - 1) & est["nba_id"].isin(absent)].assign(season=season, mp=0.0)

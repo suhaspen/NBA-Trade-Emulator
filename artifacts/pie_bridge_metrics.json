@@ -100,6 +100,52 @@
       "r2": 0.7195
     }
   },
+  "defense_test": {
+    "raptor_total": {
+      "without": {
+        "mae": 1.2166,
+        "bias": -0.1044,
+        "r2": 0.7208
+      },
+      "steals_blocks_rebounds": {
+        "mae": 1.0765,
+        "bias": -0.0946,
+        "r2": 0.7825
+      },
+      "and_shots_defended": {
+        "mae": 1.0417,
+        "bias": -0.0185,
+        "r2": 0.7937
+      },
+      "and_hustle": {
+        "mae": 0.99,
+        "bias": 0.0002,
+        "r2": 0.8149
+      }
+    },
+    "raptor_defense": {
+      "without": {
+        "mae": 1.1163,
+        "bias": -0.0534,
+        "r2": 0.4215
+      },
+      "steals_blocks_rebounds": {
+        "mae": 0.8226,
+        "bias": -0.0854,
+        "r2": 0.679
+      },
+      "and_shots_defended": {
+        "mae": 0.7359,
+        "bias": -0.0143,
+        "r2": 0.7388
+      },
+      "and_hustle": {
+        "mae": 0.7013,
+        "bias": 0.0,
+        "r2": 0.7616
+      }
+    }
+  },
   "forecast_test": [
     {
       "horizon_seasons": 1,
@@ -110,14 +156,14 @@
         "r2": 0.5368
       },
       "from_estimated_ratings": {
-        "mae": 1.7421,
-        "bias": -0.2573,
-        "r2": 0.4291
+        "mae": 1.6702,
+        "bias": -0.2302,
+        "r2": 0.4706
       },
       "three_season_average_of_estimates": {
-        "mae": 1.7793,
-        "bias": -0.251,
-        "r2": 0.3942
+        "mae": 1.7298,
+        "bias": -0.2573,
+        "r2": 0.4314
       }
     },
     {
@@ -129,14 +175,14 @@
         "r2": 0.4761
       },
       "from_estimated_ratings": {
-        "mae": 1.7784,
-        "bias": -0.2805,
-        "r2": 0.3888
+        "mae": 1.7261,
+        "bias": -0.2312,
+        "r2": 0.4294
       },
       "three_season_average_of_estimates": {
-        "mae": 1.8722,
-        "bias": -0.2519,
-        "r2": 0.3195
+        "mae": 1.8219,
+        "bias": -0.2514,
+        "r2": 0.357
       }
     },
     {
@@ -148,14 +194,14 @@
         "r2": 0.4545
       },
       "from_estimated_ratings": {
-        "mae": 1.8447,
-        "bias": -0.301,
-        "r2": 0.3673
+        "mae": 1.79,
+        "bias": -0.2658,
+        "r2": 0.4095
       },
       "three_season_average_of_estimates": {
-        "mae": 1.9887,
-        "bias": -0.2999,
-        "r2": 0.2543
+        "mae": 1.9349,
+        "bias": -0.2861,
+        "r2": 0.2958
       }
     }
   ]
