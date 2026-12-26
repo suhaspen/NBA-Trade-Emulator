@@ -1,5 +1,6 @@
 import type { ReactNode, Ref } from "react";
 import type { AnalysisResult, RuleCheck } from "./api";
+import { apronScale } from "./apron";
 import { AssetTable } from "./AssetTable";
 import { ComparisonChart } from "./ComparisonChart";
 import { ForecastChart } from "./ForecastChart";
@@ -85,7 +86,12 @@ export function ResultsView({
 
       <RuleList data={data} />
 
-      <SalaryCheck teams={teams} colors={colors} disclaimer={String(data.salary.disclaimer)} />
+      <SalaryCheck
+        teams={teams}
+        colors={colors}
+        aprons={apronScale(data.salary, teams.map((t) => t.apron))}
+        disclaimer={String(data.salary.disclaimer)}
+      />
 
       {compared.series.length > 0 && (
         <div className={`grid gap-x-16 gap-y-12 bg-panel px-4 py-6 max-sm:-mx-4 sm:p-8 ${teams.length > 4 ? "" : "lg:grid-cols-2"}`}>

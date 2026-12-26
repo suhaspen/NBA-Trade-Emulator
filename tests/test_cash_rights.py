@@ -55,7 +55,8 @@ def test_rights_belong_to_real_teams_and_to_no_one_on_a_roster():
 def test_they_change_neither_salary_nor_value(minimal_pool_df):
     plain = run(minimal_pool_df, side("OKC", 101), side("SAS", 202))
     both = run(minimal_pool_df, side("OKC", 101, cash=[(1.5, None)]), side("SAS", 202, rights=[(NEW_RIGHTS, None)]))
-    assert both["salary"] == plain["salary"]
+    # Only the hard cap that comes with sending cash is new.
+    assert both["salary"] == {**plain["salary"], "team_a_hard_cap_after": "second"}
     assert both["trade_value"] == plain["trade_value"]
     assert both["charts"] == plain["charts"]
     assert "not given a trade value" in both["verdict"]["reason"]

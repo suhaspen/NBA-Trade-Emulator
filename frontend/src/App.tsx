@@ -8,6 +8,7 @@ import {
   type AnalysisResult,
   type ExceptionType,
 } from "./api";
+import { apronScale } from "./apron";
 import { apronRoomId } from "./CapToolsInput";
 import { sentCash, type DealAsset } from "./dealAssets";
 import { DealBar, type DealTeam } from "./DealBar";
@@ -154,6 +155,7 @@ export default function App({ shared, linkError }: { shared: SharedTrade | null;
   }, [isEmpty, settled, done, isLinked]);
 
   const results = done && teamResults(done.result);
+  const aprons = done && apronScale(done.result.salary, results!.map((t) => t.apron));
   const assumed = done ? assumedTeams(done.request) : [];
   const verdict = done && {
     status: done.result.trade_rules.status,
@@ -182,6 +184,7 @@ export default function App({ shared, linkError }: { shared: SharedTrade | null;
               out: result.sendsMm,
               outUnknown: result.sendsUnknown.length > 0,
               muted: !settled,
+              apron: aprons ? { ...result.apron, scale: aprons } : undefined,
             }
           : undefined,
     };

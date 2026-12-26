@@ -1,4 +1,5 @@
 import type { AnalysisResult, PlayerForecast, SalaryRule, TeamKey } from "./api";
+import type { Apron, Bracket } from "./apron";
 import { netValues, ruleChecks, VERDICTS } from "./verdict";
 
 export type Asset = AnalysisResult["profiles"][number];
@@ -21,6 +22,7 @@ export type TeamResult = {
   sendsUnknown: string[];
   rules: SalaryRule[];
   notes: string[];
+  apron: Apron;
 };
 
 export function teamResults(data: AnalysisResult): TeamResult[] {
@@ -44,7 +46,21 @@ export function teamResults(data: AnalysisResult): TeamResult[] {
     sendsUnknown: unknown("side", label),
     rules: (salary[`${key}_rules`] ?? []) as SalaryRule[],
     notes: (salary[`${key}_notes`] ?? []) as string[],
+    apron: apronOf(salary, key),
   }));
+}
+
+function apronOf(salary: AnalysisResult["salary"], key: TeamKey): Apron {
+  const hardCap = salary[`${key}_hard_cap_after`] ?? null;
+  return {
+    before: salary[`${key}_apron_before_mm`] ?? null,
+    after: salary[`${key}_apron_after_mm`] ?? null,
+    bracket: (salary[`${key}_bracket`] ?? "below_first_apron") as Bracket,
+    assumed: salary[`${key}_tier_assumed`] === true,
+    chosen: salary[`${key}_tier_chosen`] === true,
+    hardCap,
+    newHardCap: hardCap !== null && hardCap !== (salary[`${key}_hard_cap_before`] ?? null),
+  };
 }
 
 /** The answer in one line, with the size of the gap when a single salary limit is all that fails. */
@@ -134,7 +150,7 @@ export function forecastAxis(rows: ForecastRow[]): { min: number; max: number } 
 }
 
 export function millions(v: number): string {
-  return `$${v.toFixed(1)}M`;
+  return `${v < 0 ? "−" : ""}$${Math.abs(v).toFixed(1)}M`;
 }
 
 /** A salary total that never passes a missing salary off as $0. */
