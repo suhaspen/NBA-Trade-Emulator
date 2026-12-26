@@ -25,6 +25,10 @@ const ALLOWED = { OKC: "Aday Mara", DEN: "Kris Dunn" };
 const CONDITIONAL = { OKC: "Kenrich Williams", DEN: "Kris Dunn" };
 const VETO = CONDITIONAL.OKC;
 
+/** Fits Isaiah Joe's exception, and OKC is over the first apron, so it can't use the one made in an earlier season. */
+const INTO_EXCEPTION = { DEN: "Kris Dunn" };
+const wallet = (page, team) => page.getByRole("region", { name: `${team} exceptions` });
+
 /** Each state puts the page in place and returns what to bring into view, if the app has not done so. */
 const STATES = {
   async empty(page) {
@@ -109,6 +113,29 @@ const STATES = {
     const box = page.getByRole("textbox", { name: "Type the players OKC sends, one per line" });
     await box.waitFor();
     return box;
+  },
+  async wallet(page) {
+    await trade(page, INTO_EXCEPTION);
+    await verdict(page, "");
+    await showTeam(page, "OKC");
+    const okc = wallet(page, "OKC");
+    await expectText(okc, "Used here");
+    await expectText(okc, "Takes on Kris Dunn, $5.7M.");
+    await expectText(okc, "Made in an earlier season, so not available over the first apron.");
+    return okc;
+  },
+  async figures(page) {
+    await trade(page, INTO_EXCEPTION);
+    await showTeam(page, "OKC");
+    const okc = wallet(page, "OKC");
+    await okc.getByText("Edit figures").click();
+    await okc.getByLabel("Isaiah Joe trade exception, amount left ($M)").fill("4");
+    await okc.getByRole("button", { name: "Remove Aaron Wiggins trade exception" }).click();
+    await okc.getByLabel("Room under the first apron").fill("2");
+    await verdict(page, "");
+    await expectText(okc, "Edited, cap sheet says $11.3M");
+    await expectText(okc, "3 figures differ from the cap sheet.");
+    return okc.getByText("Edit figures");
   },
   async blocked(page) {
     if (page.viewportSize().width >= 1024) await expectTwoClicks(page);

@@ -9,10 +9,11 @@ import {
   type ExceptionType,
 } from "./api";
 import { apronScale } from "./apron";
-import { apronRoomId } from "./CapToolsInput";
+import { apronRoomId } from "./capTools";
 import { sentCash, type DealAsset } from "./dealAssets";
 import { DealBar, type DealTeam } from "./DealBar";
 import { EMPTY_FACE, nextFace, readForm, type Progress } from "./dealState";
+import type { WalletCheck } from "./ExceptionWallet";
 import { headline, teamResults } from "./results";
 import { ResultsView } from "./ResultsView";
 import { draftsFrom, shareHash, type SharedTrade } from "./share";
@@ -190,15 +191,29 @@ export default function App({ shared, linkError }: { shared: SharedTrade | null;
     };
   });
 
+  /** What the check says about a team's exceptions. Nothing unless it answers this trade, or the one just before it. */
+  const walletCheck = (team: string): WalletCheck | undefined => {
+    const result = results?.find((t) => t.label === team);
+    if (!done || !result || !(settled || progress.kind === "checking")) return;
+    return {
+      states: done.result.salary[`${result.key}_exceptions`] ?? [],
+      rules: result.rules,
+      assumed: assumed.includes(team),
+      muted: !settled,
+    };
+  };
+
   const showReasons = () => {
     reasons.current?.scrollIntoView();
     reasons.current?.focus({ preventScroll: true });
   };
 
-  /** The field may be in a team's form that a small screen hides. */
+  /** The field is behind "Edit figures", and a small screen may hide the whole form. */
   const enterRoom = (draft: TeamDraft) => {
     flushSync(() => setShownId(draft.id));
-    document.getElementById(apronRoomId(draft.label))?.focus();
+    const field = document.getElementById(apronRoomId(draft.label));
+    field?.closest("details")?.setAttribute("open", "");
+    field?.focus();
   };
 
   return (
@@ -274,6 +289,7 @@ export default function App({ shared, linkError }: { shared: SharedTrade | null;
                 brackets={brackets}
                 exceptionTypes={exceptionTypes}
                 leagueYear={leagueYear}
+                walletCheck={walletCheck(d.label)}
               />
             ))}
           </div>

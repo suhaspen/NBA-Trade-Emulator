@@ -1,5 +1,5 @@
-import type { ExceptionType } from "./api";
-import { EMPTY_CAP_TOOLS, capToolsBody, parseAmount, type CapTools } from "./CapToolsInput";
+import type { ExceptionType, TeamCap } from "./api";
+import { EMPTY_CAP_TOOLS, capToolsBody, parseAmount, type CapTools } from "./capTools";
 import { lineKey, mergeRosterAndManualLines } from "./playerLines";
 import type { CapState } from "./tradeState";
 
@@ -18,6 +18,8 @@ export type TeamDraft = {
   /** Cash sent to each team in $M, as typed. */
   cash: Record<string, string>;
   capTools: CapTools;
+  /** The team's row in the cap sheet, to mark and reset what was edited. Absent when there is none. */
+  capSheet?: TeamCap;
   /** How loading the cap figures ended, and for which season. Absent until it has; see capState(). */
   capLoad?: { year: number; state: Exclude<CapState, "loading"> };
   /** Goes up by one to load the cap figures again. */
@@ -58,6 +60,7 @@ const MAX_CASH_MM = 100;
 export const reloadCap = (t: TeamDraft): Partial<TeamDraft> => ({
   capTools: EMPTY_CAP_TOOLS,
   capLoad: undefined,
+  capSheet: undefined,
   capTry: (t.capTry ?? 0) + 1,
 });
 
