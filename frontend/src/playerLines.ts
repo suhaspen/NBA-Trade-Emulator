@@ -4,16 +4,22 @@ export type PlayerLine = {
   player_id: number | null;
   match_salary_mm: number | null;
   minimum_contract?: boolean;
+  agrees_to_trade?: boolean;
 };
 
 /** Players chosen from roster multi-select (stable IDs from CSV). */
-export function playerLinesFromIds(playerIds: number[], minimumIds: number[] = []): PlayerLine[] {
+export function playerLinesFromIds(
+  playerIds: number[],
+  minimumIds: number[] = [],
+  agreedIds: number[] = [],
+): PlayerLine[] {
   return playerIds.map((player_id) => ({
     query: "",
     team: null,
     player_id,
     match_salary_mm: null,
     minimum_contract: minimumIds.includes(player_id),
+    agrees_to_trade: agreedIds.includes(player_id),
   }));
 }
 
@@ -22,8 +28,9 @@ export function mergeRosterAndManualLines(
   playerIds: number[],
   manualText: string,
   minimumIds: number[] = [],
+  agreedIds: number[] = [],
 ): PlayerLine[] {
-  return [...playerLinesFromIds(playerIds, minimumIds), ...parsePlayerLines(manualText)];
+  return [...playerLinesFromIds(playerIds, minimumIds, agreedIds), ...parsePlayerLines(manualText)];
 }
 
 export function parsePlayerLines(text: string): PlayerLine[] {

@@ -1,5 +1,5 @@
 {
- "about": "Trades that break one rule each. Built by hand from real players and 2025-26 salaries; none was completed. 'kind' is 'salary' when the broken rule is one the app claims to check.",
+ "about": "Trades that break one rule each. Built by hand from real players and 2025-26 salaries, or 2026-27 ones where 'league_year' says so; none was completed. 'kind' is 'salary' when the broken rule is one the app claims to check.",
  "examples": [
   {
    "id": "over-the-allowance",
@@ -292,38 +292,42 @@
   {
    "id": "no-trade-clause",
    "kind": "other",
-   "rule": "LeBron James has a no-trade clause, so he must agree.",
-   "source": "https://www.hoopsrumors.com/2025/07/nba-players-who-can-veto-trades-in-2025-26.html",
+   "rule": "Damian Lillard has a no-trade clause, so he must agree.",
+   "source": "https://www.hoopsrumors.com/2026/07/nba-players-who-can-veto-trades-in-2026-27.html",
    "a": {
-    "label": "LAL",
+    "label": "POR",
     "players": [
-     "LeBron James"
-    ]
-   },
-   "b": {
-    "label": "PHI",
-    "players": [
-     "Paul George"
-    ]
-   }
-  },
-  {
-   "id": "signed-too-recently",
-   "kind": "other",
-   "rule": "Dorian Finney-Smith signed in July 2025 and could not be traded before 15 December. The app has no trade date.",
-   "source": "https://www.hoopsrumors.com/2025/08/players-who-cant-be-traded-until-december-15-9.html",
-   "a": {
-    "label": "HOU",
-    "players": [
-     "Dorian Finney-Smith"
+     "Damian Lillard"
     ]
    },
    "b": {
     "label": "ATL",
     "players": [
-     "Zaccharie Risacher"
+     "Onyeka Okongwu"
     ]
-   }
+   },
+   "league_year": 2027,
+   "trade_date": "2026-12-26"
+  },
+  {
+   "id": "signed-too-recently",
+   "kind": "other",
+   "rule": "Austin Reaves re-signed in July 2026 and cannot be traded before 15 January.",
+   "source": "https://www.hoopsrumors.com/2026/08/players-who-cant-be-traded-until-january-15-10.html",
+   "a": {
+    "label": "LAL",
+    "players": [
+     "Austin Reaves"
+    ]
+   },
+   "b": {
+    "label": "DEN",
+    "players": [
+     "Jamal Murray"
+    ]
+   },
+   "league_year": 2027,
+   "trade_date": "2026-12-26"
   },
   {
    "id": "recombined-too-soon",
@@ -346,6 +350,27 @@
    }
   },
   {
+   "id": "roster-over-15",
+   "kind": "other",
+   "rule": "Atlanta has 15 players on standard contracts, so it must waive one before taking two for one.",
+   "source": "https://www.hoopsrumors.com/2026/07/2026-27-nba-roster-counts.html",
+   "a": {
+    "label": "ATL",
+    "players": [
+     "Onyeka Okongwu"
+    ]
+   },
+   "b": {
+    "label": "CHI",
+    "players": [
+     "Isaac Okoro",
+     "Leonard Miller"
+    ]
+   },
+   "league_year": 2027,
+   "trade_date": "2026-12-26"
+  },
+  {
    "id": "back-to-back-firsts",
    "kind": "other",
    "rule": "Stepien rule: a team cannot leave itself without a first-round pick in consecutive future drafts.",
@@ -353,19 +378,21 @@
    "a": {
     "label": "DET",
     "players": [
-     "Tobias Harris"
+     "Cade Cunningham"
     ],
     "picks": [
-     "2027_1st_unprotected",
-     "2028_1st_unprotected"
+     "DET_2027_1st",
+     "DET_2028_1st"
     ]
    },
    "b": {
     "label": "BOS",
     "players": [
-     "Anfernee Simons"
+     "Jayson Tatum"
     ]
-   }
+   },
+   "league_year": 2027,
+   "trade_date": "2026-12-26"
   },
   {
    "id": "same-player-both-sides",
