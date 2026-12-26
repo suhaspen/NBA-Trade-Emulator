@@ -124,8 +124,9 @@ def test_suggestions_account_for_picks_already_in_the_deal(sent):
 
 
 def test_suggestions_drop_expired_picks():
-    assert "DET_2027_1st" in _suggested("DET", 8)
-    late = _suggested("DET", 8, today=date(2027, 7, 1))
+    gap = TEAM_PICKS["DET_2027_1st"]["trade_value"]
+    assert "DET_2027_1st" in _suggested("DET", gap)
+    late = _suggested("DET", gap, today=date(2027, 7, 1))
     assert late and "DET_2027_1st" not in late
 
 
