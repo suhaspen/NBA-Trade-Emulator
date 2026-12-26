@@ -74,8 +74,8 @@ def test_one_game_outlier_does_not_lead_talent():
 
 
 def test_part_season_salary_is_priced_as_a_minimum_deal():
-    tiny = _pool_with(salary_2023_24=100_000.0).loc[999, "contract_efficiency"]
-    minimum = _pool_with(salary_2023_24=2_300_000.0).loc[999, "contract_efficiency"]
+    tiny = _pool_with(salary_2023_24=100_000.0).loc[999, "contract_surplus_mm"]
+    minimum = _pool_with(salary_2023_24=2_300_000.0).loc[999, "contract_surplus_mm"]
     assert tiny == pytest.approx(minimum)
 
 
@@ -88,6 +88,7 @@ def test_bundled_data_uses_real_names_and_sane_rankings():
     assert not STAND_IN_NAMES & set(pd.read_csv(DATA, nrows=1).columns)
     pool = load_player_pool(DATA)
     pool["m"] = pool["games_played"] * pool["min_per_game"]
-    for col in ("talent_score", "trade_value_score", "ml_value_score", "trade_value_hybrid"):
+    # Talent also counts past seasons, so test_player_impact.py checks short hot streaks there.
+    for col in ("ml_value_score",):
         top = pool.nlargest(20, col)
         assert top["m"].min() >= 250, f"{col}: {top.loc[top['m'].idxmin(), 'player_name']}"
