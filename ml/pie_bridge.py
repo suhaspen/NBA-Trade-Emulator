@@ -9,7 +9,11 @@ The split is by season, as in the aging model: fit on seasons to 2012-13, choose
 to 2016-17, test once on 2017-18 to 2021-22. A second test runs the aging model on estimated
 ratings instead of real ones, which is the position today's players are in.
 
-Needs data/nba_com/ (python -m history.nba_pie). Then:
+PIE and on-court ratings say little about one player's defense, so NBA.com's defensive stats
+(history/nba_defense.py) are added. Some kinds only start in 2013-14 or 2017-18, so each season uses the
+fullest model its stats and the training seasons allow. ``defense_test`` compares the kinds.
+
+Needs data/nba_com/ (python -m history.nba_pie and history.nba_defense). Then:
   python -m ml.pie_bridge
 """
 
@@ -20,6 +24,8 @@ import json
 import numpy as np
 import pandas as pd
 
+from history.nba_defense import BOX, FIRST_SEASON, HUSTLE, SHOTS
+from history.nba_defense import load as load_defense
 from history.nba_pie import join_raptor, load
 from history.sources import BIRTHS_CSV, IDS_CSV, RAPTOR_CSV, ROOT
 from ml.aging_model import (
@@ -37,13 +43,21 @@ from ml.aging_model import (
 
 METRICS_JSON = ROOT / "artifacts" / "pie_bridge_metrics.json"
 
-# Every column here must exist in data/players.csv, or current players cannot be scored.
+# Every column here must exist in data/players.csv, or current players cannot be scored. The
+# defensive stats are added on top, from data/nba_com/.
 FEATURE_SETS = {
     "pie_only": ["pie"],
     "pie_and_ratings": ["pie", "off_rating", "def_rating", "ts_pct", "min_per_game"],
 }
 FEATURE_SETS["with_teammates"] = FEATURE_SETS["pie_and_ratings"] + ["team_off_rating", "team_def_rating"]
 RATINGS = ["pie", "off_rating", "def_rating", "ts_pct"]
+# (first season with the stats, the columns), each building on the one before.
+DEFENSE_STEPS = [
+    (FIRST_SEASON["defense"], [c.lower() for c in BOX]),
+    (FIRST_SEASON["defend"], [c.lower() for c in BOX + SHOTS]),
+    (FIRST_SEASON["hustle"], [c.lower() for c in BOX + SHOTS + HUSTLE]),
+]
+MIN_TRAINING_SEASONS = 3
 # RAPTOR used box scores alone before 2000-01, so leaving those seasons out is worth trying.
 FIRST_SEASONS = (1997, 2001)
 
@@ -67,8 +81,18 @@ def relative_to_season(df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
-def training_rows(pie: pd.DataFrame, raptor: pd.DataFrame, ids: pd.DataFrame) -> pd.DataFrame:
-    rows = join_raptor(relative_to_season(pie), raptor, ids)
+def _with_defense(pie: pd.DataFrame, defense: pd.DataFrame) -> pd.DataFrame:
+    """Players missing from the defensive stats count as average in them."""
+    out = pie.merge(defense, on=["nba_id", "season"], how="left", validate="one_to_one")
+    for first, cols in DEFENSE_STEPS:
+        out[cols] = out[cols].mask(out[cols].isna() & (out["season"] >= first).to_numpy()[:, None], 0.0)
+    return out
+
+
+def training_rows(
+    pie: pd.DataFrame, raptor: pd.DataFrame, ids: pd.DataFrame, defense: pd.DataFrame
+) -> pd.DataFrame:
+    rows = join_raptor(_with_defense(relative_to_season(pie), defense), raptor, ids)
     rows = rows[rows["mp_regular"] >= MIN_MINUTES].copy()
     rows["target"], rows["target_mp"] = rows["raptor_total"], rows["mp_regular"]
     return rows
@@ -110,20 +134,63 @@ def run(rows: pd.DataFrame) -> dict:
     }
 
 
+def steps_for(fit_through: int) -> list[tuple[int, list[str]]]:
+    """The defensive models with enough seasons to learn from, fullest last."""
+    return [(first, cols) for first, cols in DEFENSE_STEPS if fit_through - first + 1 >= MIN_TRAINING_SEASONS]
+
+
+def defense_test(rows: pd.DataFrame, chosen: dict) -> dict:
+    """Error on each season since 2017-18, from models fitted on the other seasons.
+
+    The usual split cannot test the newer stats, because they start inside its test seasons.
+    """
+    first_test, last = FIRST_SEASON["hustle"], int(rows["season"].max())
+    models = {"without": (chosen["first_season"], [])}
+    names = ("steals_blocks_rebounds", "and_shots_defended", "and_hustle")
+    models |= {n: (max(first, chosen["first_season"]), cols) for n, (first, cols) in zip(names, DEFENSE_STEPS, strict=True)}
+    out = {}
+    for target in ("raptor_total", "raptor_defense"):
+        rows = rows.assign(target=rows[target])
+        out[target] = {}
+        for name, (first, extra) in models.items():
+            cols, parts = FEATURE_SETS[chosen["features"]] + extra, []
+            for s in range(first_test, last + 1):
+                known = rows[(rows["season"] >= first) & (rows["season"] != s)]
+                now = rows[rows["season"] == s]
+                parts.append(now.assign(estimate=fit(chosen["model"], known, cols).predict(now[cols])))
+            every = pd.concat(parts)
+            out[target][name] = score(every, every["estimate"].to_numpy())
+    return out
+
+
 def estimated_history(
-    pie: pd.DataFrame, raptor: pd.DataFrame, ids: pd.DataFrame, chosen: dict, fit_through: int
+    pie: pd.DataFrame,
+    raptor: pd.DataFrame,
+    ids: pd.DataFrame,
+    chosen: dict,
+    fit_through: int,
+    defense: pd.DataFrame,
+    defense_share: float = 1.0,
 ) -> pd.DataFrame:
     """The aging model's input table, built from NBA.com stats alone.
 
     Ratings are estimates fitted on seasons to ``fit_through``, so estimates for later
-    seasons never saw the ratings they replace. Minutes are regular season only.
+    seasons never saw the ratings they replace. Minutes are regular season only. Below 1.0,
+    ``defense_share`` mixes in the estimate made without defensive stats.
     """
     cols = FEATURE_SETS[chosen["features"]]
-    known = training_rows(pie, raptor, ids)
+    known = training_rows(pie, raptor, ids, defense)
     known = known[known["season"].between(chosen["first_season"], fit_through)]
-    out = relative_to_season(pie).merge(ids, on="nba_id", validate="many_to_one")
+    out = _with_defense(relative_to_season(pie), defense).merge(ids, on="nba_id", validate="many_to_one")
     for rating in ("raptor_total", "raptor_offense", "raptor_defense"):
-        out[rating] = fit(chosen["model"], known.assign(target=known[rating]), cols).predict(out[cols])
+        out[rating] = np.nan
+        for first, extra in steps_for(fit_through):
+            rows, use = known[known["season"] >= first].assign(target=lambda d: d[rating]), cols + extra
+            now = out["season"] >= first
+            out.loc[now, rating] = fit(chosen["model"], rows, use).predict(out.loc[now, use])
+        if defense_share < 1:
+            without = fit(chosen["model"], known.assign(target=known[rating]), cols).predict(out[cols])
+            out[rating] = defense_share * out[rating] + (1 - defense_share) * without
     out["mp"] = out["games_played"] * out["min_per_game"]
 
     births = pd.read_csv(BIRTHS_CSV)[["player_id", "birth_date"]]
@@ -160,9 +227,12 @@ def forecast_check(history: pd.DataFrame, inputs: pd.DataFrame) -> list[dict]:
 
 def main() -> None:
     pie, raptor, ids = load(), pd.read_csv(RAPTOR_CSV), pd.read_csv(IDS_CSV)
-    metrics = run(training_rows(pie, raptor, ids))
+    defense = load_defense()
+    rows = training_rows(pie, raptor, ids, defense)
+    metrics = run(rows)
+    metrics["defense_test"] = defense_test(rows, metrics["chosen"])
     history = load_history()
-    inputs = estimated_history(pie, raptor, ids, metrics["chosen"], LAST_TRAIN_SEASON)
+    inputs = estimated_history(pie, raptor, ids, metrics["chosen"], LAST_TRAIN_SEASON, defense)
     metrics["forecast_test"] = forecast_check(history, inputs)
     METRICS_JSON.write_text(json.dumps(metrics, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(metrics, indent=2))

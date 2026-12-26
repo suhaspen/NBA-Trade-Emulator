@@ -50,6 +50,8 @@ scripts/experimental/        Archived notebook exports; nothing imports them
 | `ml/player_impact.py` | Offline only: impact ratings behind trade value, and the test against the old score. |
 | `ml/train_predict_pie.py` | Offline only: 60/20/20 split, Ridge vs Random Forest, two baselines, cross-validation, coefficients, permutation importance. |
 | `cba_rules.py` | Salary rules by apron tier, cap room and exceptions. Not a CBA simulator. |
+| `trade_salary.py` | Trade bonuses, new rookie extensions and one-year minimum contracts. |
+| `ml/growth_test.py` | Offline only: whether young players deserve more value than their rating. |
 | `picks.py` | Generic pick presets, a table of which team holds which first, date-based expiry, a future-year discount, and the picks the balancing tips may suggest. |
 | `season_utils.py` | Calendar-derived NBA season id and league year. |
 | `value_stats.py` | Replacement levels and the minutes adjustment shared by the app and the training script. |
@@ -60,7 +62,9 @@ scripts/experimental/        Archived notebook exports; nothing imports them
 1. Resolve each player: `player_id` if given, otherwise a name substring with optional
    team disambiguation, falling back to a Unicode-normalized match.
 2. Salary for matching: `aggregation_salary_mm`, which defaults to the cap hit but can be
-   overridden per player with `match_salary_mm` for BYC / poison-pill cases.
+   overridden per player with `match_salary_mm`, for example for a base-year player. Trade bonuses and
+   new rookie extensions change what the receiving team counts
+   (see [Players who count differently for each team](#players-who-count-differently-for-each-team)).
 3. Legality, per side: incoming salary must be within the limit set by outgoing salary
    (see [Salary matching](#salary-matching)).
    A salary that is not on file is unknown, not $0. The API returns `salary_mm: null`, and
@@ -151,7 +155,7 @@ constant. Scores use the adjusted values; the API returns the raw `net_rating` a
 
 ### Trade value
 
-`trade_value_score` is (talent × age)^2.5 × contract, scaled so that the best player is 100. The power
+`trade_value_score` is ((talent + growth) × age)^2.5 × contract, scaled so that the best player is 100. The power
 makes value rise faster than talent: teams pay far more for one star than for several role players. Bench
 players keep a small value.
 
@@ -159,8 +163,14 @@ players keep a small value.
   over this season and the two before it. Each earlier season counts 0.5 times as much per minute
   as the next, and 600 minutes of low-minutes play are mixed in. `ml/player_impact.py` writes the ratings
   to `data/player_impact.csv`. Once a season is complete the 0.5 becomes 0.3.
+  Half of the rating comes from an estimate that also uses defensive stats. Using it in full predicts
+  slightly better still (0.636 against 0.629), but moved well-known players further from expert lists.
   A player missing from that file gets a rough rating from PIE and net rating.
   Minutes per game count too: a player short of 36 is rated as if a minimum-contract player filled the rest.
+- **Growth** adds 0.3 points of impact for each year a player is under 24, up to five years, because young
+  players go on to do more than their rating says. On 5,107 player-seasons from 2010-11 on, which it was not
+  chosen on, it raised the rank correlation with the next three seasons' production from 0.71 to 0.74
+  (`python -m ml.growth_test`).
 - **Age** runs from +15% at 22 or younger down to about -19% at 41.
 - **Contract** adds up to 15% or takes off up to 25%. It rests on surplus: what the player's production
   is worth minus his salary, in $M, counted up to $50M either way. Worth is priced so that all production
@@ -174,20 +184,19 @@ came next like this (`artifacts/player_impact_test.json`):
 
 | | Old score, without points | Impact |
 |---|---|---|
-| Player's RAPTOR the next season | 0.56 | 0.61 |
-| Team's net rating, ratings weighted by minutes | 0.76 | 0.80 |
+| Player's RAPTOR the next season | 0.56 | 0.63 |
+| Team's net rating, ratings weighted by minutes | 0.76 | 0.81 |
 
 The old score also used points, which the past-season files do not have. The dollar pricing, the
 age scale and the contract limits are judgement calls. Counting minutes
 raised the rank correlation with next-season production slightly (`counting_minutes` in
-`artifacts/player_impact_test.json`). Role players on strong teams can still look too good, and defense
-is still weakly measured.
+`artifacts/player_impact_test.json`). Role players on strong teams can still look too good.
 
 **Check against real trades.** Both sides of an agreed trade should score about the same.
 `python -m backtest.values` values the 57 two-team trades in `backtest/trades.json`, picks included, and
 divides the average gap by the gap between random sides (0 is even, 1 is no better than chance). The power
 and the pick values (35% of the numbers in `picks.py`) were chosen on these trades. In cross-validation they
-moved the gap from 0.66 to 0.51, or from 0.76 to 0.59 on square roots, which stop star trades from
+moved the gap from 0.66 to 0.50, or from 0.75 to 0.58 on square roots, which stop star trades from
 dominating. The smaller contract penalty also fit slightly better. Values still explain only part of what
 teams pay. The model score (`ml_value_score`) is not curved.
 
@@ -222,6 +231,8 @@ and the app looks for a way to fit every incoming player:
 | Room | $8.781M, $9.366M | Below first apron |
 | Minimum contract (ticked per player) | Any one- or two-year minimum deal | Any |
 
+One-year minimum contracts are recognised from the salary, so the box is only for two-year ones.
+
 One player cannot be split across exceptions. Each team's verdict lists the rules it rests on
 (`salary.team_a_rules`), with a source and any hard cap that using the rule triggers. 
 
@@ -233,6 +244,19 @@ estimates by [jjnba.com](https://jjnba.com/), licensed
 elsewhere, as their `source` or `check` column says, and amounts were converted to $M. To update a
 team after a trade, edit its rows and `as_of`. Expired exceptions drop out by themselves, and
 `check` marks rows where sources disagree.
+
+#### Players who count differently for each team
+
+`data/trade_salary_terms.csv` lists players whose salary is not the same for both teams in 2026-27:
+
+- **Trade bonus** (29 players): the receiving team also counts the bonus, a share of the pay left on the
+  contract, spread over its remaining seasons. The formula is within $0.02M of two bonuses paid on
+  17 December 2026. The player can give up his bonus, so when only the bonus breaks a trade, the app says so.
+- **New rookie extension** (7 players, the "poison pill"): the receiving team counts the average of this
+  season and the extension. Victor Wembanyama is $16.9M for San Antonio and about $44.9M for anyone else.
+
+`trade_salary.py` has the rules and sources. A salary passed as `match_salary_mm` is used as it is.
+`data/salary_corrections.csv` lists the 34 salaries in `players.csv` corrected on 26 December 2026.
 
 Sources: [NBA/NBPA CBA key points](https://s3.documentcloud.org/documents/23796130/nba-cba-keypoints.pdf),
 [The CBA Guide on traded player exceptions](https://cbaguide.com/transactions/trades/tpe/),
@@ -427,13 +451,23 @@ seasons that have both. On 2017-18 to 2021-22, which it did not train on:
 | PIE alone | 1.72 | 0.46 |
 | **Full estimate** | **1.22** | **0.72** |
 
+PIE and on-court ratings say little about one player's defense, so NBA.com's defensive stats are added
+(`history/nba_defense.py`). Error on each season from 2017-18 to 2021-22, from models fitted on the others:
+
+| Estimate | Whole rating | Defense only |
+|---|---|---|
+| Without defensive stats | 1.22 | 1.12 |
+| + steals, blocks, defensive rebounds | 1.08 | 0.82 |
+| + shots defended | 1.04 | 0.74 |
+| **+ contested shots, deflections and other hustle stats** | **0.99** | **0.70** |
+
 Feeding estimates instead of real ratings into the aging model costs accuracy:
 
 | Seasons ahead | From real RAPTOR | From estimates | Three-season average of estimates |
 |---|---|---|---|
-| 1 | 1.55 | 1.74 | 1.78 |
-| 2 | 1.64 | 1.78 | 1.87 |
-| 3 | 1.71 | 1.84 | 1.99 |
+| 1 | 1.55 | 1.67 | 1.73 |
+| 2 | 1.64 | 1.73 | 1.82 |
+| 3 | 1.71 | 1.79 | 1.93 |
 
 ### Forecasts for current players
 
@@ -446,17 +480,18 @@ One-season forecasts against **estimated** ratings, in seasons the model never s
 
 | Season | Players | Same as last season | **Model** |
 |---|---|---|---|
-| 2022-23 | 313 | 1.47 | **1.25** |
-| 2023-24 | 307 | 1.48 | **1.30** |
-| 2024-25 | 311 | 1.49 | **1.25** |
-| 2025-26 | 319 | 1.67 | **1.41** |
-| 2026-27, to 21 December | 183 | 1.71 | **1.65** |
+| 2022-23 | 313 | 1.58 | **1.35** |
+| 2023-24 | 307 | 1.53 | **1.39** |
+| 2024-25 | 311 | 1.52 | **1.26** |
+| 2025-26 | 319 | 1.72 | **1.46** |
+| 2026-27, to 21 December | 183 | 1.79 | **1.76** |
 
-Estimates are easier to predict than real RAPTOR, so expect a true error of about 1.8 points or
+Estimates are easier to predict than real RAPTOR, so expect a true error of about 1.7 points or
 more. Known problems and their solutions are in [DATA_GAPS.md](DATA_GAPS.md).
 
 ```bash
 python -m history.nba_pie     # from a home computer; NBA.com ignores cloud servers
+python -m history.nba_defense --import-json nba_defense_seasons.json   # see history/nba_defense_browser.js
 python -m ml.pie_bridge       # writes artifacts/pie_bridge_metrics.json
 python -m ml.forecast_current # writes data/player_forecasts.csv
 ```
