@@ -21,6 +21,7 @@ from value_stats import (
     absent_players,
     adjusted_net_rating,
     adjusted_pie,
+    impact_for_minutes,
     require_value_columns,
     shrink_to_replacement,
     total_minutes,
@@ -187,7 +188,7 @@ def enrich_player_pool(raw: pd.DataFrame) -> pd.DataFrame:
         return (s - lo) / (hi - lo)
 
     # On-court value vs contract / durability — reported separately + blended
-    talent_comp = _norm(df["impact"])
+    talent_comp = _norm(impact_for_minutes(df["impact"], _safe_series(df, "min_per_game")))
     tmax = float(talent_comp.max()) or 1.0
     df["talent_score"] = (100.0 * talent_comp / tmax).clip(0, 100)
 

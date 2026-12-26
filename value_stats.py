@@ -40,6 +40,8 @@ NET_RATING_PRIOR_MINUTES = 300.0
 # minimum contract buys. A player at or below it is worth a minimum salary.
 MINIMUM_CONTRACT_IMPACT = -2.36
 MINIMUM_SALARY_MM = 2.3
+# Minutes per game that count as a full role; this season's most-used players average about 36.
+FULL_ROLE_MINUTES = 36.0
 
 # Rough impact for players missing from player_impact.csv: a minutes-weighted straight line
 # through the players who are in it (correlation 0.86).
@@ -102,6 +104,18 @@ def absent_players(players: pd.DataFrame, players_path: str | Path) -> pd.DataFr
     team_games = float(players.groupby("team")["games_played"].max().median())
     out["games_played"] = (out["games_played"] * min(team_games / 82.0, 1.0)).round(1)
     return out
+
+
+def impact_for_minutes(impact: pd.Series, min_per_game: pd.Series) -> pd.Series:
+    """
+    Impact of a full role filled by this player, with a minimum-contract player for the rest.
+
+    Impact is a rate, so on its own a 20-minute player counts as much as a 36-minute one.
+    Players rated below a minimum-contract player keep their own impact.
+    """
+    share = (min_per_game / FULL_ROLE_MINUTES).clip(0.0, 1.0)
+    filled = MINIMUM_CONTRACT_IMPACT + (impact - MINIMUM_CONTRACT_IMPACT) * share
+    return filled.where(impact > MINIMUM_CONTRACT_IMPACT, impact)
 
 
 def worth_mm(impact: pd.Series, min_per_game: pd.Series, salary_mm: pd.Series) -> pd.Series:
