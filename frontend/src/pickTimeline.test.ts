@@ -64,9 +64,11 @@ test("the years are those tracked for any team", () => {
 });
 
 test("a pick is a team's own only while it holds it", () => {
-  expect(firstName(first("DEN", 2027))).toBe("Own first");
-  expect(firstName(first("DEN", 2027), true)).toBe("DEN first");
-  expect(firstName(first("ATL", 2027, { original_teams: ["MIL", "NOP"] }))).toBe("MIL/NOP first");
+  expect(firstName(first("DEN", 2027))).toBe("Own 2027 first");
+  expect(firstName(first("DEN", 2027), true)).toBe("DEN 2027 first");
+  // The rosters say PHO.
+  expect(firstName(first("PHX", 2027), true)).toBe("PHO 2027 first");
+  expect(firstName(first("ATL", 2027, { original_teams: ["MIL", "NOP"] }))).toBe("MIL/NOP 2027 first");
 });
 
 const DEN = team(1, "DEN", { pickIds: ["DEN_2028"] });

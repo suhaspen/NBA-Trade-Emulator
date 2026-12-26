@@ -16,12 +16,12 @@ export function usePicks(
   const asked = useRef(new Set<string>());
   const keyOf = (team: string) => `${leagueYear} ${team}`;
 
-  const load = (team: string) => {
+  const load = (team: string, again = false) => {
     const key = keyOf(team);
     if (asked.current.has(key)) return;
     asked.current.add(key);
     const put = (sheet: PickSheet) => setLoaded((all) => ({ ...all, [key]: sheet }));
-    put(LOADING);
+    put({ state: "loading", again });
     getPicks(leagueYear, team)
       .then((r) => put({ state: "ready", picks: r.picks, frozen: r.frozen, drafts: r.drafts, asOf: r.as_of }))
       .catch(() => {
@@ -31,7 +31,7 @@ export function usePicks(
   };
 
   const labels = drafts.map((d) => d.label);
-  useEffect(() => labels.forEach(load), [leagueYear, labels.join()]);
+  useEffect(() => labels.forEach((l) => load(l)), [leagueYear, labels.join()]);
 
   useEffect(() => {
     for (const d of drafts) {
@@ -44,5 +44,5 @@ export function usePicks(
     }
   }, [loaded, drafts, leagueYear]);
 
-  return { sheets: Object.fromEntries(labels.map((l) => [l, loaded[keyOf(l)] ?? LOADING])), reload: load };
+  return { sheets: Object.fromEntries(labels.map((l) => [l, loaded[keyOf(l)] ?? LOADING])), reload: (team) => load(team, true) };
 }

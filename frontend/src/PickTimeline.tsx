@@ -1,4 +1,4 @@
-import { Fragment, useRef, type CSSProperties, type ReactNode, type Ref, type RefObject } from "react";
+import { Fragment, useEffect, useRef, type CSSProperties, type ReactNode, type Ref, type RefObject } from "react";
 import type { PickOption } from "./api";
 import {
   CONDITIONS,
@@ -40,19 +40,34 @@ export function PickTimeline(props: Props) {
   const years = timelineYears(Object.values(sheets));
   const ready = Object.values(sheets).filter((s) => s.state === "ready");
 
+  /** The button to load picks goes once they are in, so focus moves to the heading rather than nowhere. */
+  const heading = useRef<HTMLHeadingElement>(null);
+  const asked = useRef("");
+  const arrived = sheets[asked.current]?.state === "ready";
+  useEffect(() => {
+    if (!arrived) return;
+    asked.current = "";
+    if (document.activeElement === document.body) heading.current!.focus({ preventScroll: true });
+  }, [arrived]);
+  const reload = (team: string) => {
+    asked.current = team;
+    onReload(team);
+  };
+
   let next = 2;
   const rows = drafts.map((team) => {
     const sheet = sheets[team.label]!;
     const lines = stepienLines(team, check, sheet, years);
     const row = next;
-    next += 1 + lines.length;
-    return { team, sheet, lines, row };
+    const onFile = sheet.state === "ready" && sheet.drafts.length > 0;
+    next += 1 + (onFile ? lines.length : 0);
+    return { team, sheet, lines, onFile, row };
   });
   const asOf = ready.map((s) => s.asOf).sort()[0];
 
   return (
     <section className="mt-12" aria-labelledby="draft-picks">
-      <h2 id="draft-picks" className="heading">
+      <h2 id="draft-picks" ref={heading} tabIndex={-1} className="heading">
         Draft picks
       </h2>
       <p className="mt-2 text-base text-muted">
@@ -64,12 +79,14 @@ export function PickTimeline(props: Props) {
         className="mt-4 lg:grid lg:[grid-template-columns:var(--columns)]"
         style={{ "--columns": `4.5rem repeat(${Math.max(years.length, 1)}, minmax(0, 1fr))` } as CSSProperties}
       >
-        {rows.map(({ team, sheet, row }) => (
+        {rows.map(({ team, sheet, lines, onFile, row }) => (
           <Fragment key={team.id}>
             <div className={`hidden border-t border-line py-3 lg:block ${PLACED}`} style={at(row, 1)} aria-hidden>
               <TeamName team={team.label} color={colors[team.label]!} />
             </div>
-            <SheetNote team={team.label} sheet={sheet} row={row} onReload={onReload} />
+            {!onFile && (
+              <SheetNote {...props} team={team} sheet={sheet} lines={lines} style={at(row, ACROSS)} onReload={reload} />
+            )}
           </Fragment>
         ))}
         {years.map((year, i) => (
@@ -116,22 +133,54 @@ function TeamName({ team, color }: { team: string; color: string }) {
   );
 }
 
-/** Stands in for a team's row while there is nothing to put in it. */
-function SheetNote({ team, sheet, row, onReload }: { team: string; sheet: PickSheet; row: number; onReload: (team: string) => void }) {
-  if (sheet.state === "ready" && sheet.drafts.length > 0) return null;
+/** Stands in for a team's row while there is nothing to put in it. What the team already sends stays in reach. */
+function SheetNote({
+  team,
+  sheet,
+  lines,
+  style,
+  drafts,
+  colors,
+  check,
+  change,
+  onReload,
+}: Props & { team: TeamDraft; sheet: PickSheet; lines: StepienLine[]; style: CSSProperties }) {
+  const again = sheet.state === "loading" && sheet.again;
   return (
-    <p className={`flex min-h-11 flex-wrap items-center gap-x-2 border-t border-line text-base lg:px-1 ${PLACED}`} style={at(row, ACROSS)}>
-      {sheet.state === "loading" && <span className="text-muted">Loading {team} picks…</span>}
-      {sheet.state === "ready" && <span className="text-wait">Who holds {team}'s first-round picks is not on file for this season.</span>}
-      {sheet.state === "failed" && (
-        <>
-          <span className="text-wait">The {team} picks did not load.</span>
-          <button type="button" onClick={() => onReload(team)} className="min-h-11 font-semibold text-accent underline">
-            Load {team} picks
-          </button>
-        </>
+    <div className={`border-t border-line text-base lg:px-1 ${PLACED}`} style={style}>
+      <p className="flex min-h-11 flex-wrap items-center gap-x-2">
+        {sheet.state === "ready" ? (
+          <span className="text-wait">Who holds {team.label}'s first-round picks is not on file for this season.</span>
+        ) : sheet.state === "failed" || again ? (
+          <>
+            <span className="text-wait">The {team.label} picks did not load.</span>
+            {/* Stays while it loads, so that it keeps focus. */}
+            <button
+              type="button"
+              aria-disabled={again}
+              onClick={() => !again && onReload(team.label)}
+              className="min-h-11 font-semibold text-accent underline aria-disabled:text-muted aria-disabled:no-underline"
+            >
+              {again ? `Loading ${team.label} picks…` : `Load ${team.label} picks`}
+            </button>
+          </>
+        ) : (
+          <span className="text-muted">Loading {team.label} picks…</span>
+        )}
+      </p>
+      {sheet.state !== "ready" && team.pickIds.length > 0 && (
+        <ul className="mb-2 max-w-xl border-b border-line">
+          {team.pickIds.map((id) => (
+            <PickRow key={id} team={team} id={id} label={id.replaceAll("_", " ")} drafts={drafts} colors={colors} change={change} />
+          ))}
+        </ul>
       )}
-    </p>
+      {lines.map((line, n) => (
+        <div key={n} className="pb-3">
+          <Result line={line} team={team.label} old={check.state === "old"} />
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -159,14 +208,14 @@ function YearCell({
             <Chip color={props.colors[from]!}>Coming from {from}</Chip>
           </PickBox>
         ))}
-        <Gap cell={cell} flag={flag} />
+        <Gap cell={cell} year={year} flag={flag} />
       </div>
     </li>
   );
 }
 
 /** An outline where a first would be, and what the check says about that draft. */
-function Gap({ cell, flag }: { cell: Cell; flag?: StepienLine["status"] }) {
+function Gap({ cell, year, flag }: { cell: Cell; year: number; flag?: StepienLine["status"] }) {
   const [tone, note] =
     flag === "fail"
       ? ["border-bad text-bad", "Breaks the back-to-back rule"]
@@ -177,7 +226,7 @@ function Gap({ cell, flag }: { cell: Cell; flag?: StepienLine["status"] }) {
   if (!cell.empty) return note ? <p className={`text-sm font-semibold ${tone}`}>{note}</p> : null;
   return (
     <div className={`min-h-11 border px-2 py-2.5 leading-tight ${note ? "border-2" : ""} ${tone}`}>
-      <p className="text-base">{cell.held.length > 0 ? "No first left" : "No first"}</p>
+      <p className="text-base">{cell.held.length > 0 ? `No first left in ${year}` : `No first in ${year}`}</p>
       {note && <p className="text-sm font-semibold">{note}</p>}
     </div>
   );
@@ -362,7 +411,7 @@ function GenericPicks({ drafts, sheets, colors, change }: Props) {
             </h3>
             <ul className="border-b border-line">
               {picks.map((p) => (
-                <GenericRow key={p.id} team={team} pick={p} drafts={drafts} colors={colors} change={change} />
+                <PickRow key={p.id} team={team} id={p.id} label={p.label} pick={p} drafts={drafts} colors={colors} change={change} />
               ))}
             </ul>
           </div>
@@ -372,36 +421,43 @@ function GenericPicks({ drafts, sheets, colors, change }: Props) {
   );
 }
 
-function GenericRow({
+/** A pick on a line of its own: a generic one, or one in the trade whose details have not loaded. */
+function PickRow({
   team,
+  id,
+  label,
   pick,
   drafts,
   colors,
   change,
-}: Pick<Props, "drafts" | "colors" | "change"> & { team: TeamDraft; pick: PickOption }) {
+}: Pick<Props, "drafts" | "colors" | "change"> & { team: TeamDraft; id: string; label: string; pick?: PickOption }) {
   const name = useRef<HTMLSpanElement>(null);
-  const sent = team.pickIds.includes(pick.id);
-  const to = destination(team, pickKey(pick.id), drafts.map((d) => d.label).filter((l) => l !== team.label));
+  const sent = team.pickIds.includes(id);
+  const to = destination(team, pickKey(id), drafts.map((d) => d.label).filter((l) => l !== team.label));
   return (
     <li className={`relative flex items-center gap-3 border-t border-line pl-3 ${sent ? "bg-panel" : ""}`}>
       {sent && <span className="absolute inset-y-0 left-0 w-1 ring-1 ring-inset ring-ink/20" style={{ backgroundColor: colors[to] }} aria-hidden />}
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 py-1">
         <span ref={name} className="text-base font-semibold">
-          {pick.label}
+          {label}
         </span>
         {sent && (
           <span className="text-sm font-semibold">
             <Chip color={colors[to]!}>Going to {to}</Chip>
           </span>
         )}
-        <span className="text-sm text-muted">Generic</span>
-        <span className="text-sm tabular-nums text-ink2">Trade value {pick.trade_value.toFixed(1)}</span>
+        {pick && (
+          <>
+            <span className="text-sm text-muted">Generic</span>
+            <span className="text-sm tabular-nums text-ink2">Trade value {pick.trade_value.toFixed(1)}</span>
+          </>
+        )}
       </div>
       <SendPick
         team={team}
-        id={pick.id}
-        label={pick.label}
-        spoken={`${pick.label} from ${team.label}`}
+        id={id}
+        label={label}
+        spoken={`${label} from ${team.label}`}
         name={name}
         drafts={drafts}
         colors={colors}

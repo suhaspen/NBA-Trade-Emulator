@@ -3,7 +3,9 @@ import { destination, pickKey, type TeamDraft } from "./teamDraft";
 
 /** What is known about one team's picks. */
 export type PickSheet =
-  | { state: "loading" | "failed" }
+  | { state: "failed" }
+  /** `again` after a failure. */
+  | { state: "loading"; again?: boolean }
   | {
       state: "ready";
       picks: PickOption[];
@@ -87,9 +89,10 @@ export type StepienLine = {
 
 /** Nothing for a team that sends no picks, because the rule is not run for it. */
 export function stepienLines(team: TeamDraft, check: PickCheck, sheet: PickSheet | undefined, years: number[]): StepienLine[] {
-  if (team.pickIds.length === 0 || sheet?.state !== "ready" || years.length === 0) return [];
-  const sent = sheet.picks.filter((p) => team.pickIds.includes(p.id) && !isGeneric(p)).map((p) => p.year!);
-  const beside = sent.length > 0 ? Math.min(...sent) : years[0]!;
+  if (team.pickIds.length === 0) return [];
+  const picks = sheet?.state === "ready" ? sheet.picks : [];
+  const sent = picks.filter((p) => team.pickIds.includes(p.id) && !isGeneric(p)).map((p) => p.year!);
+  const beside = sent.length > 0 ? Math.min(...sent) : years[0] ?? 0;
   const findings = check.findings[team.label];
   if (check.state === "checking") return [{ status: "waiting", text: "Checking the back-to-back rule", year: beside, years: [] }];
   if (check.state === "none" || !findings) {
@@ -108,10 +111,13 @@ export function flagFor(lines: StepienLine[], year: number): StepienLine["status
   return (found.find((l) => l.status === "fail") ?? found[0])?.status;
 }
 
-/** Whose pick it was to begin with. Only the team that holds it can call it its own. */
+/** The rosters' codes, where they differ from the ones the API uses for picks. */
+const APP_CODES: Record<string, string> = { BKN: "BRK", CHA: "CHO", PHX: "PHO" };
+
+/** Whose pick it was to begin with, and which draft it is. Only the team that holds it can call it its own. */
 export function firstName(p: TimelinePick, incoming = false): string {
   const from = p.original_teams ?? [];
-  return !incoming && from.length === 1 && from[0] === p.holder ? "Own first" : `${from.join("/")} first`;
+  return !incoming && from.length === 1 && from[0] === p.holder ? `Own ${p.year} first` : `${from.map((c) => APP_CODES[c] ?? c).join("/")} ${p.year} first`;
 }
 
 /** Why a pick is not a plain one. The key under the timeline has the API's full reason. */

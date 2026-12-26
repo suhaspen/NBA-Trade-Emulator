@@ -51,7 +51,7 @@ export function TeamPanel({
 
   const assets = sentAssets(value, others, roster.players, picks, rights);
   /** The roster board and the pick timeline say where their own go. */
-  const elsewhere = new Set([...roster.players.map((p) => `id:${p.player_id}`), ...value.pickIds.map(pickKey)]);
+  const elsewhere = new Set([...roster.players.map((p) => `id:${p.player_id}`), ...picks.map((p) => pickKey(p.id))]);
   useEffect(() => onAssets(assets), [JSON.stringify(assets)]);
 
   return (

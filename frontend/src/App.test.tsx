@@ -180,7 +180,7 @@ function deferred<T>() {
 
 const text = () => page.textContent!;
 const bar = () => page.querySelector('[aria-label="The deal"]')!.textContent!;
-const headlineAbove = () => page.querySelector<HTMLElement>("h2[tabindex]")!;
+const headlineAbove = () => page.querySelector<HTMLElement>("h2[tabindex]:not(#draft-picks)")!;
 const results = () => headlineAbove().parentElement!.textContent!;
 const said = () => page.querySelector('.sr-only[role="status"]')?.textContent ?? "";
 
