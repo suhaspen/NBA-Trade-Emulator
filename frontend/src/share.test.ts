@@ -2,7 +2,9 @@ import { expect, test } from "vitest";
 import type { AnalysisResult } from "./api";
 import { draftsFrom, readShareHash, shareHash } from "./share";
 import { emptyTeam, teamBody, type TeamDraft } from "./TeamPanel";
-import { tradePage } from "./tradePage";
+import { readViewHash, reportFrom, viewLink } from "./report";
+import { pack } from "./linkText";
+import { tradeHtml, tradePage } from "./tradePage";
 
 const ATL: TeamDraft = {
   ...emptyTeam(0, "ATL"),
@@ -90,7 +92,7 @@ test("an address without a trade is ignored, and a damaged or edited link is ref
 });
 
 test("the saved page gives the answer and reasons, escapes names and leaves player stats out", () => {
-  const page = tradePage(RESULT, null);
+  const page = tradePage(reportFrom(RESULT), null);
   expect(page).toContain("Not decided");
   expect(page).toContain("Waive one player.");
   expect(page).toContain("Salary unknown for Unpaid O&#39;Neil.");
@@ -100,5 +102,28 @@ test("the saved page gives the answer and reasons, escapes names and leaves play
   expect(page).not.toContain("98.7");
   expect(page).not.toContain("undefined");
   expect(page).not.toContain("Open this trade");
-  expect(tradePage(RESULT, "https://example.com/#trade=1.abc")).toContain('href="https://example.com/#trade=1.abc"');
+  expect(tradePage(reportFrom(RESULT), "https://example.com/#trade=1.abc")).toContain('href="https://example.com/#trade=1.abc"');
+});
+
+test("a read-only link shows the same thing as the saved page", async () => {
+  const report = await readViewHash(new URL(await viewLink(RESULT)).hash);
+  const cleaned = reportFrom(RESULT);
+  cleaned.checks[0]![2].source = "";
+  expect(report).toEqual(cleaned);
+});
+
+test("an edited read-only link cannot add HTML or links to other sites", async () => {
+  const report = reportFrom(RESULT);
+  report.reason = report.lean = report.date = "<script>alert(1)</script>";
+  report.checks[0]![2].source = "https://evil.example/";
+  report.teams[0]!.rules = [
+    { name: "a", source: "https://cbaguide.com.evil.example/", text: "" },
+    { name: "b", source: "https://cbaguide.com/x", text: "" },
+  ];
+  const html = tradeHtml((await readViewHash(`#view=1.${await pack(report)}`))!, "");
+  expect(html).not.toContain("<script");
+  expect(html).not.toContain("evil.example");
+  expect(html).toContain('href="https://cbaguide.com/x"');
+  await expect(readViewHash(`#view=1.${await pack({ ...report, status: "official" })}`)).rejects.toThrow(/damaged/);
+  await expect(readViewHash(`#view=1.${await pack({ ...report, teams: [{}] })}`)).rejects.toThrow(/damaged/);
 });

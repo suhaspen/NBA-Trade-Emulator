@@ -1,0 +1,18 @@
+:root{color-scheme:light dark;--bg:#f6f7f9;--card:#fff;--ink:#171b24;--soft:#565f70;--line:#d9dde5;--link:#0369a1;--good:#047857;--wait:#92400e;--bad:#b91c1c}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1118;--card:#171b26;--ink:#e8ecf4;--soft:#a2aabc;--line:#2a3145;--link:#38bdf8;--good:#6ee7b7;--wait:#fcd34d;--bad:#fca5a5}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,sans-serif}
+main{max-width:52rem;margin:0 auto;padding:2rem 1.25rem 3rem}
+h1{font-size:1.75rem;line-height:1.2;margin:0 0 .75rem}
+h2{font-size:1.15rem;margin:2rem 0 .5rem}
+h3{font-size:.95rem;margin:1rem 0 .25rem}
+p{margin:.35rem 0}
+ul{margin:.35rem 0;padding-left:1.1rem}
+li{margin:.4rem 0}
+a{color:var(--link)}
+.verdict{font-size:1.25rem;font-weight:650}
+.allowed{color:var(--good)}.conditional,.undecided{color:var(--wait)}.not_allowed{color:var(--bad)}
+.teams{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:1rem;margin-top:1.5rem}
+.team{background:var(--card);border:1px solid var(--line);border-radius:.6rem;padding:1rem}
+.team h2{margin:0}.team li span{color:var(--soft)}
+.net{margin-top:1rem;padding-top:.75rem;border-top:1px solid var(--line)}
+footer{margin-top:2.5rem;padding-top:1rem;border-top:1px solid var(--line);color:var(--soft);font-size:.875rem}

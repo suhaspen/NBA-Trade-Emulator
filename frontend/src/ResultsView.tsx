@@ -1,7 +1,7 @@
 import { Fragment } from "react";
 import type { AnalysisResult, PlayerForecast, RuleCheck, SalaryRule, TradeRules } from "./api";
 import { ChartsBlock } from "./ChartsBlock";
-import { CHECK_LABELS, ruleChecks, salaryWord, signed, VERDICTS } from "./verdict";
+import { CHECK_LABELS, passes, ruleChecks, signed, VERDICTS } from "./verdict";
 
 export function ResultsView({ data }: { data: AnalysisResult }) {
   const sal = data.salary as Record<string, string | number | boolean | string[] | null>;
@@ -239,7 +239,7 @@ function TradeVerdict({ data }: { data: AnalysisResult }) {
       <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">Can this trade happen?</h3>
       <p className={`mt-3 text-lg font-semibold ${VERDICT_COLORS[r.status]}`}>{VERDICTS[r.status]}</p>
       <p className="mt-1 text-sm text-ink2">
-        On {r.trade_date}. Salary: {salaryWord(data)} (details below).
+        On {r.trade_date}. Salary: {passes(data.salary.trade_legal)} (details below).
       </p>
       <ul className="mt-3 space-y-2 text-sm">
         {ruleChecks(data).map(([team, c], i) => (

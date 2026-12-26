@@ -24,9 +24,8 @@ export function ruleChecks(data: AnalysisResult): Array<[string, RuleCheck]> {
   ];
 }
 
-export function salaryWord(data: AnalysisResult): string {
-  const legal = data.salary.trade_legal;
-  return legal === null ? "not decided" : legal ? "passes" : "fails";
+export function passes(ok: unknown): string {
+  return ok === null ? "not decided" : ok ? "passes" : "fails";
 }
 
 /** Trade value each team gets minus what it sends. */
