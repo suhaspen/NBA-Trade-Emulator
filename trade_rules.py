@@ -200,6 +200,11 @@ def _pick_checks(
     return out
 
 
+def cash_hard_caps(sent_mm: float, over_second_apron: bool) -> bool:
+    """Whether sending this cash hard-caps a team at the second apron. A team over it cannot send any."""
+    return sent_mm > 0 and not over_second_apron
+
+
 def _cash_checks(me: dict[str, Any], received_mm: float, day: date) -> list[dict[str, str]]:
     """The season limits on cash, and the second apron's ban on sending it."""
     label, sent_mm = me["label"], sum(amount for amount, _ in me["cash"])
@@ -226,7 +231,7 @@ def _cash_checks(me: dict[str, Any], received_mm: float, day: date) -> list[dict
         if not me["salary_known"]:
             detail += " An unknown salary could change that."
         out.append(_check("Cash over the second apron", status, detail, _CASH_SOURCE))
-    elif sent_mm and not me["hard_cap"]:
+    elif cash_hard_caps(sent_mm, me["over_second_apron"]) and not me["hard_cap"]:
         detail = f"Sending cash hard-caps {label} at the second apron for the rest of the season."
         out.append(_check("Hard cap from sending cash", "note", detail, _HARD_CAP_SOURCE))
     return out
