@@ -13,6 +13,7 @@ from cba_rules import RULES, SideCheck, apply_hard_cap, check_side, make_excepti
 from picks import OWNERSHIP_AS_OF, normalize_team, resolve_pick, suggest_picks
 from value_stats import (
     NET_RATING_PRIOR_MINUTES,
+    absent_players,
     adjusted_net_rating,
     adjusted_pie,
     require_value_columns,
@@ -230,6 +231,8 @@ def load_player_pool(csv_path: Path | str | None = None) -> pd.DataFrame:
     raw = pd.read_csv(path)
     if "player_name" not in raw.columns:
         raise ValueError("CSV must include player_name column")
+    if {"player_id", "team", "games_played"} <= set(raw.columns):
+        raw = pd.concat([raw, absent_players(raw, path)], ignore_index=True)
     note = path.with_name("unknown_salaries.csv")
     return drop_off_roster(mark_two_way(enrich_player_pool(raw), note), note)
 
@@ -252,7 +255,10 @@ def drop_off_roster(pool: pd.DataFrame, unknown_path: Path) -> pd.DataFrame:
 def mark_two_way(pool: pd.DataFrame, unknown_path: Path) -> pd.DataFrame:
     """Flag players that merge_bref_salaries.py found on a two-way contract."""
     pool = pool.copy()
-    pool["two_way"] = _noted_players(pool, unknown_path, "two-way") & pool["salary_mm"].isna()
+    two_way = _noted_players(pool, unknown_path, "two-way")
+    if "contract_type" in pool.columns:
+        two_way |= pool["contract_type"].eq("two-way")
+    pool["two_way"] = two_way & pool["salary_mm"].isna()
     return pool
 
 
@@ -337,6 +343,10 @@ def _apply_salary(row: dict[str, Any], match_salary_mm: float | None) -> None:
     if base_mm is None:
         # Contract length comes from the same source row, so it is unknown too.
         row["contract_years_remaining"] = None
+
+
+def _text_or_none(value: Any) -> str | None:
+    return value if isinstance(value, str) else None
 
 
 def _unknown_salary_names(rows: list[dict[str, Any]]) -> list[str]:
@@ -966,6 +976,7 @@ def analyze_trade(
                 if p.get("aggregation_salary_mm") is not None
                 else None,
                 "two_way": bool(p.get("two_way")),
+                "stats_season": _text_or_none(p.get("stats_season")),
                 "forecast": _forecast(forecasts, p.get("player_id")),
                 "salary_known": p.get("asset_type") == "pick" or p.get("salary_mm") is not None,
                 "contract_years_remaining": p.get("contract_years_remaining"),

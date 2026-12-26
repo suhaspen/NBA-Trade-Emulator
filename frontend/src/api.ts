@@ -109,6 +109,8 @@ export type RosterPlayer = {
   player_id?: number;
   /** On a two-way contract: no cap hit, so no salary to match */
   two_way?: boolean;
+  /** Set when the stats are from an earlier season because he has not played in this one */
+  stats_season?: string;
   /** Offline ML 0–100 (PIE regression); optional */
   ml_value_score?: number;
   ml_pie_predicted?: number;

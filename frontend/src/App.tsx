@@ -647,6 +647,7 @@ function SidePanel({
               <option key={p.player_id} value={String(p.player_id)}>
                 {p.player_name} · H {p.trade_value_score}
                 {p.ml_value_score != null ? ` · ML ${p.ml_value_score}` : ""} · {p.salary_mm != null ? `$${p.salary_mm}M` : p.two_way ? "two-way" : "salary unknown"}
+                {p.stats_season ? ` · ${p.stats_season} stats` : ""}
               </option>
             ))}
           </select>

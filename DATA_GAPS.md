@@ -58,7 +58,8 @@ owner has to choose or do something first. *Costs money* means only a paid sourc
 | 6 | No injury history | Cannot tell an injured season from a bad one | A licensed injury feed. Games missed is a rough stand-in, but it mixes injuries with benchings | Costs money |
 | 7 | Seasons before 1976-77 are unknown | `seasons_played` is too low for the oldest players | None: only the oldest training rows are affected | Accept |
 | 8 | 45 RAPTOR players have birth dates that disagree in Wikidata | 0.8% of useful seasons are skipped | NBA.com lists age on 30 June, which matches Wikidata 99.8% of the time, so it can settle most dates after 1996. No current player is affected, so this is low priority | Accept for now |
-| 10 | Players who have not appeared this season are absent. 35 had 500+ minutes last season, including Jimmy Butler, Donte DiVincenzo and Russell Westbrook | They cannot be traded in the app | Take team and salary from jjnba.com (CC BY 4.0). Their stats would come from last season's NBA.com download, which was approved for training only | Needs approval |
+| 10 | At least 8 players on standard contracts are still absent, because they have not played this season and had under 500 minutes last season or none: Bradley Beal, Dereck Lively II, Ben Simmons, Thomas Sorber, Ariel Hukporti, Tarik Biberović, Henri Veesaar, and Jayden Quaintance | They cannot be traded in the app | Team and salary are on jjnba.com, but there are few or no stats to value them with. They would need a "no value" display | Needs a decision |
+| 23 | 14 players use last season's stats because they have not played this season | Their trade value ignores why they are out, such as an injury | The app labels them. An injury feed (6) would do better | Partly fixed |
 | 11 | Stats are a snapshot from 21 December 2026 | They go stale | Refresh monthly. The browser download takes a few minutes, but each refresh needs approval. A paid feed such as BALLDONTLIE ($39.99 a month when checked) would automate it | Needs approval |
 | 12 | Trade value rests on PIE and net rating | Little credit for defense; reflects teammates | Test estimated RAPTOR as a third ingredient of trade value. A bought impact stat (1) would be better | Next to try |
 | 13 | The cap sheet is a snapshot of public estimates from 24 and 25 December 2026, and trackers disagree on some rows | A close verdict can be wrong, and any trade or signing makes a team's row stale. SalarySwish shows about nine exceptions, up to $7.0M, that the sheet lacks | Update the team's rows in `data/team_caps.csv` and `data/trade_exceptions.csv` after each move. The `check` column marks rows to look at first | Partly fixed |
@@ -73,6 +74,8 @@ owner has to choose or do something first. *Costs money* means only a paid sourc
 
 ## Resolved
 
+- **Regulars who have not played this season** (26 December 2026): of the 35 with 500+ minutes last season, 14 are
+  under contract and are now in the app. The other 21, including Russell Westbrook, are on no roster.
 - **Missing salaries** (26 December 2026): of the last 10, three are under contract and now have a salary from
   jjnba.com, rounded to $10,000 (Quenton Jackson, Dylan Cardwell, Blake Wesley). The other seven had been waived or
   their deals had ended, so the app leaves them out. The pool is still a 21 December snapshot: later moves are not in it.

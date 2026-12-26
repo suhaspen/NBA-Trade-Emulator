@@ -33,7 +33,7 @@ ml/train_predict_pie.py      Offline training; writes scores CSV, metrics JSON, 
 tests/                       pytest suite
 frontend/                    React + Vite UI (built to frontend/dist)
 data/                        players.csv, unknown_salaries.csv, season.json, ml_player_scores.csv,
-                             player_forecasts.csv, team_caps.csv, trade_exceptions.csv
+                             player_forecasts.csv, absent_players.csv, team_caps.csv, trade_exceptions.csv
 artifacts/                   ml_metrics.json, ml_pie_model.joblib
 scripts/experimental/        Archived notebook exports; nothing imports them
 .github/workflows/ci.yml     Three CI jobs: backend, frontend, docker
@@ -208,7 +208,7 @@ train-only fits. The winner is then refit on train+val to generate the deployed 
 
 Blank salaries count as unknown: the pipeline fills them with the training median, not $0.
 
-All 500 players get a score. Each prediction goes through the same minutes adjustment as
+All 500 players get a score, and so do the 14 in `data/absent_players.csv`, which are never used for training. Each prediction goes through the same minutes adjustment as
 `pie`, so low-minute players end up near replacement level.
 
 ### Outputs
@@ -324,7 +324,7 @@ Feeding estimates instead of real ratings into the aging model costs accuracy:
 
 ### Forecasts for current players
 
-`ml/forecast_current.py` forecasts 2027-28 and 2028-29 for the 419 current players with 250+
+`ml/forecast_current.py` forecasts 2027-28 and 2028-29 for the 433 current players with 250+
 minutes this season or last, and writes `data/player_forecasts.csv`. The app shows them under
 "Experimental forecast". **They are not part of any trade value or verdict.** They start from this
 season so far, or from last season for players with under 250 minutes yet.
@@ -365,8 +365,11 @@ Data holes and inaccuracies are tracked in [DATA_GAPS.md](DATA_GAPS.md).
 - The API does not use live NBA data. `data/players.csv` is a static snapshot.
   `data/season.json` records which season it covers, and the UI says so when that is not the
   current one. The bundled snapshot is 2026-27, taken on 21 December 2026.
-- Only players who have appeared in a game this season are in it, so injured players such as
-  Jimmy Butler are missing until they play.
+- `data/absent_players.csv` adds 14 players who are under contract but have not played this
+  season, such as Jimmy Butler. Their stats are from 2025-26 and the app labels them. Their games
+  are cut to the share of the season played so far, so they compare fairly. Their value does not
+  allow for the injury or other reason they are out. The file is kept by hand: a player drops out of
+  it by himself once he is in `players.csv`.
 - 82 of the 500 bundled players have no salary on file, listed with the
   reason in `data/unknown_salaries.csv`. The 75 on two-way deals have no cap hit, so they need no
   matching salary. The other 7 are marked `off roster` by hand and left out of the app, because
