@@ -39,7 +39,7 @@ export function ApronLadder({ teams, colors, scale }: { teams: TeamResult[]; col
           className="mt-4 grid grid-cols-[6rem_1fr] sm:grid-cols-[13rem_1fr]"
           style={{ maxWidth: `${13 + 26 * perRow}rem` }}
         >
-          <Zones scale={scale} height={height} />
+          <Zones scale={scale} height={height} narrow={width === "narrow"} />
           <div className="grid" style={{ gridTemplateColumns: `repeat(${perRow}, minmax(0, 1fr))` }}>
             {row.map((t) => (
               <Column key={t.label} team={t} color={colors[t.label]!} scale={scale} height={height} tight={tight} />
@@ -94,10 +94,11 @@ function Key({ teams }: { teams: TeamResult[] }) {
 }
 
 /** Each zone by what it stops, and each line by its amount. */
-function Zones({ scale, height }: { scale: ApronScale; height: number }) {
+function Zones({ scale, height, narrow }: { scale: ApronScale; height: number; narrow: boolean }) {
   const line = (amount: number) => ({ bottom: `${height - depth(scale, height, amount)}rem` });
   const effect = (zone: Bracket) => <span className="block text-ink2">{ZONE_EFFECT[zone]}</span>;
   const room = depth(scale, height, scale.first) - depth(scale, height, scale.second);
+  const first = <strong className="font-extrabold tabular-nums">First apron {millions(scale.first)}</strong>;
   const label = "absolute inset-x-0 border-b-2 border-ink pb-0.5 pr-1 font-display text-base leading-[1.05] sm:text-xl sm:leading-[1.1]";
   return (
     <div className="relative mt-10" style={{ height: `${height}rem` }}>
@@ -106,10 +107,12 @@ function Zones({ scale, height }: { scale: ApronScale; height: number }) {
         <strong className="font-extrabold tabular-nums">Second apron {millions(scale.second)}</strong>
       </p>
       <p className={label} style={line(scale.first)}>
-        {room > 3.5 && effect("first_apron")}
-        <strong className="font-extrabold tabular-nums">First apron {millions(scale.first)}</strong>
+        {/* Amounts far outside the usual range squeeze this zone. */}
+        {room > (narrow ? 4.5 : 3) && effect("first_apron")}
+        {room > 2.5 && first}
       </p>
       <p className={`${label} border-none pt-1.5`} style={{ top: `${depth(scale, height, scale.first)}rem` }}>
+        {room <= 2.5 && first}
         {effect("below_first_apron")}
       </p>
     </div>
@@ -118,8 +121,15 @@ function Zones({ scale, height }: { scale: ApronScale; height: number }) {
 
 /** Where the markers sit across a column, how wide they are, and where their labels start. */
 const PLACES = {
-  tight: { stem: "left-3", beside: "left-6 right-0", cap: "pl-7", marker: "-left-[0.5625rem] w-[1.125rem]" },
-  roomy: { stem: "left-5 sm:left-10", beside: "left-9 right-0 sm:left-[4.75rem]", cap: "pl-10 sm:pl-20", marker: "-left-3.5 w-7 sm:-left-5 sm:w-10" },
+  tight: { stem: "left-3", beside: "left-6 right-0", cap: "pl-7", marker: "-left-[0.5625rem] w-[1.125rem]", left: "-left-[0.625rem] w-2.5", right: "left-0 w-2.5" },
+  roomy: {
+    stem: "left-5 sm:left-10",
+    beside: "left-9 right-0 sm:left-[4.75rem]",
+    cap: "pl-10 sm:pl-20",
+    marker: "-left-3.5 w-7 sm:-left-5 sm:w-10",
+    left: "-left-3.5 w-3.5 sm:-left-5 sm:w-5",
+    right: "left-0 w-3.5 sm:w-5",
+  },
 };
 
 function Column({
@@ -150,10 +160,19 @@ function Column({
   };
   const change = a.before !== null && a.after !== null ? changeText({ before: a.before, after: a.after }) : "";
   const afterLabel = after === null ? null : claim(after - AFTER_LABEL / 2, AFTER_LABEL);
-  const beforeLabel = before === null || change === "No change" ? null : claim(before - BEFORE_LABEL / 2, BEFORE_LABEL);
+  // Markers in nearly one place take half the width each, and the change says enough beside the amount after.
+  const near = before !== null && after !== null && Math.abs(before - after) < 1;
+  const beforeLabel = before === null || near ? null : claim(before - BEFORE_LABEL / 2, BEFORE_LABEL);
   const zone = a.assumed || a.chosen ? zoneSpan(a.bracket, at, scale, height) : null;
-  const note = a.assumed ? "Assumed below the first apron" : a.chosen ? "Set in the form" : after === null ? "After: unknown salary" : "";
-  const noteTop = note ? claim(zone ? zone.top + Math.min(0.5, zone.height / 8) : height - NOTE, NOTE) : null;
+  const notes: Array<{ text: string; top: number }> = [];
+  if (zone) {
+    const text = a.assumed ? "Assumed below the first apron" : "Set in the form";
+    notes.push({ text, top: claim(zone.top + Math.min(0.5, zone.height / 8), NOTE) });
+  }
+  if (after === null && !a.assumed) {
+    const text = before === null ? "Apron salary unknown" : "After: unknown salary";
+    notes.push({ text, top: claim(height - NOTE, NOTE) });
+  }
 
   return (
     <div className="min-w-0" data-column>
@@ -171,6 +190,7 @@ function Column({
         <ApronLine amount={scale.first} after={a.after} top={at(scale.first)} />
         {cap !== null && (
           <div
+            data-amount
             className={`absolute inset-x-0 whitespace-nowrap bg-ink font-display text-lg font-extrabold leading-[1.375rem] text-canvas ${place.cap}`}
             style={{ top: `${cap - SLAB}rem`, height: `${SLAB}rem` }}
           >
@@ -180,12 +200,12 @@ function Column({
         {before !== null && after !== null && <Path from={before} to={after} color={color} className={place.stem} />}
         {before !== null && (
           <Slide top={before} className={place.stem}>
-            <Marker className={`bg-canvas ${place.marker}`} />
+            <Marker className={`bg-canvas ${near ? place.left : place.marker}`} />
           </Slide>
         )}
         {after !== null && (
           <Slide top={after} className={place.stem}>
-            <Marker className={place.marker} color={color} />
+            <Marker className={near ? place.right : place.marker} color={color} />
           </Slide>
         )}
         {beforeLabel !== null && (
@@ -196,15 +216,18 @@ function Column({
         {afterLabel !== null && (
           <Slide top={afterLabel} className={place.beside}>
             <Amount className={`font-extrabold leading-[1.375rem] ${tight ? "text-lg" : "text-2xl"}`}>{millions(a.after!)}</Amount>
-            <br />
-            <Amount className="text-lg font-semibold leading-tight">{change}</Amount>
+            <Amount className="text-lg font-semibold leading-[1.25rem]">{change}</Amount>
           </Slide>
         )}
-        {noteTop !== null && (
-          <p className={`absolute ${place.beside}`} style={{ top: `${noteTop}rem` }}>
-            <span className="box-decoration-clone bg-panel px-1 font-display text-lg font-semibold leading-tight">{note}</span>
+        {notes.map(({ text, top }) => (
+          <p
+            key={text}
+            className={`absolute font-display text-lg font-semibold leading-[1.25rem] ${place.beside}`}
+            style={{ top: `${top}rem` }}
+          >
+            <span className="box-decoration-clone bg-panel px-1">{text}</span>
           </p>
-        )}
+        ))}
       </div>
     </div>
   );
@@ -228,7 +251,7 @@ function Marker({ className, color }: { className: string; color?: string }) {
 /** Keeps an amount readable where it crosses a line, and fades when it changes. */
 function Amount({ className, children }: { className: string; children: string }) {
   return (
-    <span data-amount className={`whitespace-nowrap bg-panel px-1 font-display tabular-nums ${className}`}>
+    <span data-amount className={`block w-fit whitespace-nowrap bg-panel px-1 font-display tabular-nums ${className}`}>
       <FadeOnChange value={children}>{children}</FadeOnChange>
     </span>
   );
@@ -268,7 +291,8 @@ function useSlide(transform: string) {
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
     animate(el.current!, "move", {
       from: { ...(moving ? {} : { transform: from }), ...(reduced ? { opacity: 0 } : {}) },
-      to: reduced ? { opacity: 1 } : {},
+      // Named, or an animation already on its way would jump there with the new style.
+      to: { transform, ...(reduced ? { opacity: 1 } : {}) },
     });
   }, [transform]);
   return el;

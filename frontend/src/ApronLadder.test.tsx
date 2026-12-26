@@ -13,7 +13,7 @@ const START: Apron = {
 let root: Root;
 let page: HTMLElement;
 /** Every animation: the element and its first frame. */
-let moves: Array<{ el: Element; from: Keyframe }>;
+let moves: Array<{ el: Element; from: Keyframe; to: Keyframe }>;
 
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -21,7 +21,7 @@ beforeEach(() => {
   moves = [];
   Element.prototype.getAnimations = () => [];
   Element.prototype.animate = function (this: Element, frames: Keyframe[]) {
-    moves.push({ el: this, from: frames[0]! });
+    moves.push({ el: this, from: frames[0]!, to: frames[1]! });
     return {} as Animation;
   } as unknown as Element["animate"];
   page = document.body.appendChild(document.createElement("div"));
@@ -47,6 +47,8 @@ test("the marker slides from where it was, and each line it crosses thickens onc
   mini({});
   mini({ after: 207 });
   expect(moves.map((m) => m.from.transform)).toEqual([expect.stringMatching(/^translateY\(2\.368/)]);
+  // Without an end of its own, a slide that is interrupted would jump there.
+  expect(moves[0]!.to.transform).toMatch(/^translateY\(2\.26/);
   mini({ after: 230 });
   expect(thickened()).toBe(2);
   mini({ after: 240 });
@@ -67,7 +69,10 @@ const ladder = (apron: Partial<Apron>) => {
 
 test("shows amounts only when they are known", () => {
   expect(ladder({})).toBe("OKC$200.0M$205.0M+$5.0M");
+  expect(ladder({ after: 200.5 })).toBe("OKC$200.5M+$0.5M");
   expect(ladder({ after: null })).toBe("OKC$200.0MAfter: unknown salary");
-  expect(ladder({ before: null, after: null, assumed: true })).toBe("OKCAssumed, no apron room on file");
+  expect(ladder({ before: null, after: null, assumed: true })).toBe("OKCAssumed below the first apron");
+  expect(ladder({ after: null, chosen: true })).toBe("OKC$200.0MSet in the formAfter: unknown salary");
+  expect(ladder({ before: null, after: null, chosen: true })).toBe("OKCSet in the formApron salary unknown");
   expect(ladder({ hardCap: "first" })).toContain("Hard cap");
 });

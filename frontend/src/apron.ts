@@ -31,8 +31,8 @@ export const BRACKET_TEXT: Record<Bracket, string> = {
 
 /** What each zone means for a trade. The rules themselves are in cba_rules.py and trade_rules.py. */
 export const ZONE_EFFECT: Record<Bracket, string> = {
-  below_first_apron: "Can take back more than it sends",
-  first_apron: "Can't take back more than it sends",
+  below_first_apron: "Can match for more than it sends",
+  first_apron: "Can't match for more than it sends",
   second_apron: "Can't combine salaries or send cash",
 };
 
@@ -73,11 +73,26 @@ export function changeText({ before, after }: { before: number; after: number })
   return `${change > 0 ? "+" : "−"}${millions(Math.abs(change))}`;
 }
 
-/** The ladder in words. `unknown` names the players without a salary on file. */
-export function apronText(label: string, a: Apron, unknown: string[]): string {
+/** What the lines and zones of the ladder say. */
+export function scaleText(scale: ApronScale): string {
+  const effect = (zone: Bracket) => ZONE_EFFECT[zone].toLowerCase();
+  return (
+    `The first apron is ${millions(scale.first)} and the second is ${millions(scale.second)}. ` +
+    `A team below the first apron ${effect("below_first_apron")}. Over the first apron it ${effect("first_apron")}. ` +
+    `Over the second apron it also ${effect("second_apron")}.`
+  );
+}
+
+/**
+ * The ladder in words. `unknown` names the players without a salary on file. Without `published` aprons
+ * there are no amounts to give, only how the team was checked.
+ */
+export function apronText(label: string, a: Apron, unknown: string[], published = true): string {
   const parts: string[] = [];
   const where = a.chosen ? "" : `, ${BRACKET_TEXT[a.bracket]}`;
-  if (a.before !== null && a.after !== null) {
+  if (!published) {
+    // The page says so once, for every team.
+  } else if (a.before !== null && a.after !== null) {
     const change = changeText({ before: a.before, after: a.after });
     parts.push(
       change === "No change"
