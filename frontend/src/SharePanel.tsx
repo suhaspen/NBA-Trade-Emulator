@@ -3,6 +3,7 @@ import type { AnalysisResult } from "./api";
 import { reportFrom, viewLink } from "./report";
 import { shareHash, type LinkedTrade, type Seen, type TradeRequest } from "./share";
 import { tradePage } from "./tradePage";
+import { assumedTeams } from "./tradeState";
 import { netText, netValues, VERDICTS } from "./verdict";
 
 const BUTTON =
@@ -30,7 +31,7 @@ export function SharePanel({ request, result }: { request: TradeRequest | Linked
   };
 
   const copyViewLink = async () =>
-    copy(await viewLink(result), "Link copied. Anyone can open it to read this verdict and the reasons for it.");
+    copy(await viewLink(result, assumedTeams(request)), "Link copied. Anyone can open it to read this verdict and the reasons for it.");
 
   const copyAppLink = async () =>
     copy(
@@ -42,7 +43,7 @@ export function SharePanel({ request, result }: { request: TradeRequest | Linked
 
   const savePage = async () => {
     const name = `${[...result.teams.map((t) => t.label), "trade", result.trade_rules.trade_date].join("-")}.html`;
-    download(name, tradePage(reportFrom(result), LOCAL ? null : await appUrl()), "text/html");
+    download(name, tradePage(reportFrom(result, assumedTeams(request)), LOCAL ? null : await appUrl()), "text/html");
     setUncopied("");
     setMessage(`Saved ${name}. Anyone can open it in a browser, without this app.`);
   };

@@ -1,5 +1,5 @@
 import { draftsFrom, type LinkedTrade, type TradeRequest } from "./share";
-import { teamBody, type TeamDraft } from "./TeamPanel";
+import { teamBody, type TeamDraft } from "./teamDraft";
 
 /** Where a team's cap figures stand. "missing" means the cap sheet does not cover the team that season. */
 export type CapState = "loading" | "ready" | "missing" | "failed";

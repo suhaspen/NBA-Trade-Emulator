@@ -1,4 +1,6 @@
-import type { ExceptionType, TeamCap } from "./api";
+import { useEffect } from "react";
+import { getTeamCap, type ExceptionType, type TeamCap } from "./api";
+import type { ChangeTeam, TeamDraft } from "./teamDraft";
 import type { CapState } from "./tradeState";
 
 type ExceptionRow = { kind: string; amount: string; prior_season: boolean; note?: string };
@@ -58,6 +60,26 @@ export function capToolsBody(v: CapTools, types: ExceptionType[]) {
       return { kind: e.kind, amount_mm: parseAmount(e.amount, label), prior_season: e.prior_season };
     }),
   };
+}
+
+/** Start from the cap sheet, or from a shared link's figures. Changing team or season replaces what was typed. */
+export function useCapFigures(value: TeamDraft, leagueYear: number, onChange: ChangeTeam) {
+  useEffect(() => {
+    if (value.capTools.fromLink === leagueYear) return;
+    let stale = false;
+    onChange({ capTools: EMPTY_CAP_TOOLS, capLoad: undefined });
+    getTeamCap(value.label, leagueYear)
+      .then((row): Partial<TeamDraft> => ({
+        capTools: fromSheet(row),
+        capLoad: { year: leagueYear, state: row.available ? "ready" : "missing" },
+      }))
+      // Keep what was typed while waiting: there is nothing to replace it with.
+      .catch((): Partial<TeamDraft> => ({ capLoad: { year: leagueYear, state: "failed" } }))
+      .then((change) => !stale && onChange(change));
+    return () => {
+      stale = true;
+    };
+  }, [leagueYear, value.label, value.capTry]);
 }
 
 export function CapToolsInput({

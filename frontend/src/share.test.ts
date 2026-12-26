@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import type { AnalysisResult } from "./api";
 import { draftsFrom, readShareHash, shareHash } from "./share";
-import { emptyTeam, teamBody, type TeamDraft } from "./TeamPanel";
+import { emptyTeam, teamBody, type TeamDraft } from "./teamDraft";
 import { readViewHash, reportFrom, viewLink } from "./report";
 import { pack } from "./linkText";
 import { tradeHtml, tradePage } from "./tradePage";
@@ -154,4 +154,18 @@ test("an edited read-only link cannot add HTML or links to other sites", async (
   expect(html).toContain('href="https://cbaguide.com/x"');
   await expect(readViewHash(`#view=1.${await pack({ ...report, status: "official" })}`)).rejects.toThrow(/damaged/);
   await expect(readViewHash(`#view=1.${await pack({ ...report, teams: [{}] })}`)).rejects.toThrow(/damaged/);
+});
+
+test("the read-only page never shows a missing salary as $0", () => {
+  const html = tradeHtml(reportFrom(RESULT), "");
+  expect(html).toContain("Sends $16.1M and gets unknown salary.");
+  expect(html).toContain("Sends unknown salary and gets $16.1M.");
+  expect(html).not.toMatch(/\$0(\.0)?M/);
+});
+
+test("the read-only page names a team whose apron position was assumed", async () => {
+  const report = (await readViewHash(new URL(await viewLink(RESULT, ["ATL"])).hash))!;
+  expect(tradeHtml(report, "")).toContain("Assumes ATL stays below the first apron");
+  expect(tradeHtml(reportFrom(RESULT), "")).not.toContain("Assumes");
+  expect(tradeHtml({ ...report, assumed: ["<script>"] }, "")).not.toContain("<script");
 });
