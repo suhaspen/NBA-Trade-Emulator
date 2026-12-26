@@ -76,6 +76,7 @@ def birth_checks(r: pd.DataFrame, b: pd.DataFrame) -> dict:
 def current_pool_checks(
     r: pd.DataFrame, b: pd.DataFrame, pool: pd.DataFrame, pairs: pd.DataFrame
 ) -> dict:
+    reasons = pd.read_csv(ROOT / "data" / "unknown_salaries.csv")["reason"]
     p = pool.rename(columns={"player_id": "nba_id"}).merge(pairs, on="nba_id", how="left")
     p = p.merge(b.loc[b["birth_date"] != "", ["player_id", "birth_date"]], on="player_id", how="left")
     return {
@@ -84,6 +85,7 @@ def current_pool_checks(
         "no_id": int(p["player_id"].isna().sum()),
         "no_birth_date": int(p["birth_date"].isna().sum()),
         "no_salary": int(p["salary_2023_24"].isna().sum()),
+        "two_way": int(reasons.str.startswith("two-way").sum()),
         "matched": p[p["birth_date"].notna()],
     }
 
@@ -136,6 +138,7 @@ def render(
         ("App pool", "Current players with no id pair / no usable birth date", f"{c['no_id']} / {c['no_birth_date']}"),
         ("App pool", "Wikidata age more than a year off NBA.com's", f"{names(off)} (of {len(c['matched'])} compared)"),
         ("App pool", "Current players with no salary on file", f"{c['no_salary']} of {c['players']}"),
+        ("App pool", "Of those, on two-way deals that need no matching salary", f"{c['two_way']}"),
     ]
     lines = ["| Data | Check | Result |", "|---|---|---|"]
     return "\n".join(lines + [f"| {s} | {k} | {v} |" for s, k, v in rows])

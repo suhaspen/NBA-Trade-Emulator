@@ -55,6 +55,8 @@ def test_published_forecasts_match_the_player_list():
     check = json.loads(fc.CHECK_JSON.read_text())
     assert table["nba_id"].is_unique and set(table["nba_id"]) == set(pool["player_id"])
     columns = [c for c in table if c.startswith("forecast_")]
-    assert len(columns) == 3
+    assert len(columns) == 2
+    chances = table[[c for c in table if c.startswith("plays_")]].stack().dropna()
+    assert chances.between(0, 1).all()
     assert table[columns[0]].notna().sum() == check["with_forecast"]
     assert table[columns].abs().max().max() < 15

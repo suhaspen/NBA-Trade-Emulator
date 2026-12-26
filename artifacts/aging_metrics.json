@@ -322,5 +322,109 @@
       }
     }
   ],
-  "note": "Players who fell below the minutes cutoff or left the league are not scored, so these errors describe players who kept playing. See DATA_GAPS.md."
+  "keeps_500_minutes": [
+    {
+      "horizon_seasons": 1,
+      "n_test": 1782,
+      "auc": 0.78,
+      "brier": 0.1267,
+      "brier_same_chance_for_all": 0.1582,
+      "calibration": [
+        {
+          "n": 67,
+          "said": 0.32,
+          "happened": 0.3
+        },
+        {
+          "n": 187,
+          "said": 0.51,
+          "happened": 0.48
+        },
+        {
+          "n": 355,
+          "said": 0.71,
+          "happened": 0.73
+        },
+        {
+          "n": 371,
+          "said": 0.86,
+          "happened": 0.84
+        },
+        {
+          "n": 802,
+          "said": 0.95,
+          "happened": 0.94
+        }
+      ]
+    },
+    {
+      "horizon_seasons": 2,
+      "n_test": 1774,
+      "auc": 0.811,
+      "brier": 0.1566,
+      "brier_same_chance_for_all": 0.2154,
+      "calibration": [
+        {
+          "n": 218,
+          "said": 0.26,
+          "happened": 0.2
+        },
+        {
+          "n": 258,
+          "said": 0.51,
+          "happened": 0.46
+        },
+        {
+          "n": 437,
+          "said": 0.71,
+          "happened": 0.66
+        },
+        {
+          "n": 372,
+          "said": 0.86,
+          "happened": 0.86
+        },
+        {
+          "n": 489,
+          "said": 0.95,
+          "happened": 0.91
+        }
+      ]
+    },
+    {
+      "horizon_seasons": 3,
+      "n_test": 1795,
+      "auc": 0.822,
+      "brier": 0.1682,
+      "brier_same_chance_for_all": 0.2438,
+      "calibration": [
+        {
+          "n": 399,
+          "said": 0.23,
+          "happened": 0.16
+        },
+        {
+          "n": 309,
+          "said": 0.5,
+          "happened": 0.48
+        },
+        {
+          "n": 449,
+          "said": 0.7,
+          "happened": 0.63
+        },
+        {
+          "n": 310,
+          "said": 0.85,
+          "happened": 0.83
+        },
+        {
+          "n": 328,
+          "said": 0.94,
+          "happened": 0.91
+        }
+      ]
+    }
+  ],
+  "note": "Players who fell below the minutes cutoff or left the league have no rating to score, so the errors describe players who kept playing; keeps_500_minutes covers the rest."
 }

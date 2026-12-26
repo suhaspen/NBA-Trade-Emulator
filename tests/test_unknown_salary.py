@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from tests.minimal_pool_data import MINIMAL_PLAYER_ROWS
-from trade_logic import analyze_trade, enrich_player_pool
+from trade_logic import analyze_trade, enrich_player_pool, load_player_pool
 from webapp import app, get_player_pool
 
 
@@ -88,3 +88,20 @@ def test_season_config_reports_the_data_season(tmp_path, monkeypatch):
     (tmp_path / "season.json").write_text(json.dumps({"stats_season": "2025-26", "salary_season": "2024-25"}))
     body = client.get("/api/season-config").json()
     assert (body["stats_season"], body["salary_season"]) == ("2025-26", "2024-25")
+
+
+def test_two_way_player_needs_no_matching_salary(tmp_path):
+    rows = [dict(r) for r in MINIMAL_PLAYER_ROWS]
+    rows[0]["salary_2023_24"] = None
+    pd.DataFrame(rows).to_csv(tmp_path / "players.csv", index=False)
+    note = pd.DataFrame([{"player_name": "Alice Ace", "team": "AAA", "reason": "two-way contract, no salary listed"}])
+    note.to_csv(tmp_path / "unknown_salaries.csv", index=False)
+    pool = load_player_pool(tmp_path / "players.csv")
+    assert pool["two_way"].tolist() == [True] + [False] * (len(rows) - 1)
+
+    out = analyze_trade(pool, _side("AAA", ALICE, CARL), _side("BBB", BOB), league_year=2026)
+    without = analyze_trade(pool, _side("AAA", CARL), _side("BBB", BOB), league_year=2026)
+    assert out["salary"]["team_a_unknown_salaries"] == []
+    assert out["salary"]["trade_legal"] == without["salary"]["trade_legal"] is not None
+    assert out["salary"]["team_a_outgoing_mm"] == without["salary"]["team_a_outgoing_mm"]
+    assert out["profiles"][0]["two_way"] is True and out["profiles"][0]["salary_mm"] is None
