@@ -1,7 +1,7 @@
 const FIELD =
-  "min-h-11 rounded-md border border-line bg-field px-3 text-base text-ink outline-none ring-accent/20 focus:border-accent/40 focus:ring-2";
+  "min-h-11 rounded-md border border-control bg-field px-3 text-base text-ink outline-none ring-accent/20 focus:border-accent/40 focus:ring-2";
 
-const seasonName = (endYear: number) => `${endYear - 1}-${String(endYear).slice(-2)}`;
+export const seasonName = (endYear: number) => `${endYear - 1}-${String(endYear).slice(-2)}`;
 
 /** The season and date a trade is checked for. Both change the verdict, so they show while this is closed too. */
 export function TradeSettings({

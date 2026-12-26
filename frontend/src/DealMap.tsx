@@ -172,7 +172,7 @@ function Gets({
                       key={to}
                       type="button"
                       onClick={(e) => onSend(to, e.detail > 0)}
-                      className="min-h-11 rounded-md border border-line bg-canvas px-3 text-base font-semibold text-accent transition-transform duration-[--motion-press] active:scale-95 motion-reduce:transform-none"
+                      className="min-h-11 rounded-md border border-line bg-canvas px-3 text-base font-semibold text-accent transition-transform duration-[--motion-press] motion-safe:active:scale-95"
                     >
                       Send to {to}
                     </button>

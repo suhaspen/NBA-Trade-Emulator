@@ -34,7 +34,9 @@ export function netValues(data: AnalysisResult): Record<string, number> {
 }
 
 export function signed(v: number | null): string {
-  return v == null ? "—" : `${v > 0 ? "+" : ""}${v.toFixed(1)}`;
+  if (v == null) return "—";
+  // Rounding must not leave a sign on a zero.
+  return Math.abs(v) < 0.05 ? "0.0" : `${v > 0 ? "+" : ""}${v.toFixed(1)}`;
 }
 
 export function netText(nets: Record<string, number>): string {

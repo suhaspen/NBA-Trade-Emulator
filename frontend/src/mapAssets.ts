@@ -1,4 +1,6 @@
+import { typedNumber } from "./capTools";
 import { sentCash, type DealAsset } from "./dealAssets";
+import { lineKey } from "./playerLines";
 import { destination, type TeamDraft } from "./teamDraft";
 
 /** Rights to an unsigned player count with the picks. */
@@ -32,7 +34,7 @@ function kindOf(key: string): AssetKind {
 /** Text that is not an amount counts, so that nothing half typed is overwritten. A zero sends nothing. */
 function hasCash(t: TeamDraft, to: string): boolean {
   const text = t.cash[to]?.trim();
-  return Boolean(text) && Number(text!.replace(/[$,\s]/g, "")) !== 0;
+  return Boolean(text) && typedNumber(text!) !== 0;
 }
 
 /** Everything in the trade. `sent` has the names, by draft id; where each one goes comes from the form itself. */
@@ -78,7 +80,11 @@ export function mapLines(assets: MapAsset[]): MapLine[] {
 
 /** The change to the sender's form that sends an asset to another team. */
 export function sendElsewhere(t: TeamDraft, asset: MapAsset, to: string): Partial<TeamDraft> {
-  if (asset.kind !== "cash") return { to: { ...t.to, [asset.key]: to } };
+  if (asset.kind !== "cash") {
+    // Consent was to the team it was going to.
+    const agreedIds = t.agreedIds.filter((id) => lineKey({ player_id: id }) !== asset.key);
+    return { to: { ...t.to, [asset.key]: to }, agreedIds };
+  }
   const { [asset.to]: amount = "", ...cash } = t.cash;
   return { cash: { ...cash, [to]: amount } };
 }

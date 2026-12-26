@@ -4,7 +4,7 @@ import { sentAssets, type DealAsset } from "./dealAssets";
 import { ExceptionWallet, useCapFigures, type WalletCheck } from "./ExceptionWallet";
 import { TeamCash } from "./TeamCash";
 import { TeamDestinations } from "./TeamDestinations";
-import { pickKey, type TeamPartProps } from "./teamDraft";
+import { pickKey, teamHeadingId, type TeamPartProps } from "./teamDraft";
 import { teamOptionLabel } from "./teamMeta";
 import { TeamRights, useCashAndRights } from "./TeamRights";
 import { ManualPlayers, TeamRoster, useRoster } from "./TeamRoster";
@@ -64,19 +64,19 @@ export function TeamPanel({
       <div className="h-2 ring-1 ring-inset ring-ink/20" style={{ backgroundColor: colors[value.label] }} aria-hidden />
       <div className="p-4 sm:p-6">
         <div className="flex flex-wrap items-center gap-3">
-          <h3 className="font-display text-3xl font-extrabold leading-none">{value.label} sends</h3>
+          <h3 id={teamHeadingId(value.label)} tabIndex={-1} className="scroll-mt-4 font-display text-3xl font-extrabold leading-none">{value.label} sends</h3>
           {onRemove && (
             <button
               type="button"
               onClick={onRemove}
-              className="ml-auto min-h-11 rounded-md border border-line px-3 text-sm font-medium text-ink2 transition hover:border-muted hover:text-ink"
+              className="ml-auto min-h-11 rounded-md border border-line px-3 text-sm font-medium text-ink2 hover:border-muted hover:text-ink"
             >
               Remove {value.label}
             </button>
           )}
           <select
-            aria-label="Franchise"
-            className="team-select min-h-11 min-w-48 flex-1 appearance-none text-ellipsis rounded-md border border-line bg-field px-3 text-base text-ink outline-none ring-accent/20 focus:border-accent/40 focus:ring-2 disabled:opacity-50"
+            aria-label={`Change ${value.label} to another team`}
+            className="team-select min-h-11 min-w-48 flex-1 appearance-none text-ellipsis rounded-md border border-control bg-field px-3 text-base text-ink outline-none ring-accent/20 focus:border-accent/40 focus:ring-2 disabled:opacity-50"
             value={value.label}
             disabled={teamsLoading || teamOptions.length === 0}
             onChange={(e) => onTeam(e.target.value)}
@@ -94,11 +94,11 @@ export function TeamPanel({
         <ManualPlayers value={value} onChange={onChange} />
 
         <label className="mt-5 block text-sm font-medium text-ink2">
-          Apron tier after the trade
+          Apron tier after the trade<span className="sr-only"> for {value.label}</span>
           <select
             value={value.bracket}
             onChange={(e) => onChange({ bracket: e.target.value })}
-            className="team-select mt-2 w-full appearance-none rounded-md border border-line bg-field px-3 py-3 text-sm text-ink2 outline-none ring-accent/15 transition focus:border-accent/35 focus:ring-2"
+            className="team-select mt-2 w-full appearance-none rounded-md border border-control bg-field px-3 py-3 text-sm text-ink2 outline-none ring-accent/15 focus:border-accent/35 focus:ring-2"
           >
             <option value="auto">Work it out from the first apron figure below</option>
             {brackets.map((b) => (

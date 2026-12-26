@@ -32,7 +32,7 @@ export type WalletCheck = {
 };
 
 const FIELD =
-  "min-h-11 rounded-md border border-line bg-field px-3 text-base text-ink outline-none ring-accent/20 placeholder:text-muted focus:border-accent/40 focus:ring-2";
+  "min-h-11 rounded-md border border-control bg-field px-3 text-base text-ink outline-none ring-accent/20 placeholder:text-muted focus:border-accent/40 focus:ring-2";
 const LINK = "min-h-11 text-base font-semibold text-accent underline underline-offset-4";
 
 /** Start from the cap sheet, or from a shared link's figures. Changing team or season replaces what was typed. */
@@ -74,6 +74,7 @@ export function ExceptionWallet({
   const edits = sheet && editsTo(value, sheet);
   const linked = value.fromLink === leagueYear;
   const editButton = useRef<HTMLElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
 
   const resetAll = () => {
     onChange({ capTools: sheet!, capLoad: { year: leagueYear, state: "ready" } });
@@ -82,7 +83,7 @@ export function ExceptionWallet({
 
   return (
     <section className="mt-6 [container-type:inline-size]" aria-label={`${team} exceptions`}>
-      <h4 className="font-display text-2xl font-extrabold leading-none">{team} exceptions</h4>
+      <h4 ref={heading} tabIndex={-1} className="font-display text-2xl font-extrabold leading-none">{team} exceptions</h4>
       {state === "loading" && <p className="mt-2 text-base text-muted">Loading {team}'s cap figures…</p>}
       {state === "missing" && (
         <p className="mt-2 text-base text-wait">
@@ -92,7 +93,12 @@ export function ExceptionWallet({
       {state === "failed" && (
         <p className="mt-2 text-base text-wait">
           {team}'s cap figures did not load. Enter the figures you know, or{" "}
-          <button type="button" onClick={() => onChange(reloadCap)} className={LINK}>
+          <button type="button" onClick={() => {
+              // This button goes away while they load.
+              heading.current?.focus();
+              onChange(reloadCap);
+            }}
+            className={LINK}>
             load them again
           </button>
           .
@@ -253,16 +259,16 @@ function Item({
         </p>
         {mark && <p>{mark}</p>}
         {look && (
-          <p className={`mt-0.5 text-sm ${check!.muted ? "opacity-60" : ""}`}>
+          <p className="mt-0.5 text-sm">
             {check!.muted && <span className="sr-only">Before your last change: </span>}
             <FadeOnChange value={`${look.word}${why}`}>
-              <span className={`font-semibold ${look.tone}`}>
+              <span className={`font-semibold ${check!.muted ? "text-muted" : look.tone}`}>
                 <svg viewBox="0 0 24 24" className="mr-1 inline size-4 align-[-0.2em]" fill="none" stroke="currentColor" strokeWidth="3.5" aria-hidden>
                   <path d={look.icon} />
                 </svg>
                 {look.word}
               </span>
-              {why && <span className="text-ink2">. {why}</span>}
+              {why && <span className={check!.muted ? "text-muted" : "text-ink2"}>. {why}</span>}
             </FadeOnChange>
           </p>
         )}
@@ -331,6 +337,8 @@ function EditFigures({
 }) {
   const [open, setOpen] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
+  /** Opened with a pointer. What the keyboard opens shows at once. */
+  const pointer = useRef(false);
   const list = useRef<HTMLHeadingElement>(null);
   const edits = sheet && editsTo(value, sheet);
   const full = value.exceptions.length >= MAX_EXCEPTIONS;
@@ -342,6 +350,7 @@ function EditFigures({
     const kind = types[0]!.id;
     const row = { id: newId(value.exceptions), kind, amount: seasonAmount(kind), prior_season: false };
     onChange({ ...value, exceptions: [...value.exceptions, row] });
+    if (value.exceptions.length + 1 >= MAX_EXCEPTIONS) toList();
   };
   /** For when the button that was pressed goes away. */
   const toList = () => list.current?.focus();
@@ -380,17 +389,19 @@ function EditFigures({
       open={open}
       onToggle={(e) => {
         const now = e.currentTarget.open;
-        if (now && !open) animate(panel.current!, "enter", { from: { opacity: 0 }, to: { opacity: 1 } });
+        if (now && !open && pointer.current) animate(panel.current!, "enter", { from: { opacity: 0 }, to: { opacity: 1 } });
         setOpen(now);
       }}
     >
-      <summary ref={summary} className="flex min-h-11 w-fit cursor-pointer items-center text-base font-semibold text-accent underline underline-offset-4">
+      <summary ref={summary} onClick={(e) => (pointer.current = e.detail > 0)} className="flex min-h-11 w-fit cursor-pointer items-center text-base font-semibold text-accent underline underline-offset-4">
         Edit figures<span className="sr-only"> for {team}</span>
       </summary>
       <div ref={panel} className="grid gap-3 pb-3">
         <div>
           <label className={LABEL}>
-            Room under the first apron ($M, negative if over)
+            <span>
+              Room under the first apron ($M, negative if over)<span className="sr-only"> for {team}</span>
+            </span>
             <input
               id={apronRoomId(team)}
               inputMode="text"
@@ -404,7 +415,9 @@ function EditFigures({
         </div>
         <div>
           <label className={LABEL}>
-            Hard cap
+            <span>
+              Hard cap<span className="sr-only"> for {team}</span>
+            </span>
             <select
               id={id("hard-cap")}
               value={value.hardCap}
@@ -422,7 +435,9 @@ function EditFigures({
         </div>
         <div>
           <label className={LABEL}>
-            Cap room before the trade ($M)
+            <span>
+              Cap room before the trade ($M)<span className="sr-only"> for {team}</span>
+            </span>
             <input
               id={id("cap-room")}
               inputMode="decimal"
@@ -436,7 +451,9 @@ function EditFigures({
         </div>
         <div>
           <label className={LABEL}>
-            Players on standard contracts (limit 15)
+            <span>
+              Players on standard contracts (limit 15)<span className="sr-only"> for {team}</span>
+            </span>
             <input
               id={id("roster-size")}
               inputMode="numeric"
@@ -452,7 +469,7 @@ function EditFigures({
         <h5 ref={list} tabIndex={-1} className="mt-2 text-base font-semibold">
           Exceptions, amount left ($M)
         </h5>
-        {value.exceptions.map((e) => {
+        {value.exceptions.map((e, n) => {
           const listed = row?.exceptions?.find((s) => s.id === e.id);
           const name = `${listed?.player ? `${listed.player} ` : ""}${listed?.player ? "trade exception" : kindName(e.kind, types)}`;
           const field = id(`exception-${e.id}`);
@@ -465,7 +482,7 @@ function EditFigures({
                   </label>
                 ) : (
                   <select
-                    aria-label="Kind of exception"
+                    aria-label={`Kind of exception ${n + 1} for ${team}`}
                     value={e.kind}
                     onChange={(ev) =>
                       setRow(e.id, { kind: ev.target.value, amount: seasonAmount(ev.target.value), prior_season: false, expires: null })
@@ -507,7 +524,9 @@ function EditFigures({
                     checked={e.prior_season}
                     onChange={(ev) => setRow(e.id, { prior_season: ev.target.checked })}
                   />
-                  Made in an earlier season
+                  <span>
+                    Made in an earlier season<span className="sr-only">: {name}</span>
+                  </span>
                 </label>
               )}
               {edits?.changed.includes(e) &&
@@ -543,7 +562,7 @@ function EditFigures({
         ) : (
           types.length > 0 && (
             <button type="button" onClick={add} className={`${LINK} justify-self-start`}>
-              Add an exception
+              Add an exception<span className="sr-only"> for {team}</span>
             </button>
           )
         )}

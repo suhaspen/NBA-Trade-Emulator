@@ -119,3 +119,8 @@ test("a missing salary reads as unknown for both teams, never as $0", () => {
   expect(text).toContain("Sends $50.1M and gets unknown salary. No salary on file for Caruso.");
   expect(text).not.toContain("$0.0M");
 });
+
+test("a player typed by number still matches the request he was checked in", () => {
+  const typed = { ...OKC, rosterIds: [1], manualText: "id:203999" };
+  expect(stillMatches(request(typed, DEN), [typed, DEN], YEAR, "")).toBe(true);
+});

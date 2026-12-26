@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { TeamCap } from "./api";
-import { capToolsBody, dayText, editsTo, fromSheet, isDay, newId, putBack, sameFigure, sheetAmount } from "./capTools";
+import { capToolsBody, dayText, editsTo, fromSheet, isDay, newId, parseAmount, putBack, sameFigure, sheetAmount, typedNumber } from "./capTools";
 import { draftsFrom, type LinkedTrade } from "./share";
 
 const ROW: TeamCap = {
@@ -61,4 +61,12 @@ test("the same exceptions without the cap sheet's ids, as in an old link, do not
   expect(editsTo(old, SHEET).count).toBe(0);
   old.exceptions[0]!.amount = "3";
   expect(editsTo(old, SHEET).count).toBe(2);
+});
+
+test("a comma only groups thousands", () => {
+  expect(typedNumber("$1,234.5")).toBe(1234.5);
+  for (const text of ["1,5", "0,25", "0,250", "14,1", "1,2345"]) {
+    expect(typedNumber(text)).toBeNull();
+    expect(() => parseAmount(text, "Cash")).toThrow("Cash: enter an amount in $M");
+  }
 });
