@@ -36,7 +36,7 @@ from sklearn.model_selection import cross_val_score, train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
-from value_stats import adjusted_pie, total_minutes
+from value_stats import absent_players, adjusted_pie, total_minutes
 
 # Features leave out net/offensive/defensive rating, so the model sees box stats only.
 TARGET_COL = "pie"
@@ -292,6 +292,21 @@ def train_and_export(
             "ml_value_score": ml_value,
         }
     )
+    # Last season's stats: scored on the scale above, but never used for training or metrics.
+    absent = absent_players(raw, input_csv)
+    if len(absent):
+        absent = _prepare_frame(absent)
+        pred = adjusted_pie(
+            pd.Series(best.predict(absent[FEATURE_COLS]), index=absent.index), total_minutes(absent)
+        )
+        extra = pd.DataFrame(
+            {
+                "player_id": absent["player_id"].astype(int),
+                "ml_pie_predicted": pred,
+                "ml_value_score": (100.0 * (pred - lo) / span).clip(0, 100),
+            }
+        )
+        scores_df = pd.concat([scores_df, extra], ignore_index=True)
     scores_df.to_csv(out_scores_csv, index=False)
 
     out_model_joblib.parent.mkdir(parents=True, exist_ok=True)
