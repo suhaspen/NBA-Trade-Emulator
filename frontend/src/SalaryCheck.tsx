@@ -1,5 +1,5 @@
 import type { SalaryRule } from "./api";
-import { apronText, type ApronScale } from "./apron";
+import { apronText, scaleText, type ApronScale } from "./apron";
 import { ApronLadder } from "./ApronLadder";
 import { millions, salaryTotal, type TeamResult } from "./results";
 
@@ -24,6 +24,7 @@ export function SalaryCheck({
       {aprons ? (
         <>
           <ApronLadder teams={teams} colors={colors} scale={aprons} />
+          <p className="sr-only">{scaleText(aprons)}</p>
           <p className="mt-3 max-w-prose text-sm text-muted">
             Salary counted against the aprons, before any trade bonus. The scale is the same for every team and does not start at $0.
           </p>
@@ -38,7 +39,7 @@ export function SalaryCheck({
               {t.label} {t.salaryOk === null ? "can't be decided" : t.salaryOk ? "passes" : "fails"}
             </h3>
             <p className="mt-2 text-ink2">
-              {aprons && `${apronText(t.label, t.apron, t.unknown.length > 0 ? t.unknown : [...t.sendsUnknown, ...t.getsUnknown])} `}
+              {apronText(t.label, t.apron, [...t.sendsUnknown, ...t.getsUnknown], aprons !== null)}{" "}
               Sends {salaryTotal(t.sendsMm, t.sendsUnknown)} and gets {salaryTotal(t.getsMm, t.getsUnknown)}.
               {t.sendsUnknown.length + t.getsUnknown.length > 0 &&
                 ` No salary on file for ${[...t.sendsUnknown, ...t.getsUnknown].join(", ")}.`}

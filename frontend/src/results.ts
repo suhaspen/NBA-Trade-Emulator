@@ -150,7 +150,7 @@ export function forecastAxis(rows: ForecastRow[]): { min: number; max: number } 
 }
 
 export function millions(v: number): string {
-  return `$${v.toFixed(1)}M`;
+  return `${v < 0 ? "−" : ""}$${Math.abs(v).toFixed(1)}M`;
 }
 
 /** A salary total that never passes a missing salary off as $0. */

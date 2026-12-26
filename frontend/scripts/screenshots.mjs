@@ -245,7 +245,7 @@ async function ladder(page) {
     if (cut) return `${cut.text} is cut off`;
     for (const [i, a] of boxes.entries()) {
       const b = boxes.slice(i + 1).find(
-        ({ box }) => box.left < a.box.right && a.box.left < box.right && box.top < a.box.bottom - 6 && a.box.top < box.bottom - 6,
+        ({ box }) => box.left < a.box.right && a.box.left < box.right && box.top < a.box.bottom - 1 && a.box.top < box.bottom - 1,
       );
       if (b) return `${a.text} runs into ${b.text}`;
     }

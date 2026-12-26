@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { AnalysisResult } from "./api";
-import { apronScale, apronShort, apronText, changeText, depth, freeTop, type Apron } from "./apron";
+import { apronScale, apronShort, apronText, changeText, depth, freeTop, scaleText, type Apron } from "./apron";
 import { teamResults } from "./results";
 
 const APRONS = { first_apron_mm: 209.015, second_apron_mm: 221.686 };
@@ -62,6 +62,20 @@ test("one scale holds every team, and stays put for the usual amounts", () => {
 test("there is no scale without published aprons, or with an answer that lacks them", () => {
   expect(apronScale({ first_apron_mm: null, second_apron_mm: null }, [OKC])).toBeNull();
   expect(apronScale({}, [OKC])).toBeNull();
+});
+
+test("both aprons and what they mean are there as text", () => {
+  expect(scaleText(apronScale(APRONS, [OKC])!)).toBe(
+    "The first apron is $209.0M and the second is $221.7M. A team below the first apron can match for more than it sends. " +
+      "Over the first apron it can't match for more than it sends. Over the second apron it also can't combine salaries or send cash.",
+  );
+});
+
+test("without published aprons the text still says how the team was checked", () => {
+  const a: Apron = { ...OKC, before: null, after: null, chosen: true, hardCap: "second" };
+  expect(apronText("OKC", a, [], false)).toBe(
+    "Checked as over the second apron, as set in the form. OKC is hard-capped at the second apron.",
+  );
 });
 
 test("labels move to the nearest free place inside the ladder", () => {
