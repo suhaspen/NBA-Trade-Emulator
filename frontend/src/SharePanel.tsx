@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import type { AnalysisResult } from "./api";
 import { reportFrom, viewLink } from "./report";
 import { shareHash, type LinkedTrade, type Seen, type TradeRequest } from "./share";
@@ -84,34 +84,49 @@ export function SharePanel({ request, result }: { request: TradeRequest | Linked
   );
 }
 
-/** What a link said when it was made, and whether the answer is still the same. */
-export function SeenThen({ seen, result }: { seen: Seen; result: AnalysisResult | null }) {
-  // Someone opening a link wants the answer, which sits below a long form.
-  const panel = useRef<HTMLElement>(null);
-  const answered = result !== null;
-  useEffect(() => {
-    if (answered) panel.current?.scrollIntoView();
-  }, [answered]);
+export function sameAnswer(seen: Seen, now: AnalysisResult): boolean {
+  return now.trade_rules.status === seen.status && netText(netValues(now)) === netText(seen.nets);
+}
 
-  const same =
-    result &&
-    result.trade_rules.status === seen.status &&
-    netText(netValues(result)) === netText(seen.nets);
+/** What a link said when it was made, and whether the answer is still the same. */
+export function SeenThen({
+  seen,
+  now,
+  same,
+  error,
+  changed,
+}: {
+  seen: Seen;
+  /** Today's answer to the trade in the link; null until it is in. */
+  now: AnalysisResult | null;
+  /** Today's answer is the one in the link. */
+  same: boolean;
+  /** Why the trade in the link got no answer today. */
+  error: string;
+  /** The form no longer holds the trade in the link. */
+  changed: boolean;
+}) {
   return (
-    <section
-      ref={panel}
-      className="mt-8 rounded-md border border-line bg-canvas p-5 text-sm"
-      role="status"
-    >
-      <p className="font-medium text-ink">This trade came from a link made on {seen.on}.</p>
+    <section className="mb-6 border-b border-line pb-6 text-base">
+      <h2 className="font-semibold text-ink">This trade came from a link made on {seen.on}.</h2>
       <p className="mt-1 text-ink2">
         Answer in the link: {VERDICTS[seen.status]}. Value, received minus sent: {netText(seen.nets)}.
       </p>
-      {result && (
-        <p className={`mt-1 ${same ? "text-muted" : "text-wait"}`}>
+      {now && (
+        <p className={`mt-1 ${same ? "text-ink2" : "text-wait"}`}>
           {same
             ? "The answer is the same with the data loaded now."
-            : "The answer below is different, because the player data, values or rules have changed since, or the link was edited."}
+            : `The answer is now: ${VERDICTS[now.trade_rules.status]}. Value: ${netText(netValues(now))}. The player data, values or rules have changed since, or the link was edited.`}
+        </p>
+      )}
+      {error && (
+        <p className="mt-1 text-bad" role="alert">
+          This shared trade cannot be checked any more. {error}
+        </p>
+      )}
+      {changed && (
+        <p className="mt-1 text-wait">
+          The form now holds a different trade. It was edited, or part of the linked trade is no longer in the data.
         </p>
       )}
     </section>

@@ -1,5 +1,5 @@
-import type { ReactNode } from "react";
-import type { AnalysisResult, RuleCheck, TradeRules } from "./api";
+import type { ReactNode, Ref } from "react";
+import type { AnalysisResult, RuleCheck } from "./api";
 import { AssetTable } from "./AssetTable";
 import { ComparisonChart } from "./ComparisonChart";
 import { ForecastChart } from "./ForecastChart";
@@ -7,14 +7,8 @@ import { comparison, forecastRows, headline, mainObstacle, teamResults, valueLin
 import { SalaryCheck } from "./SalaryCheck";
 import { teamColors } from "./teamColors";
 import { TradeStage } from "./TradeStage";
+import { STATUS_FILL } from "./VerdictLine";
 import { CHECK_LABELS, netText, netValues, passes, ruleChecks, signed } from "./verdict";
-
-const BAND: Record<TradeRules["status"], string> = {
-  allowed: "bg-goodfill",
-  conditional: "bg-waitfill",
-  undecided: "bg-waitfill",
-  not_allowed: "bg-badfill",
-};
 
 /** The accent color does not show on the verdict band, so focus takes the text color. */
 const BAND_LINK = "min-h-11 underline focus-visible:outline-current";
@@ -28,12 +22,15 @@ export function ResultsView({
   share,
   assumed = [],
   outdated,
+  reasons,
 }: {
   data: AnalysisResult;
   share: ReactNode;
   assumed?: Assumed[];
-  /** Set once the form no longer holds the trade this answers. */
-  outdated?: { canRun: boolean; onRun: () => void };
+  /** Set while this is not the answer to the trade in the form, with the words to say so. */
+  outdated?: { note: string } | null;
+  /** The headline above the reasons, which the deal bar leads to. */
+  reasons?: Ref<HTMLHeadingElement>;
 }) {
   const teams = teamResults(data);
   const colors = teamColors(teams.map((t) => t.label));
@@ -49,21 +46,15 @@ export function ResultsView({
     <div className="space-y-14">
       <div>
         <TradeStage teams={teams} colors={colors} />
-        <div className={`mt-1 p-5 sm:p-7 ${outdated ? "bg-panel text-ink2" : `text-white ${BAND[rules.status]}`}`}>
-          {outdated && (
-            <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
-              <p className="text-lg font-semibold text-wait">Out of date. You changed the trade after this check.</p>
-              <button
-                type="button"
-                disabled={!outdated.canRun}
-                onClick={outdated.onRun}
-                className="min-h-11 rounded-md bg-action px-4 text-base font-semibold text-onaction disabled:opacity-40"
-              >
-                Run analysis again
-              </button>
-            </div>
-          )}
-          <h2 className="font-display text-4xl font-extrabold leading-none sm:text-5xl">{headline(data, teams)}</h2>
+        <div className={`mt-1 p-5 text-white sm:p-7 ${outdated ? "bg-idlefill" : STATUS_FILL[rules.status]}`}>
+          {outdated?.note && <p className="mb-3 text-lg font-semibold">{outdated.note}</p>}
+          <h2
+            ref={reasons}
+            tabIndex={-1}
+            className="scroll-mt-5 font-display text-4xl font-extrabold leading-none focus-visible:outline-current sm:text-5xl"
+          >
+            {headline(data, teams)}
+          </h2>
           {assumed.map((a) => (
             <div key={a.team} className="mt-3 text-lg font-semibold">
               <p className="max-w-prose">

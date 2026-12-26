@@ -130,7 +130,7 @@ export function ManualPlayers({ value, onChange }: TeamPartProps) {
         value={value.manualText}
         onChange={(e) => onChange({ manualText: e.target.value })}
         rows={3}
-        placeholder="e.g. Gilgeous-Alexander or id:1628983"
+        placeholder="One per line: Gilgeous-Alexander, James|LAL or id:2544"
         className="mt-2 w-full rounded-md border border-line bg-field px-3 py-3 text-sm text-ink placeholder:text-muted/60 outline-none ring-accent/15 transition focus:border-accent/35 focus:ring-2"
       />
     </label>
