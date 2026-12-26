@@ -7,6 +7,8 @@ export async function getSeasonConfig() {
   return json<{
     nba_season_id: string;
     league_year_end: number;
+    /** Season salaries should be from; ahead of nba_season_id from July to September */
+    league_year_id: string;
     /** Season the bundled CSV covers; null when not recorded */
     stats_season: string | null;
     salary_season: string | null;
@@ -40,6 +42,22 @@ export type ExceptionType = {
   /** Full-season amount by season end year; empty when each one has its own amount. */
   season_amounts_mm: Record<string, number>;
 };
+
+export type TeamCap = {
+  available: boolean;
+  first_apron_room_mm?: number;
+  hard_cap?: "first" | "second" | null;
+  cap_room_mm?: number | null;
+  exceptions?: Array<{ kind: string; amount_mm: number; prior_season: boolean; note: string }>;
+  as_of?: string;
+  doubts?: string[];
+  credit?: { name: string; url: string; license: string };
+};
+
+export async function getTeamCap(team: string, leagueYear: number) {
+  const qs = new URLSearchParams({ team, league_year: String(leagueYear) });
+  return json<TeamCap>(await fetch(`/api/team-cap?${qs}`));
+}
 
 /** A rule one team's salary verdict rests on. */
 export type SalaryRule = {

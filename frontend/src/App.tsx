@@ -5,6 +5,7 @@ import {
   getMlMetrics,
   getPicks,
   getSeasonConfig,
+  getTeamCap,
   getTeamRoster,
   getTeams,
   reloadPool,
@@ -12,7 +13,7 @@ import {
   type ExceptionType,
   type RosterPlayer,
 } from "./api";
-import { EMPTY_CAP_TOOLS, CapToolsInput, capToolsBody, type CapTools } from "./CapToolsInput";
+import { EMPTY_CAP_TOOLS, CapToolsInput, capToolsBody, fromSheet, type CapTools } from "./CapToolsInput";
 import { mergeRosterAndManualLines } from "./playerLines";
 import { ResultsView } from "./ResultsView";
 import { teamOptionLabel } from "./teamMeta";
@@ -53,8 +54,8 @@ export default function App() {
 
   const [labelA, setLabelA] = useState("OKC");
   const [labelB, setLabelB] = useState("DEN");
-  const [bracketA, setBracketA] = useState("below_first_apron");
-  const [bracketB, setBracketB] = useState("below_first_apron");
+  const [bracketA, setBracketA] = useState("auto");
+  const [bracketB, setBracketB] = useState("auto");
 
   const [rosterA, setRosterA] = useState<RosterPlayer[]>([]);
   const [rosterB, setRosterB] = useState<RosterPlayer[]>([]);
@@ -164,6 +165,10 @@ export default function App() {
       cancel = true;
     };
   }, [labelB]);
+
+  /** Start each side from the cap sheet. Changing team or season replaces what was typed. */
+  useEffect(() => loadCapTools(labelA, leagueYear, setCapToolsA), [labelA, leagueYear]);
+  useEffect(() => loadCapTools(labelB, leagueYear, setCapToolsB), [labelB, leagueYear]);
 
   useEffect(() => {
     const ids = new Set(
@@ -490,13 +495,23 @@ export default function App() {
   );
 }
 
+function loadCapTools(team: string, leagueYear: number, set: (v: CapTools) => void) {
+  let cancel = false;
+  getTeamCap(team, leagueYear)
+    .then((row) => !cancel && set(fromSheet(row)))
+    .catch(() => !cancel && set(EMPTY_CAP_TOOLS));
+  return () => {
+    cancel = true;
+  };
+}
+
 /** Empty when the data matches the current season or its season was not recorded. */
 function staleDataNote(c: Awaited<ReturnType<typeof getSeasonConfig>>): string {
   const old = [
     c.stats_season && c.stats_season !== c.nba_season_id ? `stats are from ${c.stats_season}` : "",
-    c.salary_season && c.salary_season !== c.nba_season_id ? `salaries are from ${c.salary_season}` : "",
+    c.salary_season && c.salary_season !== c.league_year_id ? `salaries are from ${c.salary_season}` : "",
   ].filter(Boolean);
-  return old.length > 0 ? `It is now ${c.nba_season_id}, but player ${old.join(" and ")}.` : "";
+  return old.length > 0 ? `It is now ${c.league_year_id}, but player ${old.join(" and ")}.` : "";
 }
 
 function SidePanel({
@@ -607,6 +622,7 @@ function SidePanel({
             onChange={(e) => onBracket(e.target.value)}
             className="team-select mt-2 w-full appearance-none rounded-xl border border-line bg-elevated px-3 py-3 text-sm text-ink2 shadow-inset outline-none ring-accent/15 transition focus:border-accent/35 focus:ring-2"
           >
+            <option value="auto">Work it out from the apron room below</option>
             {brackets.map((b) => (
               <option key={b.id} value={b.id}>
                 {b.short_label} ({b.rule})

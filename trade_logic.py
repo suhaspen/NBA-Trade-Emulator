@@ -9,7 +9,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from cba_rules import RULES, SideCheck, check_side, make_exception, min_outgoing_mm
+from cba_rules import RULES, SideCheck, apply_hard_cap, check_side, make_exception, min_outgoing_mm, tier_after
 from picks import OWNERSHIP_AS_OF, normalize_team, resolve_pick, suggest_picks
 from value_stats import (
     NET_RATING_PRIOR_MINUTES,
@@ -372,6 +372,16 @@ def _salary_suggestion(
     league_year: int,
 ) -> dict[str, str]:
     """Explain why one side fails salary matching and what would fix it."""
+    if check.routes[0].rule == "hard_cap":
+        added, room = incoming_mm - outgoing_mm, check.routes[0].limit_mm or 0.0
+        return {
+            "category": "salary",
+            "title": f"{label} would go over its hard cap",
+            "detail": (
+                f"{label} adds ${added:.1f}M in this trade but has only ${room:.1f}M of room under its hard cap. "
+                f"Send ~${added - room:.1f}M more or take back that much less."
+            ),
+        }
     if check.aggregation_blocked:
         return {
             "category": "salary",
@@ -407,6 +417,19 @@ def _salary_suggestion(
     }
 
 
+def _tier(side: dict[str, Any], added_mm: float, league_year: int) -> tuple[str, str | None]:
+    """Tier after the trade, and a note on how it was worked out when the caller left it to us."""
+    chosen = side.get("salary_bracket") or "below_first_apron"
+    if chosen != "auto":
+        return chosen, None
+    room = side.get("first_apron_room_mm")
+    if room is None:
+        return "below_first_apron", "Tier: assumed below the first apron, because no apron room was entered."
+    left = room - added_mm
+    where = f"${abs(left):.1f}M {'under' if left >= 0 else 'over'} the first apron"
+    return tier_after(room, added_mm, league_year), f"Tier: about {where} after this trade, from the room entered."
+
+
 def _check_team(
     side: dict[str, Any],
     sent: list[dict[str, Any]],
@@ -433,6 +456,13 @@ def _check_team(
         exceptions=exceptions,
         minimum={i for i, r in enumerate(received) if r["minimum_contract"]},
     )
+    if side.get("hard_cap") and side.get("first_apron_room_mm") is not None:
+        added_mm = sum(float(r["aggregation_salary_mm"]) for r in received) - sum(
+            float(r["aggregation_salary_mm"]) for r in sent
+        )
+        check = apply_hard_cap(
+            check, len(received), added_mm, side["first_apron_room_mm"], side["hard_cap"], league_year
+        )
     rules = []
     for route in check.routes:
         rule = RULES[route.rule]
@@ -621,15 +651,13 @@ def analyze_trade(
     league_year: int | None = None,
 ) -> dict[str, Any]:
     """
-    team_* keys: label, salary_bracket (below_first_apron|first_apron|second_apron),
+    team_* keys: label, salary_bracket (auto|below_first_apron|first_apron|second_apron),
     players (query, team?, player_id?, match_salary_mm? for BYC/poison-pill,
     minimum_contract? for a one- or two-year minimum deal), picks (pick ids),
-    cap_room_mm? (room before the trade), exceptions? (kind, amount_mm?, prior_season?).
+    first_apron_room_mm? and hard_cap? (first|second), cap_room_mm? (all before the trade), exceptions? (kind, amount_mm?, prior_season?).
     """
     label_a = team_a.get("label") or "Team A"
     label_b = team_b.get("label") or "Team B"
-    bracket_a = team_a.get("salary_bracket") or "below_first_apron"
-    bracket_b = team_b.get("salary_bracket") or "below_first_apron"
     ly = int(
         league_year
         or team_a.get("league_year")
@@ -787,6 +815,9 @@ def analyze_trade(
         float(r["salary_mm"]) for r in pick_rows_b
     )
 
+    bracket_a, tier_note_a = _tier(team_a, sal_b - sal_a, ly)
+    bracket_b, tier_note_b = _tier(team_b, sal_a - sal_b, ly)
+    team_a, team_b = {**team_a, "salary_bracket": bracket_a}, {**team_b, "salary_bracket": bracket_b}
     check_a, rules_a = _check_team(team_a, rows_a, rows_b, ly)
     check_b, rules_b = _check_team(team_b, rows_b, rows_a, ly)
     band_a, band_b = check_a.band, check_b.band
@@ -976,12 +1007,13 @@ def analyze_trade(
             "team_b_ok": ok_b,
             "team_a_rules": rules_a,
             "team_b_rules": rules_b,
-            "team_a_notes": list(check_a.notes),
-            "team_b_notes": list(check_b.notes),
+            "team_a_notes": [*filter(None, [tier_note_a]), *check_a.notes],
+            "team_b_notes": [*filter(None, [tier_note_b]), *check_b.notes],
             "trade_legal": trade_legal,
             "disclaimer": (
-                "Covers salary rules only, using the tier, cap room and exceptions you entered. It does not check "
-                "no-trade clauses, recently signed players, roster limits, pick rules or payroll against a hard cap."
+                "Covers salary rules only, using the apron room, cap room and exceptions entered. Those start from public "
+                "estimates, so check them before relying on a close result. It does not check no-trade clauses, "
+                "recently signed players, roster limits or pick rules."
             ),
         },
         "meta": {
