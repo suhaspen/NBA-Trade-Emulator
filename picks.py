@@ -10,6 +10,7 @@ whatever league year the caller asks for. See ``season_utils.next_draft_year``.
 """
 
 import os
+from collections.abc import Collection
 from datetime import date
 from itertools import combinations
 
@@ -112,6 +113,10 @@ OWN_FIRSTS = {
     "UTA": "SSSSCCC",
     "WAS": "CSCSCCC",
 }
+
+# Own firsts lost to the penalties above. Whether they count as missing for the Stepien rule
+# was not confirmed.
+FORFEITED = {("MIL", 2031), ("MIL", 2032), *(("LAC", y) for y in range(2029, 2034))}
 
 # (holder, draft year, original team, status) for firsts acquired from other teams.
 ACQUIRED_FIRSTS = [
@@ -267,8 +272,10 @@ def resolve_pick(pick_id: str, *, league_year: int = 2025, today: date | None = 
     }
 
 
-def _firsts_by_year(team: str, start: int, sent: set[str]) -> dict[int, int]:
-    """How many firsts the team is sure to have in each open draft after sending ``sent``."""
+def _firsts_by_year(
+    team: str, start: int, sent: set[str], received: Collection[str] = ()
+) -> dict[int, int]:
+    """How many firsts the team is sure to have in each open draft after the trade."""
     counts = {y: 0 for y in OWNERSHIP_YEARS if y >= start}
     for pick_id, p in TEAM_PICKS.items():
         if p["holder"] == team and p["draft_year"] in counts and p["status"] != UNSURE:
@@ -279,7 +286,57 @@ def _firsts_by_year(team: str, start: int, sent: set[str]) -> dict[int, int]:
         p = PICK_CATALOG.get(pick_id)
         if p and p["round"] == 1 and p["draft_year"] in counts:
             counts[p["draft_year"]] -= 1
+    for pick_id in received:
+        p = _any_pick(pick_id)
+        if p["round"] == 1 and p["draft_year"] in counts and not _may_not_convey(pick_id):
+            counts[p["draft_year"]] += 1
     return counts
+
+
+def _any_pick(pick_id: str) -> dict:
+    return PICK_CATALOG.get(pick_id) or TEAM_PICKS[pick_id]
+
+
+def _may_not_convey(pick_id: str) -> bool:
+    return _any_pick(pick_id).get("status") == UNSURE or pick_id.endswith("_prot")
+
+
+def stepien_problem(
+    team: str | None,
+    sent: Collection[str],
+    received: Collection[str] = (),
+    *,
+    league_year: int,
+    today: date | None = None,
+) -> list[tuple[bool, int]] | None:
+    """
+    Pairs of drafts in a row that sending these picks may leave without a first (the Stepien rule).
+
+    Each entry is (certain, first year of the pair). It is not certain when a conditional pick
+    could still fill the gap, when the gap may have been there already, or when a year was
+    forfeited, because no source says how the league counts those. None for an unknown team.
+    """
+    code = normalize_team(team)
+    if code is None:
+        return None
+    start = _first_open_draft(league_year, today)
+    before = _firsts_by_year(code, start, set())
+    after = _firsts_by_year(code, start, set(sent), received)
+    sent_years = {p["draft_year"] for p in map(_any_pick, sent) if p["round"] == 1}
+    held = {k for k, p in TEAM_PICKS.items() if p["holder"] == code} - set(sent) | set(received)
+    maybe_years = {_any_pick(k)["draft_year"] for k in held if _may_not_convey(k)}
+
+    out = []
+    for year in sorted(_empty_pairs(after)):
+        pair = {year, year + 1}
+        if pair & sent_years:
+            doubtful = (
+                year in _empty_pairs(before)
+                or pair & maybe_years
+                or any((code, y) in FORFEITED for y in pair)
+            )
+            out.append((not doubtful, year))
+    return out
 
 
 def _empty_pairs(counts: dict[int, int]) -> set[int]:

@@ -49,6 +49,7 @@ export type TeamCap = {
   hard_cap?: "first" | "second" | null;
   cap_room_mm?: number | null;
   exceptions?: Array<{ kind: string; amount_mm: number; prior_season: boolean; note: string }>;
+  standard_players?: number;
   as_of?: string;
   doubts?: string[];
   credit?: { name: string; url: string; license: string };
@@ -109,6 +110,10 @@ export type RosterPlayer = {
   player_id?: number;
   /** On a two-way contract: no cap hit, so no salary to match */
   two_way?: boolean;
+  /** Signed too recently: the first day a trade is allowed (YYYY-MM-DD) */
+  no_trade_before?: string;
+  /** Has a no-trade clause or another right to refuse a trade */
+  can_veto?: boolean;
   /** Offline ML 0–100 (PIE regression); optional */
   ml_value_score?: number;
   ml_pie_predicted?: number;
@@ -121,12 +126,29 @@ export async function getTeamRoster(team: string) {
   return json<{ players: RosterPlayer[] }>(await fetch(`/api/players?${qs}`));
 }
 
+export type RuleCheck = {
+  rule: string;
+  status: "fail" | "condition" | "undecided" | "unchecked" | "note";
+  detail: string;
+  source: string;
+};
+
+export type TradeRules = {
+  /** Salary and every other rule together */
+  status: "allowed" | "conditional" | "undecided" | "not_allowed";
+  trade_date: string;
+  general: RuleCheck[];
+  team_a: RuleCheck[];
+  team_b: RuleCheck[];
+};
+
 /** Loosely typed API response */
 export type AnalysisResult = {
   team_a_label: string;
   team_b_label: string;
   profiles: Array<Record<string, unknown>>;
   salary: Record<string, unknown>;
+  trade_rules: TradeRules;
   trade_value: Record<string, unknown>;
   charts: {
     bar: {

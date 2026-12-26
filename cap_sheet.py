@@ -3,7 +3,7 @@ Team cap sheet: what each team can use in a trade besides matching salary.
 
 Two files, kept by hand. Update them after a trade or signing, and change ``as_of``:
 
-- data/team_caps.csv: one row per team, with apron salary, hard cap and exceptions
+- data/team_caps.csv: one row per team, with apron salary, hard cap, exceptions and roster size
 - data/trade_exceptions.csv: one row per trade exception
 
 Blank means none. ``check`` holds a doubt about the row, such as two sources that disagree.
@@ -78,6 +78,7 @@ def team_cap_inputs(
         "hard_cap": row["hard_cap"] or None,
         "cap_room_mm": _number(row["cap_room_mm"]),
         "exceptions": exceptions,
+        "standard_players": int(row["standard_players"]),
         "as_of": min(dates),
         "doubts": [d for d in doubts if d],
         "credit": CREDIT,

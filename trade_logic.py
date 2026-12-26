@@ -3,14 +3,17 @@ from __future__ import annotations
 import os
 import re
 import unicodedata
+from datetime import date
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pandas as pd
 
+from cap_sheet import team_cap_inputs
 from cba_rules import RULES, SideCheck, apply_hard_cap, check_side, make_exception, min_outgoing_mm, tier_after
 from picks import OWNERSHIP_AS_OF, normalize_team, resolve_pick, suggest_picks
+from trade_rules import check_trade_rules
 from value_stats import (
     NET_RATING_PRIOR_MINUTES,
     adjusted_net_rating,
@@ -343,9 +346,9 @@ def _unknown_salary_names(rows: list[dict[str, Any]]) -> list[str]:
     return [str(r["player_name"]) for r in rows if r["aggregation_salary_mm"] is None]
 
 
-def _resolve_held_pick(pick_id: str, team: str, league_year: int) -> dict[str, Any]:
+def _resolve_held_pick(pick_id: str, team: str, league_year: int, day: date | None) -> dict[str, Any]:
     """Resolve a pick, rejecting a real pick offered by an NBA team that does not hold it."""
-    pick = resolve_pick(pick_id, league_year=league_year)
+    pick = resolve_pick(pick_id, league_year=league_year, today=day)
     code = normalize_team(team)
     if pick["holder"] and code and pick["holder"] != code:
         raise ValueError(f"{team} does not hold pick {pick_id!r}; {pick['holder']} does.")
@@ -489,6 +492,23 @@ def _check_team(
             }
         )
     return check, rules
+
+
+def _rule_side(
+    side: dict[str, Any], label: str, sent: list[dict[str, Any]], check: SideCheck, league_year: int
+) -> dict[str, Any]:
+    """What the non-salary rules need to know about one team."""
+    size = side.get("standard_players")
+    if size is None:
+        size = (team_cap_inputs(label, league_year) or {}).get("standard_players")
+    salaried = [r for r in sent if r["aggregation_salary_mm"]]
+    return {
+        "label": label,
+        "players": sent,
+        "picks": side.get("picks") or [],
+        "standard_players": size,
+        "combines": len(salaried) > 1 and any(r.rule in ("aggregated_tpe", "expanded_tpe") for r in check.routes),
+    }
 
 
 def _rule_names(rules: list[dict[str, Any]]) -> str:
@@ -659,11 +679,15 @@ def analyze_trade(
     team_a: dict[str, Any],
     team_b: dict[str, Any],
     league_year: int | None = None,
+    trade_date: date | None = None,
 ) -> dict[str, Any]:
     """
+    ``trade_date`` (today if omitted) decides which signing, consent and deadline rules apply.
+
     team_* keys: label, salary_bracket (auto|below_first_apron|first_apron|second_apron),
     players (query, team?, player_id?, match_salary_mm? for BYC/poison-pill,
-    minimum_contract? for a one- or two-year minimum deal), picks (pick ids),
+    minimum_contract? for a one- or two-year minimum deal, agrees_to_trade? for a player
+    who can veto it), picks (pick ids), standard_players? (roster size before the trade),
     first_apron_room_mm? and hard_cap? (first|second), cap_room_mm? (all before the trade), exceptions? (kind, amount_mm?, prior_season?).
     """
     label_a = team_a.get("label") or "Team A"
@@ -690,6 +714,7 @@ def analyze_trade(
         d = row.to_dict()
         _apply_salary(d, spec.get("match_salary_mm"))
         d["minimum_contract"] = bool(spec.get("minimum_contract"))
+        d["agrees_to_trade"] = bool(spec.get("agrees_to_trade"))
         d["asset_type"] = "player"
         d["side"] = label_a
         d["chart_color"] = colors[idx % len(colors)]
@@ -707,6 +732,7 @@ def analyze_trade(
         d = row.to_dict()
         _apply_salary(d, spec.get("match_salary_mm"))
         d["minimum_contract"] = bool(spec.get("minimum_contract"))
+        d["agrees_to_trade"] = bool(spec.get("agrees_to_trade"))
         d["asset_type"] = "player"
         d["side"] = label_b
         d["chart_color"] = colors[idx % len(colors)]
@@ -717,9 +743,11 @@ def analyze_trade(
         )
         idx += 1
 
+    # A trade set in the future cannot use picks from drafts held before it.
+    pick_day = trade_date if trade_date and trade_date > date.today() else None
     pick_rows_a: list[dict[str, Any]] = []
     for pid in team_a.get("picks") or []:
-        pr = _resolve_held_pick(pid, label_a, ly)
+        pr = _resolve_held_pick(pid, label_a, ly, pick_day)
         pick_rows_a.append(
             {
                 "asset_type": "pick",
@@ -751,7 +779,7 @@ def analyze_trade(
 
     pick_rows_b: list[dict[str, Any]] = []
     for pid in team_b.get("picks") or []:
-        pr = _resolve_held_pick(pid, label_b, ly)
+        pr = _resolve_held_pick(pid, label_b, ly, pick_day)
         pick_rows_b.append(
             {
                 "asset_type": "pick",
@@ -838,6 +866,16 @@ def analyze_trade(
         # Each side's test uses both sides' salaries, so one missing leaves both undecided.
         ok_a = ok_b = trade_legal = None
         rules_a, rules_b = [], []
+
+    trade_rules = check_trade_rules(
+        (
+            _rule_side(team_a, label_a, rows_a, check_a, ly),
+            _rule_side(team_b, label_b, rows_b, check_b, ly),
+        ),
+        league_year=ly,
+        trade_date=trade_date,
+        salary_ok=trade_legal,
+    )
 
     all_profile = rows_a + pick_rows_a + rows_b + pick_rows_b
 
@@ -1021,11 +1059,11 @@ def analyze_trade(
             "team_b_notes": [*filter(None, [tier_note_b]), *check_b.notes],
             "trade_legal": trade_legal,
             "disclaimer": (
-                "Covers salary rules only, using the apron room, cap room and exceptions entered. Those start from public "
-                "estimates, so check them before relying on a close result. It does not check no-trade clauses, "
-                "recently signed players, roster limits or pick rules."
+                "This part covers salary only, using the apron room, cap room and exceptions entered. Those start from public "
+                "estimates, so check them before relying on a close result."
             ),
         },
+        "trade_rules": trade_rules,
         "meta": {
             "league_year": ly,
             "trade_value_blend": "62% talent / 38% contract value (on-court vs deal shape)",

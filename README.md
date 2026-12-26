@@ -17,7 +17,8 @@ is a within-season regression, not a forecasting system. See [Limitations](#limi
 webapp.py                    FastAPI app: 10 routes, pool caching, dependency injection
 trade_logic.py               Pool enrichment, player resolution, analyze_trade()
 cba_rules.py                 Salary matching by apron tier
-cap_sheet.py                 Each team's apron room, hard cap and exceptions, for the trade form
+cap_sheet.py                 Each team's apron room, hard cap, exceptions and roster size, for the trade form
+trade_rules.py               Rules other than salary: consent, recent signings, rosters, picks, deadline
 picks.py                     Draft picks: who holds which first, expiry, future-year discount
 season_utils.py              Calendar to NBA season id / league year
 value_stats.py               NBA.com value stats and the small-sample adjustment
@@ -33,7 +34,8 @@ ml/train_predict_pie.py      Offline training; writes scores CSV, metrics JSON, 
 tests/                       pytest suite
 frontend/                    React + Vite UI (built to frontend/dist)
 data/                        players.csv, unknown_salaries.csv, season.json, ml_player_scores.csv,
-                             player_forecasts.csv, team_caps.csv, trade_exceptions.csv
+                             player_forecasts.csv, team_caps.csv, trade_exceptions.csv,
+                             trade_restrictions.csv
 artifacts/                   ml_metrics.json, ml_pie_model.joblib
 scripts/experimental/        Archived notebook exports; nothing imports them
 .github/workflows/ci.yml     Three CI jobs: backend, frontend, docker
@@ -152,6 +154,29 @@ Sources: [NBA/NBPA CBA key points](https://s3.documentcloud.org/documents/237961
 [2025-26](https://www.hoopsrumors.com/2025/06/salary-cap-tax-line-set-for-2025-26-nba-season.html) and
 [2026-27](https://www.hoopsrumors.com/2026/06/salary-cap-tax-line-set-for-2026-27-nba-season.html).
 
+### Other trade rules
+
+`trade_rules.py` checks these for the trade date you choose (today if blank). The result is in
+`trade_rules`, and its `status` combines them with the salary verdict.
+
+| Rule | Result when it applies |
+|---|---|
+| No-trade clause, one-year veto or matched offer sheet | Allowed only if the player agrees, which you can tick. Never to the team whose offer sheet was matched |
+| Signed or extended too recently | Not allowed before the date listed |
+| Roster size | Over 15 standard contracts: must waive players first. Under 14: must sign players within two weeks |
+| Two-way spots | Taking on more two-way players than are sent needs an open spot |
+| No first-round pick in two drafts in a row (Stepien rule) | Not allowed, or undecided if it turns on a protected, swapped or forfeited pick |
+| Trade deadline | Not allowed from the day after it until the regular season ends |
+
+A player traded in the last two months cannot have his salary combined with a teammate's. The app
+says "not decided" when that might matter, and does not work out whether another match exists.
+
+Who can veto a trade or signed too recently is in `data/trade_restrictions.csv`, and roster sizes are
+the `standard_players` column of `data/team_caps.csv`. Both are kept by hand and were collected on
+26 December 2026, mostly from [jjnba.com](https://jjnba.com/cba/trade-restrictions/)
+([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Add a row after each signing, extension
+or trade. Rules: [The CBA Guide](https://cbaguide.com/transactions/trades/traderules/).
+
 ### Heuristic vs offline ML
 
 | | Heuristic `trade_value_score` | Offline ML `ml_value_score` |
@@ -184,9 +209,9 @@ generic second-round and swap presets. Without `team` it lists generic presets o
   (the Stepien rule). If nothing fits, the tip says so.
 
 Not modeled: who owns second-round picks and swap rights, how good a pick is likely to be
-(every clean first in the same year has the same value), and Stepien checks on picks you
-select yourself. How the league treats years in which the Clippers and Bucks forfeited their
-firsts was not confirmed; the tips treat those years as having no first.
+(every clean first in the same year has the same value). How the league treats years in which the Clippers and Bucks forfeited their
+firsts was not confirmed; the tips treat those years as having no first, and a trade that turns on
+one is reported as undecided.
 
 ## ML training
 
@@ -360,8 +385,9 @@ Data holes and inaccuracies are tracked in [DATA_GAPS.md](DATA_GAPS.md).
   fills them in holds public estimates from one day, so check it before relying on a close result.
   The app does not check contract length limits on exceptions, BYC, sign-and-trade restrictions or trades
   with three or more teams.
-- It checks salary rules only: not no-trade clauses, recently signed players, roster limits or
-  pick rules. `backtest/README.md` measures what this gets right and wrong on real trades.
+- The lists behind the other trade rules are a snapshot, so a later signing, extension or trade is
+  missed until someone adds it. It does not check that a player is on the team sending him, or stop
+  the same player being sent by both teams. `backtest/README.md` measures what this gets right and wrong on real trades.
 - The API does not use live NBA data. `data/players.csv` is a static snapshot.
   `data/season.json` records which season it covers, and the UI says so when that is not the
   current one. The bundled snapshot is 2026-27, taken on 21 December 2026.
