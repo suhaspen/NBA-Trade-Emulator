@@ -1,14 +1,9 @@
 import { Fragment } from "react";
-import type { AnalysisResult, PlayerForecast, RuleCheck, SalaryRule } from "./api";
+import type { AnalysisResult, PlayerForecast, RuleCheck, SalaryRule, TradeRules } from "./api";
 import { ChartsBlock } from "./ChartsBlock";
+import { CHECK_LABELS, ruleChecks, salaryWord, signed, VERDICTS } from "./verdict";
 
-export function ResultsView({
-  data,
-  onDownloadJson,
-}: {
-  data: AnalysisResult;
-  onDownloadJson: () => void;
-}) {
+export function ResultsView({ data }: { data: AnalysisResult }) {
   const sal = data.salary as Record<string, string | number | boolean | string[] | null>;
   const tv = data.trade_value as Record<string, number | undefined>;
   const v = data.verdict as Record<string, string>;
@@ -25,16 +20,6 @@ export function ResultsView({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center gap-3">
-        <button
-          type="button"
-          onClick={onDownloadJson}
-          className="rounded-xl border border-white/10 bg-elevated px-4 py-2.5 text-sm font-medium text-ink2 shadow-inset transition hover:border-white/18 hover:bg-surface2"
-        >
-          Download JSON
-        </button>
-      </div>
-
       <TradeVerdict data={data} />
 
       <div className="grid gap-4 md:grid-cols-2">
@@ -231,42 +216,35 @@ export function ResultsView({
   );
 }
 
-const VERDICTS = {
-  allowed: ["Allowed under the rules checked", "text-emerald-300"],
-  conditional: ["Allowed only if the steps below happen", "text-amber-300"],
-  undecided: ["Not decided", "text-amber-300"],
-  not_allowed: ["Not allowed", "text-red-300"],
-} as const;
+const VERDICT_COLORS: Record<TradeRules["status"], string> = {
+  allowed: "text-emerald-300",
+  conditional: "text-amber-300",
+  undecided: "text-amber-300",
+  not_allowed: "text-red-300",
+};
 
-const CHECK_LABELS: Record<RuleCheck["status"], [string, string]> = {
-  fail: ["Breaks a rule", "text-red-300"],
-  condition: ["Needed", "text-amber-300"],
-  undecided: ["Can't tell", "text-amber-300"],
-  unchecked: ["Not checked", "text-muted"],
-  note: ["Note", "text-muted"],
+const CHECK_COLORS: Record<RuleCheck["status"], string> = {
+  fail: "text-red-300",
+  condition: "text-amber-300",
+  undecided: "text-amber-300",
+  unchecked: "text-muted",
+  note: "text-muted",
 };
 
 /** The answer for salary and every other rule together, with what stands in the way. */
 function TradeVerdict({ data }: { data: AnalysisResult }) {
   const r = data.trade_rules;
-  const [title, color] = VERDICTS[r.status];
-  const salary = data.salary.trade_legal;
-  const checks = [
-    ...r.general.map((c) => [data.teams.length > 2 ? "All teams" : "Both teams", c] as const),
-    ...data.teams.flatMap((t) => r[t.key]!.map((c) => [t.label, c] as const)),
-  ];
   return (
     <section className="rounded-2xl border border-white/[0.06] bg-surface/80 p-5 shadow-card backdrop-blur-sm">
       <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">Can this trade happen?</h3>
-      <p className={`mt-3 text-lg font-semibold ${color}`}>{title}</p>
+      <p className={`mt-3 text-lg font-semibold ${VERDICT_COLORS[r.status]}`}>{VERDICTS[r.status]}</p>
       <p className="mt-1 text-sm text-ink2">
-        On {r.trade_date}. Salary:{" "}
-        {salary === null ? "not decided" : salary ? "passes" : "fails"} (details below).
+        On {r.trade_date}. Salary: {salaryWord(data)} (details below).
       </p>
       <ul className="mt-3 space-y-2 text-sm">
-        {checks.map(([team, c], i) => (
+        {ruleChecks(data).map(([team, c], i) => (
           <li key={i} className="leading-snug text-ink2">
-            <span className={`font-medium ${CHECK_LABELS[c.status][1]}`}>{CHECK_LABELS[c.status][0]}</span> · {team} ·{" "}
+            <span className={`font-medium ${CHECK_COLORS[c.status]}`}>{CHECK_LABELS[c.status]}</span> · {team} ·{" "}
             <a href={c.source} target="_blank" rel="noreferrer" className="font-medium text-accent hover:underline">
               {c.rule}
             </a>
@@ -342,10 +320,6 @@ function Forecasts({ data, note }: { data: AnalysisResult; note: unknown }) {
       </div>
     </section>
   );
-}
-
-function signed(v: number | null): string {
-  return v == null ? "—" : `${v > 0 ? "+" : ""}${v.toFixed(1)}`;
 }
 
 /** Tested chances above 95% came true less often than claimed, so stop there. */
