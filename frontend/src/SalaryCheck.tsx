@@ -1,5 +1,5 @@
 import type { SalaryRule } from "./api";
-import { millions, type TeamResult } from "./results";
+import { millions, salaryTotal, type TeamResult } from "./results";
 
 /** Each team's salary answer, with a bar for every rule that has a limit. */
 export function SalaryCheck({ teams, colors, disclaimer }: { teams: TeamResult[]; colors: Record<string, string>; disclaimer: string }) {
@@ -15,8 +15,9 @@ export function SalaryCheck({ teams, colors, disclaimer }: { teams: TeamResult[]
               {t.label} {t.salaryOk === null ? "can't be decided" : t.salaryOk ? "passes" : "fails"}
             </h3>
             <p className="mt-2 text-ink2">
-              Sends {millions(t.sendsMm)} and gets {millions(t.getsMm)}
-              {t.unknown.length > 0 ? `, not counting ${t.unknown.join(", ")}, whose salary is unknown` : ""}.
+              Sends {salaryTotal(t.sendsMm, t.sendsUnknown)} and gets {salaryTotal(t.getsMm, t.getsUnknown)}.
+              {t.sendsUnknown.length + t.getsUnknown.length > 0 &&
+                ` No salary on file for ${[...t.sendsUnknown, ...t.getsUnknown].join(", ")}.`}
             </p>
             {t.rules.map((r, i) => (
               <Rule key={i} rule={r} color={colors[t.label]!} scale={scale} />

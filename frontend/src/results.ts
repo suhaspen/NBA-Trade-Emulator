@@ -16,6 +16,9 @@ export type TeamResult = {
   /** null when a missing salary leaves it undecided. */
   salaryOk: boolean | null;
   unknown: string[];
+  /** Names of players without a salary on file, among those the team gets and sends. */
+  getsUnknown: string[];
+  sendsUnknown: string[];
   rules: SalaryRule[];
   notes: string[];
 };
@@ -23,6 +26,10 @@ export type TeamResult = {
 export function teamResults(data: AnalysisResult): TeamResult[] {
   const { salary } = data;
   const nets = netValues(data);
+  const unknown = (end: "side" | "to", label: string) =>
+    data.profiles
+      .filter((p) => p[end] === label && p.asset_type === "player" && !p.two_way && p.salary_known === false)
+      .map((p) => String(p.player_name));
   return data.teams.map(({ key, label }) => ({
     key,
     label,
@@ -33,6 +40,8 @@ export function teamResults(data: AnalysisResult): TeamResult[] {
     net: nets[label]!,
     salaryOk: salary[`${key}_ok`] as boolean | null,
     unknown: (salary[`${key}_unknown_salaries`] ?? []) as string[],
+    getsUnknown: unknown("to", label),
+    sendsUnknown: unknown("side", label),
     rules: (salary[`${key}_rules`] ?? []) as SalaryRule[],
     notes: (salary[`${key}_notes`] ?? []) as string[],
   }));
@@ -126,6 +135,12 @@ export function forecastAxis(rows: ForecastRow[]): { min: number; max: number } 
 
 export function millions(v: number): string {
   return `$${v.toFixed(1)}M`;
+}
+
+/** A salary total that never passes a missing salary off as $0. */
+export function salaryTotal(known: number, unknown: string[]): string {
+  if (unknown.length === 0) return millions(known);
+  return known > 0 ? `${millions(known)} plus unknown salary` : "unknown salary";
 }
 
 export function decimal(v: unknown, digits = 1): string {

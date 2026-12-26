@@ -282,6 +282,11 @@ elsewhere, as their `source` or `check` column says, and amounts were converted 
 [One command](#updating-the-data) updates them. Expired exceptions drop out by themselves, and
 `check` marks rows where sources disagree.
 
+"Run analysis" waits until every team's figures have loaded. If they fail to load, or the sheet does not cover a
+team, the check assumes that team stays below the first apron. The result then says so beside the headline, and the
+form offers to load the figures again or to enter them. After any change to the trade, the result is marked out of
+date until the analysis runs again.
+
 #### Players who count differently for each team
 
 `data/trade_salary_terms.csv` lists players whose salary is not the same for both teams in 2026-27:

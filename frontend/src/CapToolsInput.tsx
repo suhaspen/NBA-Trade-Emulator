@@ -1,4 +1,5 @@
 import type { ExceptionType, TeamCap } from "./api";
+import type { CapState } from "./tradeState";
 
 type ExceptionRow = { kind: string; amount: string; prior_season: boolean; note?: string };
 
@@ -18,6 +19,9 @@ export type CapTools = {
 export const EMPTY_CAP_TOOLS: CapTools = { apronRoom: "", hardCap: "", capRoom: "", rosterSize: "", exceptions: [] };
 
 const MAX_EXCEPTIONS = 8;
+
+/** Lets a verdict that assumed the apron position lead to where it is entered. */
+export const apronRoomId = (team: string) => `apron-room-${team}`;
 
 export function fromSheet(row: TeamCap): CapTools {
   if (!row.available) return EMPTY_CAP_TOOLS;
@@ -58,12 +62,16 @@ export function capToolsBody(v: CapTools, types: ExceptionType[]) {
 
 export function CapToolsInput({
   team,
+  state,
+  onReload,
   value,
   onChange,
   types,
   leagueYear,
 }: {
   team: string;
+  state: CapState;
+  onReload: () => void;
   value: CapTools;
   onChange: (v: CapTools) => void;
   types: ExceptionType[];
@@ -81,6 +89,21 @@ export function CapToolsInput({
   return (
     <fieldset className="mt-5">
       <legend className="text-sm font-medium text-ink2">Cap room, exceptions and roster size for {team}</legend>
+      {state === "loading" && <p className="mt-1.5 text-sm text-muted">Loading {team}'s cap figures…</p>}
+      {state === "missing" && (
+        <p className="mt-1.5 text-sm text-wait">
+          The cap sheet does not cover {team} this season. Enter the figures you know.
+        </p>
+      )}
+      {state === "failed" && (
+        <p className="mt-1.5 text-sm text-wait">
+          {team}'s cap figures did not load. Enter the figures you know, or{" "}
+          <button type="button" onClick={onReload} className="min-h-11 font-semibold text-accent underline">
+            load them again
+          </button>
+          .
+        </p>
+      )}
       {value.sheet && (
         <p className="mt-1.5 text-xs leading-relaxed text-muted">
           Filled in from public estimates by{" "}
@@ -103,6 +126,7 @@ export function CapToolsInput({
       <label className="mt-2 flex items-center gap-3 text-sm text-ink2">
         Room under the first apron ($M, negative if over)
         <input
+          id={apronRoomId(team)}
           inputMode="text"
           value={value.apronRoom}
           onChange={(e) => onChange({ ...value, apronRoom: e.target.value })}

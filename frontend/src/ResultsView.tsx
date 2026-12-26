@@ -16,8 +16,25 @@ const BAND: Record<TradeRules["status"], string> = {
   not_allowed: "bg-badfill",
 };
 
+/** The accent color does not show on the verdict band, so focus takes the text color. */
+const BAND_LINK = "min-h-11 underline focus-visible:outline-current";
+
+/** A team whose apron position the verdict had to assume, and what the reader can do about it. */
+export type Assumed = { team: string; why: string; onReload?: () => void; onEnter?: () => void };
+
 /** The answer to a trade: what each team gets, whether it is allowed, who it favors, then the detail. */
-export function ResultsView({ data, share }: { data: AnalysisResult; share: ReactNode }) {
+export function ResultsView({
+  data,
+  share,
+  assumed = [],
+  outdated,
+}: {
+  data: AnalysisResult;
+  share: ReactNode;
+  assumed?: Assumed[];
+  /** Set once the form no longer holds the trade this answers. */
+  outdated?: { canRun: boolean; onRun: () => void };
+}) {
   const teams = teamResults(data);
   const colors = teamColors(teams.map((t) => t.label));
   const compared = comparison(data);
@@ -32,8 +49,40 @@ export function ResultsView({ data, share }: { data: AnalysisResult; share: Reac
     <div className="space-y-14">
       <div>
         <TradeStage teams={teams} colors={colors} />
-        <div className={`mt-1 p-5 text-white sm:p-7 ${BAND[rules.status]}`}>
+        <div className={`mt-1 p-5 sm:p-7 ${outdated ? "bg-panel text-ink2" : `text-white ${BAND[rules.status]}`}`}>
+          {outdated && (
+            <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+              <p className="text-lg font-semibold text-wait">Out of date. You changed the trade after this check.</p>
+              <button
+                type="button"
+                disabled={!outdated.canRun}
+                onClick={outdated.onRun}
+                className="min-h-11 rounded-md bg-action px-4 text-base font-semibold text-onaction disabled:opacity-40"
+              >
+                Run analysis again
+              </button>
+            </div>
+          )}
           <h2 className="font-display text-4xl font-extrabold leading-none sm:text-5xl">{headline(data, teams)}</h2>
+          {assumed.map((a) => (
+            <div key={a.team} className="mt-3 text-lg font-semibold">
+              <p className="max-w-prose">
+                Assumes {a.team} stays below the first apron, because its cap figures {a.why}. The answer may change.
+              </p>
+              <div className="flex flex-wrap gap-x-6">
+                {a.onReload && (
+                  <button type="button" onClick={a.onReload} className={BAND_LINK}>
+                    Load {a.team} figures
+                  </button>
+                )}
+                {a.onEnter && (
+                  <button type="button" onClick={a.onEnter} className={BAND_LINK}>
+                    Enter {a.team} apron room
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
           {obstacle && <p className="mt-3 max-w-prose text-lg">{obstacle}</p>}
           <p className="mt-3 text-lg">
             {valueLine(data)} ({netText(netValues(data))}). Salary {passes(data.salary.trade_legal)}, checked for a trade

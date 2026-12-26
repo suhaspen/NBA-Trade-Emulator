@@ -11,6 +11,7 @@ import {
 import { EMPTY_CAP_TOOLS, CapToolsInput, capToolsBody, fromSheet, parseAmount, type CapTools } from "./CapToolsInput";
 import { lineKey, mergeRosterAndManualLines, parsePlayerLines } from "./playerLines";
 import { teamOptionLabel } from "./teamMeta";
+import { capState, type CapState } from "./tradeState";
 
 type PickOption = { id: string; label: string; trade_value: number };
 
@@ -29,6 +30,10 @@ export type TeamDraft = {
   /** Cash sent to each team in $M, as typed. */
   cash: Record<string, string>;
   capTools: CapTools;
+  /** How loading the cap figures ended, and for which season. Absent until it has; see capState(). */
+  capLoad?: { year: number; state: Exclude<CapState, "loading"> };
+  /** Goes up by one to load the cap figures again. */
+  capTry?: number;
   /** Chosen destination by asset key; see destination(). */
   to: Record<string, string>;
 };
@@ -56,6 +61,13 @@ export const rightsKey = (id: string) => `rights:${id}`;
 const EMPTY_EXTRAS: CashAndRights = { draft_rights: [], cash: null };
 /** The API refuses more. Above it the amount was most likely typed in dollars. */
 const MAX_CASH_MM = 100;
+
+/** Loads a team's cap figures again, dropping what the form has now. */
+export const reloadCap = (t: TeamDraft): Partial<TeamDraft> => ({
+  capTools: EMPTY_CAP_TOOLS,
+  capLoad: undefined,
+  capTry: (t.capTry ?? 0) + 1,
+});
 
 /** The team an asset goes to: the one chosen, or the first other team until one is. */
 function destination(t: TeamDraft, key: string, others: string[]): string {
@@ -179,14 +191,19 @@ export function TeamPanel({
   useEffect(() => {
     if (value.capTools.fromLink === leagueYear) return;
     let stale = false;
-    onChange({ capTools: EMPTY_CAP_TOOLS });
+    onChange({ capTools: EMPTY_CAP_TOOLS, capLoad: undefined });
     getTeamCap(value.label, leagueYear)
-      .then((row) => !stale && onChange({ capTools: fromSheet(row) }))
-      .catch(() => {});
+      .then((row): Partial<TeamDraft> => ({
+        capTools: fromSheet(row),
+        capLoad: { year: leagueYear, state: row.available ? "ready" : "missing" },
+      }))
+      // Keep what was typed while waiting: there is nothing to replace it with.
+      .catch((): Partial<TeamDraft> => ({ capLoad: { year: leagueYear, state: "failed" } }))
+      .then((change) => !stale && onChange(change));
     return () => {
       stale = true;
     };
-  }, [leagueYear, value.label]);
+  }, [leagueYear, value.label, value.capTry]);
 
   const rosterWithIds = useMemo(
     () => roster.filter((p) => typeof p.player_id === "number" && !Number.isNaN(p.player_id)),
@@ -337,6 +354,8 @@ export function TeamPanel({
 
         <CapToolsInput
           team={value.label}
+          state={capState(value, leagueYear)}
+          onReload={() => onChange(reloadCap)}
           value={value.capTools}
           onChange={(capTools) => onChange({ capTools })}
           types={exceptionTypes}
