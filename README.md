@@ -25,6 +25,7 @@ value_stats.py               NBA.com value stats and the small-sample adjustment
 fetch_nba_league_stats.py    Build data/players.csv from the NBA Stats API
 merge_bref_salaries.py       Merge contract dollars into that CSV
 salary_data.py               Basketball-Reference contract parsing used by the above
+data_update/                 One command that updates rosters, cap room, exceptions and trade restrictions
 history/                     Free player history (RAPTOR, Wikidata) and data checks
 DATA_GAPS.md                 Known problems in the data, with a solution for each
 ml/aging_model.py            Offline experiment: forecast ratings 1 to 3 seasons ahead
@@ -35,7 +36,7 @@ tests/                       pytest suite
 frontend/                    React + Vite UI (built to frontend/dist)
 data/                        players.csv, unknown_salaries.csv, season.json, ml_player_scores.csv,
                              player_forecasts.csv, player_impact.csv, absent_players.csv, team_caps.csv, trade_exceptions.csv,
-                             trade_restrictions.csv
+                             trade_restrictions.csv, trade_salary_terms.csv, update_holds.csv
 artifacts/                   ml_metrics.json, ml_pie_model.joblib
 scripts/experimental/        Archived notebook exports; nothing imports them
 .github/workflows/ci.yml     Three CI jobs: backend, frontend, docker
@@ -243,12 +244,12 @@ One player cannot be split across exceptions. Each team's verdict lists the rule
 (`salary.team_a_rules`), with a source and any hard cap that using the rule triggers. 
 
 **Cap sheet.** For 2026-27 the form starts with each team's apron room, hard cap, cap room and
-exceptions, from two files kept by hand: `data/team_caps.csv` and `data/trade_exceptions.csv`. A
+exceptions, from `data/team_caps.csv` and `data/trade_exceptions.csv`. A
 team that would end over its hard cap fails, whatever exception it uses. The figures are public
 estimates by [jjnba.com](https://jjnba.com/), licensed
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); one row and one amount come from
-elsewhere, as their `source` or `check` column says, and amounts were converted to $M. To update a
-team after a trade, edit its rows and `as_of`. Expired exceptions drop out by themselves, and
+elsewhere, as their `source` or `check` column says, and amounts were converted to $M.
+[One command](#updating-the-data) updates them. Expired exceptions drop out by themselves, and
 `check` marks rows where sources disagree.
 
 #### Players who count differently for each team
@@ -290,10 +291,10 @@ A player traded in the last two months cannot have his salary combined with a te
 says "not decided" when that might matter, and does not work out whether another match exists.
 
 Who can veto a trade or signed too recently is in `data/trade_restrictions.csv`, and roster sizes are
-the `standard_players` column of `data/team_caps.csv`. Both are kept by hand and were collected on
+the `standard_players` column of `data/team_caps.csv`. Both were collected on
 26 December 2026, mostly from [jjnba.com](https://jjnba.com/cba/trade-restrictions/)
-([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Add a row after each signing, extension
-or trade. Rules: [The CBA Guide](https://cbaguide.com/transactions/trades/traderules/).
+([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). [One command](#updating-the-data)
+updates them. Rules: [The CBA Guide](https://cbaguide.com/transactions/trades/traderules/).
 
 ### Heuristic vs offline ML
 
@@ -522,7 +523,7 @@ Data holes and inaccuracies are tracked in [DATA_GAPS.md](DATA_GAPS.md).
   The app does not check contract length limits on exceptions, BYC or sign-and-trade restrictions, and has no
   way to add cash or draft rights.
 - The lists behind the other trade rules are a snapshot, so a later signing, extension or trade is
-  missed until someone adds it. `backtest/README.md` measures what this gets right and wrong on real trades.
+  missed until the next [update](#updating-the-data). `backtest/README.md` measures what this gets right and wrong on real trades.
 - The API does not use live NBA data. `data/players.csv` is a static snapshot.
   `data/season.json` records which season it covers, and the UI says so when that is not the
   current one. The bundled snapshot is 2026-27, taken on 21 December 2026.
@@ -587,6 +588,7 @@ uvicorn webapp:app --host 127.0.0.1 --port 8000   # http://127.0.0.1:8000
 | Variable | Used by | Effect |
 |---|---|---|
 | `TRADE_EMULATOR_DATA` | `webapp.py` | Path to the player CSV. Defaults to `data/players.csv`. |
+| `TRADE_EMULATOR_DATA_DIR` | `cap_sheet.py` and others | Folder with the player, cap sheet and restriction files. Defaults to `data/`. The tests use it. |
 | `TRADE_EMULATOR_ML_SCORES` | `trade_logic.py` | Path to the ML scores CSV. Defaults to `data/ml_player_scores.csv`. |
 | `PICK_FUTURE_DECAY` | `picks.py` | Per-year pick discount factor. Defaults to `0.94`. |
 | `NBA_STATS_SEASON` | `fetch_nba_league_stats.py` | Season id, e.g. `2025-26`. Defaults to the current season. |
@@ -597,6 +599,9 @@ uvicorn webapp:app --host 127.0.0.1 --port 8000   # http://127.0.0.1:8000
 ```bash
 pytest tests/ -q
 ```
+
+Tests that name real players use a fixed copy of the data in `tests/fixtures/data`, so updating `data/` cannot
+break them. `tests/test_data_files.py` checks the real files instead.
 
 Links and saved pages have their own tests: `cd frontend && npm test`.
 
@@ -674,7 +679,40 @@ uvicorn and serves that bundle, so the whole app is on port 8000 with no Node at
 The image contains `webapp.py` and its five local modules, `ml/`, `artifacts/`, `data/`,
 and `frontend/dist`.
 
-## Refreshing player data
+## Updating the data
+
+Rosters, salaries, cap room, exceptions, roster sizes and the list of vetoes and recent signings come from
+one command:
+
+```bash
+python -m data_update            # show what would change, write nothing
+python -m data_update --apply    # write it to data/
+pytest tests/ -q                 # then check, and look at git diff data/
+```
+
+It reads 35 pages of [jjnba.com](https://jjnba.com/) (CC BY 4.0), two seconds apart, and prints every change. Run it
+after a trade or signing, and daily around the trade deadline.
+
+| It updates | In |
+|---|---|
+| Teams, salaries, two-way and waived players | `players.csv`, `absent_players.csv`, `unknown_salaries.csv` |
+| Apron salary, hard cap, cap room, mid-level, bi-annual, roster size | `team_caps.csv` |
+| Trade exceptions | `trade_exceptions.csv` |
+| No-trade clauses, vetoes, recent signings and trades | `trade_restrictions.csv` |
+| The team of a player with a new extension; a used trade bonus is removed | `trade_salary_terms.csv` |
+
+- **Nothing is written** if a page has changed its layout, is older than the data, or gives an impossible result,
+  such as a team over its own hard cap (`data_update/check.py`).
+- **Figures from better sources stay.** The site shows some amounts rounded, so an exact figure that rounds to the
+  same thing is kept. Restrictions from ESPN or Hoops Rumors stay until their date passes. Where the site
+  is believed to be wrong, `data/update_holds.csv` records what it showed, and the hold ends once that changes.
+- **"Check by hand"** at the end of the report lists what it could not settle, such as players with no stats.
+
+Not covered: player stats (below), who holds which draft pick (`picks.py`), and new trade bonuses and extensions
+(`trade_salary_terms.csv`). For a new season, first update the season in `season.json`, `trade_rules.py`, `cba_rules.py`
+and `trade_salary.py`. The command stops if the first two disagree.
+
+## Refreshing player stats
 
 ```bash
 python fetch_nba_league_stats.py     # stats -> data/players.csv (salaries blank)
@@ -688,8 +726,8 @@ The merge reads one contract page per team, about 3.5 minutes at the site's rate
 writes every player left without a salary, and why, to `data/unknown_salaries.csv`. Names
 match exactly first, then ignoring a generational suffix that only one side has ("Jimmy
 Butler III" and "Jimmy Butler"). Money owed by a former team is ignored.
-A refresh overwrites the three salaries taken from jjnba.com and the `off roster` marks, so check
-those players again afterwards. Both commands need
+A refresh overwrites salaries and marks taken from jjnba.com, so run `python -m data_update --apply`
+afterwards. Both commands need
 the same season: the merge stops if the contract pages have no column for it.
 
 Check the terms of [Basketball-Reference](https://www.sports-reference.com/data_use.html) and

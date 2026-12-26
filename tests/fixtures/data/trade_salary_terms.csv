@@ -1,0 +1,37 @@
+season_end,player,team,kind,percent,seasons_mm,max_share,incoming_mm,as_of,source,check
+2027,Devin Booker,PHO,trade_bonus,10,57.078728;61.015192;63.66955,0.35,,2026-12-26,https://jjnba.com/cba/trade-kickers/,shamsports.com lists no trade bonus
+2027,Anthony Edwards,MIN,trade_bonus,15,48.924624;52.298736;55.672848,0.3,,2026-12-26,https://jjnba.com/cba/trade-kickers/,
+2027,Tyrese Haliburton,IND,trade_bonus,15,48.924624;52.298736;55.672848,0.3,,2026-12-26,https://jjnba.com/cba/trade-kickers/,
+2027,OG Anunoby,NYK,trade_bonus,15,42.5;45.431034,0.3,,2026-12-26,https://jjnba.com/cba/trade-kickers/,
+2027,Shai Gilgeous-Alexander,OKC,trade_bonus,15,40.80615;60.8111;65.675988;70.540876;75.405764,0.3,,2026-12-26,https://jjnba.com/cba/trade-kickers/,unclear how the bonus counts the extension that starts in 2027-28
+2027,Kyrie Irving,DAL,trade_bonus,15,39.491282,0.35,,2026-12-26,https://jjnba.com/cba/trade-kickers/,
+2027,Jalen Brunson,NYK,trade_bonus,15,37.739521;40.535041,0.3,,2026-12-26,https://jjnba.com/cba/trade-kickers/,
+2027,Rudy Gobert,MIN,trade_bonus,7.5,36.5,0.35,,2026-12-26,https://jjnba.com/cba/trade-kickers/,shamsports.com lists a lower salary and no trade bonus
+2027,Mikal Bridges,NYK,trade_bonus,5.69,33.482145;36.160714;38.839285,0.3,,2026-12-26,https://jjnba.com/cba/trade-kickers/,shamsports.com lists no trade bonus
+2027,James Harden,CLE,trade_bonus,15,30.647619;32.18;33.71,0.35,,2026-12-26,https://jjnba.com/cba/trade-kickers/,option years not confirmed
+2027,Derrick White,BOS,trade_bonus,15,30.348;32.596,0.3,,2026-12-26,https://jjnba.com/cba/trade-kickers/,
+2027,Walker Kessler,LAL,trade_bonus,15,30.108821;31.614262;33.119703,0.25,,2026-12-26,https://jjnba.com/cba/trade-kickers/,
+2027,Draymond Green,GSW,trade_bonus,15,27.678571,0.35,,2026-12-26,https://jjnba.com/cba/trade-kickers/,
+2027,Myles Turner,MIL,trade_bonus,15,26.584164;27.850077,0.35,,2026-12-26,https://jjnba.com/cba/trade-kickers/,
+2027,Isaiah Hartenstein,OKC,trade_bonus,15,23.148148;25.0,0.3,,2026-12-26,https://jjnba.com/cba/trade-kickers/,
+2027,CJ McCollum,ATL,trade_bonus,7.5,21.0,0.35,,2026-12-26,https://jjnba.com/cba/trade-kickers/,
+2027,Peyton Watson,CLE,trade_bonus,7.5,20.465116;21.45;22.51,0.25,,2026-12-26,https://jjnba.com/cba/trade-kickers/,option years not confirmed
+2027,Jakob Poeltl,TOR,trade_bonus,5,19.5;27.3;29.484;27.3,0.35,,2026-12-26,https://jjnba.com/cba/trade-kickers/,shamsports.com lists no trade bonus
+2027,Daniel Gafford,DAL,trade_bonus,5,17.263584;18.126763;18.989942,0.3,,2026-12-26,https://jjnba.com/cba/trade-kickers/,shamsports.com lists no trade bonus
+2027,Nickeil Alexander-Walker,ATL,trade_bonus,7.5,14.40371;15.1618,0.3,,2026-12-26,https://jjnba.com/cba/trade-kickers/,
+2027,Tari Eason,HOU,trade_bonus,10,14.053356;15.117624;16.301892;17.42616,0.25,,2026-12-26,https://jjnba.com/cba/trade-kickers/,
+2027,Aaron Nesmith,IND,trade_bonus,7.5,11.0;19.42;20.97,0.25,,2026-12-26,https://jjnba.com/cba/trade-kickers/,shamsports.com lists no trade bonus
+2027,Naji Marshall,DAL,trade_bonus,5,9.428571,0.25,,2026-12-26,https://jjnba.com/cba/trade-kickers/,unclear how the bonus counts his extension
+2027,Ty Jerome,MEM,trade_bonus,15,9.22005,0.3,,2026-12-26,https://jjnba.com/cba/trade-kickers/,shamsports.com lists no trade bonus
+2027,Clint Capela,HOU,trade_bonus,5,7.035;7.37,0.35,,2026-12-26,https://jjnba.com/cba/trade-kickers/,
+2027,Al Horford,GSW,trade_bonus,15,6.822,0.35,,2026-12-26,https://jjnba.com/cba/trade-kickers/,
+2027,Klay Thompson,MIA,trade_bonus,15,5.6,0.35,,2026-12-26,https://jjnba.com/cba/trade-kickers/,
+2027,Jordan Miller,LAC,trade_bonus,3,5.3,0.25,,2026-12-26,https://jjnba.com/cba/trade-kickers/,shamsports.com lists no trade bonus
+2027,LeBron James,PHI,trade_bonus,15,3.876529,0.35,,2026-12-26,https://jjnba.com/cba/trade-kickers/,shamsports.com lists no trade bonus
+2027,Victor Wembanyama,SAS,new_extension,,,,44.86,2026-12-26,https://www.yardbarker.com/nba/articles/2026_nba_rookie_scale_extension_recap/s1_14822_44449553,his 15% trade bonus is not counted
+2027,Brandon Miller,CHA,new_extension,,,,37.32,2026-12-26,https://www.yardbarker.com/nba/articles/2026_nba_rookie_scale_extension_recap/s1_14822_44449553,
+2027,Amen Thompson,HOU,new_extension,,,,36.71,2026-12-26,https://www.yardbarker.com/nba/articles/2026_nba_rookie_scale_extension_recap/s1_14822_44449553,his 10% trade bonus is not counted
+2027,Ausar Thompson,DET,new_extension,,,,27.69,2026-12-26,https://www.yardbarker.com/nba/articles/2026_nba_rookie_scale_extension_recap/s1_14822_44449553,
+2027,Keyonte George,UTA,new_extension,,,,26.93,2026-12-26,https://www.yardbarker.com/nba/articles/2026_nba_rookie_scale_extension_recap/s1_14822_44449553,the $155M may include $2.5M of incentives
+2027,Cason Wallace,OKC,new_extension,,,,23.74,2026-12-26,https://www.yardbarker.com/nba/articles/2026_nba_rookie_scale_extension_recap/s1_14822_44449553,the $135M may include $4M of incentives
+2027,Brandin Podziemski,GSW,new_extension,,,,19.3,2026-12-26,https://abc7news.com/post/nba-trade-deadline-every-player-can-cannot-dealt/20166139/,his trade bonus is not counted
