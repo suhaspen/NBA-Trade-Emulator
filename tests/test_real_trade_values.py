@@ -1,4 +1,4 @@
-"""The real-trade check behind NO_VALUE_SCORE and PICK_SCALE."""
+"""The real-trade check behind VALUE_CURVE and PICK_SCALE."""
 
 import json
 
@@ -26,12 +26,13 @@ def test_every_recorded_pick_belongs_to_a_two_team_trade():
 
 def test_published_result_uses_the_current_settings_and_improves():
     result = json.loads(values.OUT_JSON.read_text())
-    assert result["chosen"] == {"no_value_score": trade_logic.NO_VALUE_SCORE, "pick_scale": picks.PICK_SCALE}
+    assert result["chosen"] == {"value_curve": trade_logic.VALUE_CURVE, "pick_scale": picks.PICK_SCALE}
     for scale in ("plain", "square_root"):
-        assert result["cross_validated"]["after"][scale] < result["cross_validated"]["before"][scale]
+        assert result["cross_validated"]["chosen"][scale] < result["cross_validated"]["straight_line_full_picks"][scale]
 
 
-def test_bench_players_are_worth_less_than_a_first_round_pick():
-    pool = trade_logic.load_player_pool()
+def test_bench_players_count_a_little_but_less_than_a_first_round_pick():
+    values_now = trade_logic.load_player_pool()["trade_value_score"]
     first = picks.resolve_pick("2027_1st_unprotected", league_year=2027)["trade_value"]
-    assert pool["trade_value_score"].median() < first < pool["trade_value_score"].nlargest(60).min()
+    assert 0 < values_now.median() < first < values_now.nlargest(60).min()
+    assert (values_now > 0).mean() > 0.95

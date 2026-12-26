@@ -1,37 +1,33 @@
 {
   "note": "Gap between the two sides of real trades: 0 is even, 1 is no better than random sides",
   "n_trades": 57,
-  "players_without_stats": [
-    "Georges Niang",
-    "RJ Luis Jr.",
-    "Vasilije Micic"
-  ],
+  "players_without_stats": 3,
   "chosen": {
-    "no_value_score": 20.0,
-    "pick_scale": 0.5
+    "value_curve": 2.5,
+    "pick_scale": 0.35
   },
   "all_trades": {
-    "before": {
-      "plain": 0.644,
-      "square_root": 0.757
+    "straight_line_full_picks": {
+      "plain": 0.631,
+      "square_root": 0.745
     },
-    "after": {
-      "plain": 0.545,
-      "square_root": 0.626
+    "chosen": {
+      "plain": 0.449,
+      "square_root": 0.566
     }
   },
   "cross_validated": {
-    "before": {
-      "plain": 0.673,
-      "square_root": 0.769
+    "straight_line_full_picks": {
+      "plain": 0.659,
+      "square_root": 0.757
     },
-    "after": {
-      "plain": 0.625,
-      "square_root": 0.672
+    "chosen": {
+      "plain": 0.509,
+      "square_root": 0.586
     }
   },
   "best_on_all_trades": [
-    25.0,
-    0.5
+    3.0,
+    0.35
   ]
 }
