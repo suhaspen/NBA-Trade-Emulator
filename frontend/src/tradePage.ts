@@ -1,4 +1,5 @@
-import type { Report } from "./report";
+import { UNKNOWN_PAY, type Report } from "./report";
+import { salaryTotal } from "./results";
 import { NBA_TEAM_NAMES } from "./teamMeta";
 import STYLE from "./tradePage.css?raw";
 import { CHECK_LABELS, netText, passes, signed, VERDICTS } from "./verdict";
@@ -58,15 +59,24 @@ export function tradeHtml(report: Report, footer: string): string {
       `<strong>${CHECK_LABELS[status]}</strong> · ${esc(team)} · ${link(rule.source, rule.name)}<br>${esc(rule.text)}`,
   );
 
+  // The report's totals leave out missing salaries, so say when there is one.
+  const total = (end: "from" | "to", label: string, known: number) =>
+    salaryTotal(known, report.assets.filter((a) => a[end] === label && a.pay === UNKNOWN_PAY).map((a) => a.name));
+
+  const assumed = (report.assumed ?? []).map(
+    (team) =>
+      `<p><strong>Assumes ${esc(team)} stays below the first apron, because its apron room was not known. The answer may change.</strong></p>\n`,
+  );
+
   const salaries = report.teams.map(
     (t) => `<h3>${esc(t.label)}: ${passes(t.salaryOk)}</h3>
-<p>Sends $${t.sendsMm}M and gets $${t.getsMm}M in known salaries.</p>
+<p>Sends ${total("from", t.label, t.sendsMm)} and gets ${total("to", t.label, t.getsMm)}.</p>
 ${list([...t.rules.map((r) => `${link(r.source, r.name)}. ${esc(r.text)}`), ...t.notes.map(esc)])}`,
   );
 
   return `<h1>${esc(tradeTitle(report))}</h1>
 <p class="verdict ${report.status}">${VERDICTS[report.status]}</p>
-<p>On ${esc(report.date)}. Salary: ${passes(report.salaryOk)}. Value, received minus sent: ${esc(netText(nets))}.</p>
+${assumed.join("")}<p>On ${esc(report.date)}. Salary: ${passes(report.salaryOk)}. Value, received minus sent: ${esc(netText(nets))}.</p>
 <div class="teams">${teams.join("\n")}</div>
 <h2>Can this trade happen?</h2>
 ${list(checks) || "<p>Besides salary, no rule stands in the way.</p>"}

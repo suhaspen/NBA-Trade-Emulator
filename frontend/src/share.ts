@@ -2,7 +2,7 @@ import type { AnalysisResult, TradeRules } from "./api";
 import type { CapTools } from "./CapToolsInput";
 import { isObject, pack, unpackHash } from "./linkText";
 import { lineKey } from "./playerLines";
-import { emptyTeam, pickKey, rightsKey, type teamBody, type TeamDraft } from "./TeamPanel";
+import { emptyTeam, pickKey, rightsKey, type teamBody, type TeamDraft } from "./teamDraft";
 import { netValues, VERDICTS } from "./verdict";
 
 type Side = ReturnType<typeof teamBody>;

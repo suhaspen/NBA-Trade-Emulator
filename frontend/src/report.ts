@@ -13,6 +13,8 @@ export type Report = {
   status: TradeRules["status"];
   date: string;
   salaryOk: boolean | null;
+  /** Teams whose apron position the check assumed. Missing from links made before this was recorded. */
+  assumed?: string[];
   teams: Array<{
     label: string;
     net: number;
@@ -28,13 +30,14 @@ export type Report = {
   reason: string;
 };
 
-export function reportFrom(data: AnalysisResult): Report {
+export function reportFrom(data: AnalysisResult, assumed: string[] = []): Report {
   const { salary, trade_rules, verdict } = data;
   const nets = netValues(data);
   return {
     status: trade_rules.status,
     date: trade_rules.trade_date,
     salaryOk: salary.trade_legal as boolean | null,
+    ...(assumed.length > 0 && { assumed }),
     teams: data.teams.map(({ key, label }) => {
       const unknown = (salary[`${key}_unknown_salaries`] ?? []) as string[];
       return {
@@ -70,18 +73,21 @@ export function reportFrom(data: AnalysisResult): Report {
   };
 }
 
+/** What `pay` says when no salary is on file. Links already sent hold this text, so it must not change. */
+export const UNKNOWN_PAY = "salary unknown";
+
 function pay(p: Record<string, unknown>): string {
   if (p.asset_type !== "player") return "";
   if (p.two_way) return "two-way contract";
-  return typeof p.salary_mm === "number" ? `$${p.salary_mm.toFixed(1)}M` : "salary unknown";
+  return typeof p.salary_mm === "number" ? `$${p.salary_mm.toFixed(1)}M` : UNKNOWN_PAY;
 }
 
 /** Where .github/workflows/pages.yml publishes the read-only page. */
 const VIEWER_URL = "https://suhaspen.github.io/NBA-Trade-Emulator/";
 
 /** A link anyone can open. The report is inside it, so no server stores or sees the trade. */
-export async function viewLink(data: AnalysisResult): Promise<string> {
-  return `${VIEWER_URL}#view=1.${await pack(reportFrom(data))}`;
+export async function viewLink(data: AnalysisResult, assumed: string[] = []): Promise<string> {
+  return `${VIEWER_URL}#view=1.${await pack(reportFrom(data, assumed))}`;
 }
 
 /** Sites the app cites. Anyone can edit a link, so the public page links nowhere else. */
@@ -132,6 +138,7 @@ function isReport(v: unknown): v is Report {
     Object.hasOwn(VERDICTS, v.status) &&
     [v.date, v.lean, v.reason].every(isText) &&
     isAnswer(v.salaryOk) &&
+    (v.assumed === undefined || isListOf(v.assumed, isText)) &&
     isListOf(v.teams, isTeam) &&
     isListOf(v.assets, isAsset) &&
     isListOf(v.checks, isCheck)

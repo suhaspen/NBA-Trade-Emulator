@@ -4,7 +4,7 @@ import { expect, test } from "vitest";
 import type { AnalysisResult, SalaryRule } from "./api";
 import { ResultsView } from "./ResultsView";
 import { readShareHash, shareHash, type LinkedTrade, type TradeRequest } from "./share";
-import { emptyTeam, reloadCap, teamBody, type TeamDraft } from "./TeamPanel";
+import { emptyTeam, reloadCap, teamBody, type TeamDraft } from "./teamDraft";
 import { assumedTeams, capState, stillMatches, waitingFor } from "./tradeState";
 
 const YEAR = 2027;
