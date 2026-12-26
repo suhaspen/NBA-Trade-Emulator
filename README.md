@@ -143,11 +143,13 @@ players keep a small value.
   over this season and the two before it. Each earlier season counts 0.5 times as much per minute
   as the next, and 600 minutes of low-minutes play are mixed in. `ml/player_impact.py` writes the ratings
   to `data/player_impact.csv`. Once a season is complete the 0.5 becomes 0.3.
+  Half of the rating comes from an estimate that also uses defensive stats. Using it in full predicts
+  slightly better still (0.636 against 0.629), but moved well-known players further from expert lists.
   A player missing from that file gets a rough rating from PIE and net rating.
   Minutes per game count too: a player short of 36 is rated as if a minimum-contract player filled the rest.
 - **Growth** adds 0.3 points of impact for each year a player is under 24, up to five years, because young
   players go on to do more than their rating says. On 5,107 player-seasons from 2010-11 on, which it was not
-  chosen on, it raised the rank correlation with the next three seasons' production from 0.71 to 0.73
+  chosen on, it raised the rank correlation with the next three seasons' production from 0.71 to 0.74
   (`python -m ml.growth_test`).
 - **Age** runs from +15% at 22 or younger down to about -19% at 41.
 - **Contract** adds up to 15% or takes off up to 25%. It rests on surplus: what the player's production
@@ -162,20 +164,19 @@ came next like this (`artifacts/player_impact_test.json`):
 
 | | Old score, without points | Impact |
 |---|---|---|
-| Player's RAPTOR the next season | 0.56 | 0.61 |
-| Team's net rating, ratings weighted by minutes | 0.76 | 0.80 |
+| Player's RAPTOR the next season | 0.56 | 0.63 |
+| Team's net rating, ratings weighted by minutes | 0.76 | 0.81 |
 
 The old score also used points, which the past-season files do not have. The dollar pricing, the
 age scale and the contract limits are judgement calls. Counting minutes
 raised the rank correlation with next-season production slightly (`counting_minutes` in
-`artifacts/player_impact_test.json`). Role players on strong teams can still look too good, and defense
-is still weakly measured.
+`artifacts/player_impact_test.json`). Role players on strong teams can still look too good.
 
 **Check against real trades.** Both sides of an agreed trade should score about the same.
 `python -m backtest.values` values the 57 two-team trades in `backtest/trades.json`, picks included, and
 divides the average gap by the gap between random sides (0 is even, 1 is no better than chance). The power
 and the pick values (35% of the numbers in `picks.py`) were chosen on these trades. In cross-validation they
-moved the gap from 0.66 to 0.52, or from 0.76 to 0.59 on square roots, which stop star trades from
+moved the gap from 0.66 to 0.50, or from 0.75 to 0.58 on square roots, which stop star trades from
 dominating. The smaller contract penalty also fit slightly better. Values still explain only part of what
 teams pay. The model score (`ml_value_score`) is not curved.
 
@@ -430,13 +431,23 @@ seasons that have both. On 2017-18 to 2021-22, which it did not train on:
 | PIE alone | 1.72 | 0.46 |
 | **Full estimate** | **1.22** | **0.72** |
 
+PIE and on-court ratings say little about one player's defense, so NBA.com's defensive stats are added
+(`history/nba_defense.py`). Error on each season from 2017-18 to 2021-22, from models fitted on the others:
+
+| Estimate | Whole rating | Defense only |
+|---|---|---|
+| Without defensive stats | 1.22 | 1.12 |
+| + steals, blocks, defensive rebounds | 1.08 | 0.82 |
+| + shots defended | 1.04 | 0.74 |
+| **+ contested shots, deflections and other hustle stats** | **0.99** | **0.70** |
+
 Feeding estimates instead of real ratings into the aging model costs accuracy:
 
 | Seasons ahead | From real RAPTOR | From estimates | Three-season average of estimates |
 |---|---|---|---|
-| 1 | 1.55 | 1.74 | 1.78 |
-| 2 | 1.64 | 1.78 | 1.87 |
-| 3 | 1.71 | 1.84 | 1.99 |
+| 1 | 1.55 | 1.67 | 1.73 |
+| 2 | 1.64 | 1.73 | 1.82 |
+| 3 | 1.71 | 1.79 | 1.93 |
 
 ### Forecasts for current players
 
@@ -449,17 +460,18 @@ One-season forecasts against **estimated** ratings, in seasons the model never s
 
 | Season | Players | Same as last season | **Model** |
 |---|---|---|---|
-| 2022-23 | 313 | 1.47 | **1.25** |
-| 2023-24 | 307 | 1.48 | **1.30** |
-| 2024-25 | 311 | 1.49 | **1.25** |
-| 2025-26 | 319 | 1.67 | **1.41** |
-| 2026-27, to 21 December | 183 | 1.71 | **1.65** |
+| 2022-23 | 313 | 1.58 | **1.35** |
+| 2023-24 | 307 | 1.53 | **1.39** |
+| 2024-25 | 311 | 1.52 | **1.26** |
+| 2025-26 | 319 | 1.72 | **1.46** |
+| 2026-27, to 21 December | 183 | 1.79 | **1.76** |
 
-Estimates are easier to predict than real RAPTOR, so expect a true error of about 1.8 points or
+Estimates are easier to predict than real RAPTOR, so expect a true error of about 1.7 points or
 more. Known problems and their solutions are in [DATA_GAPS.md](DATA_GAPS.md).
 
 ```bash
 python -m history.nba_pie     # from a home computer; NBA.com ignores cloud servers
+python -m history.nba_defense --import-json nba_defense_seasons.json   # see history/nba_defense_browser.js
 python -m ml.pie_bridge       # writes artifacts/pie_bridge_metrics.json
 python -m ml.forecast_current # writes data/player_forecasts.csv
 ```

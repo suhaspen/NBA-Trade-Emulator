@@ -8,62 +8,62 @@
   "n_checking": 5107,
   "choosing": {
     "0.0": {
-      "rank_correlation": 0.731,
-      "curved_correlation": 0.795
+      "rank_correlation": 0.738,
+      "curved_correlation": 0.798
     },
     "0.2": {
-      "rank_correlation": 0.746,
-      "curved_correlation": 0.807
+      "rank_correlation": 0.752,
+      "curved_correlation": 0.81
     },
     "0.3": {
-      "rank_correlation": 0.75,
-      "curved_correlation": 0.811
+      "rank_correlation": 0.756,
+      "curved_correlation": 0.814
     },
     "0.4": {
-      "rank_correlation": 0.753,
-      "curved_correlation": 0.814
+      "rank_correlation": 0.758,
+      "curved_correlation": 0.817
     },
     "0.5": {
-      "rank_correlation": 0.754,
-      "curved_correlation": 0.814
+      "rank_correlation": 0.758,
+      "curved_correlation": 0.818
     },
     "0.6": {
-      "rank_correlation": 0.753,
-      "curved_correlation": 0.812
+      "rank_correlation": 0.758,
+      "curved_correlation": 0.816
     },
     "0.8": {
-      "rank_correlation": 0.748,
-      "curved_correlation": 0.801
+      "rank_correlation": 0.752,
+      "curved_correlation": 0.805
     }
   },
   "checking": {
     "0.0": {
-      "rank_correlation": 0.709,
-      "curved_correlation": 0.781
+      "rank_correlation": 0.712,
+      "curved_correlation": 0.78
     },
     "0.2": {
-      "rank_correlation": 0.728,
+      "rank_correlation": 0.732,
       "curved_correlation": 0.792
     },
     "0.3": {
-      "rank_correlation": 0.733,
+      "rank_correlation": 0.737,
       "curved_correlation": 0.796
     },
     "0.4": {
-      "rank_correlation": 0.735,
-      "curved_correlation": 0.798
+      "rank_correlation": 0.739,
+      "curved_correlation": 0.797
     },
     "0.5": {
-      "rank_correlation": 0.734,
+      "rank_correlation": 0.738,
       "curved_correlation": 0.796
     },
     "0.6": {
-      "rank_correlation": 0.73,
-      "curved_correlation": 0.792
+      "rank_correlation": 0.734,
+      "curved_correlation": 0.793
     },
     "0.8": {
-      "rank_correlation": 0.716,
-      "curved_correlation": 0.775
+      "rank_correlation": 0.72,
+      "curved_correlation": 0.776
     }
   }
 }
