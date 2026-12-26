@@ -23,9 +23,10 @@ from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from cap_sheet import team_cap_inputs
 from cba_rules import BRACKETS, EXCEPTION_MM, RULES
 from picks import list_pick_options
-from season_utils import nba_season_end_calendar_year, nba_season_id
+from season_utils import nba_season_end_calendar_year, nba_season_id, season_label
 from trade_logic import analyze_trade, load_player_pool
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -105,7 +106,13 @@ class SideInput(BaseModel):
     label: str = "Team A"
     salary_bracket: str = Field(
         "below_first_apron",
-        description="Tier after the trade: below_first_apron | first_apron | second_apron",
+        description="Tier after the trade: auto (from first_apron_room_mm) | below_first_apron | first_apron | second_apron",
+    )
+    first_apron_room_mm: float | None = Field(
+        None, ge=-500, le=500, description="Room under the first apron before the trade, $M; negative if over"
+    )
+    hard_cap: Literal["first", "second"] | None = Field(
+        None, description="Apron the team is hard-capped at. Checked only with first_apron_room_mm"
     )
     players: list[PlayerSpec] = Field(default_factory=list, max_length=20)
     picks: list[str] = Field(default_factory=list)
@@ -179,6 +186,7 @@ def season_config():
     return {
         "nba_season_id": nba_season_id(),
         "league_year_end": nba_season_end_calendar_year(),
+        "league_year_id": season_label(nba_season_end_calendar_year()),
         "stats_season": data.get("stats_season"),
         "salary_season": data.get("salary_season"),
     }
@@ -226,6 +234,14 @@ def api_picks(league_year: int | None = None, team: str | None = None):
     """Picks still available; with ``team``, the firsts that team actually holds."""
     y = league_year if league_year is not None else nba_season_end_calendar_year()
     return {"picks": list_pick_options(league_year=y, team=team)}
+
+
+@app.get("/api/team-cap")
+def api_team_cap(team: str, league_year: int | None = None):
+    """What one team can use in a trade, from the cap sheet; ``available`` is false if not covered."""
+    y = league_year if league_year is not None else nba_season_end_calendar_year()
+    row = team_cap_inputs(team, y)
+    return {"available": row is not None, **(row or {})}
 
 
 @app.get("/api/teams")
@@ -292,6 +308,8 @@ def api_analyze(
                 "players": [p.model_dump() for p in body.team_a.players],
                 "picks": body.team_a.picks,
                 "league_year": body.team_a.league_year,
+                "first_apron_room_mm": body.team_a.first_apron_room_mm,
+                "hard_cap": body.team_a.hard_cap,
                 "cap_room_mm": body.team_a.cap_room_mm,
                 "exceptions": [e.model_dump() for e in body.team_a.exceptions],
             },
@@ -301,6 +319,8 @@ def api_analyze(
                 "players": [p.model_dump() for p in body.team_b.players],
                 "picks": body.team_b.picks,
                 "league_year": body.team_b.league_year,
+                "first_apron_room_mm": body.team_b.first_apron_room_mm,
+                "hard_cap": body.team_b.hard_cap,
                 "cap_room_mm": body.team_b.cap_room_mm,
                 "exceptions": [e.model_dump() for e in body.team_b.exceptions],
             },

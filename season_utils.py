@@ -12,17 +12,23 @@ def nba_season_id(today: date | None = None) -> str:
     d = today or date.today()
     y, m = d.year, d.month
     if m >= 10:
-        return f"{y}-{str(y + 1)[-2:]}"
-    return f"{y - 1}-{str(y)[-2:]}"
+        return season_label(y + 1)
+    return season_label(y)
+
+
+def season_label(end_year: int) -> str:
+    return f"{end_year - 1}-{end_year % 100:02d}"
 
 
 def nba_season_end_calendar_year(today: date | None = None) -> int:
-    """Year in which the season ends (used for pick discounting in the app)."""
+    """
+    Year the current league year ends in. A new one starts on 1 July, with new salary limits.
+
+    So from July to September this is a year ahead of ``nba_season_id``, which stays on the
+    last season played because that is the newest one with stats.
+    """
     d = today or date.today()
-    y, m = d.year, d.month
-    if m >= 10:
-        return y + 1
-    return y
+    return d.year + 1 if d.month >= 7 else d.year
 
 
 # Last day of each announced draft. Years not listed use an estimate, because the draft
