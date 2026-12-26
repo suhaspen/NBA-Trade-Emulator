@@ -7,12 +7,16 @@ Salary is always $0 for picks in salary matching.
 
 Picks expire by date: once a draft is over, its picks are neither listed nor accepted,
 whatever league year the caller asks for. See ``season_utils.next_draft_year``.
+
+A real pick is worth more from a team expected to be bad. ml/pick_outlook.py works out how much.
 """
 
+import csv
 import os
 from collections.abc import Collection
 from datetime import date
 from itertools import combinations
+from pathlib import Path
 
 from season_utils import next_draft_year
 
@@ -173,6 +177,23 @@ _CONDITION_TEXT = {
 }
 
 
+OUTLOOK_CSV = Path(__file__).resolve().parent / "data" / "pick_outlook.csv"
+
+
+def _load_outlook(path: Path = OUTLOOK_CSV) -> dict[tuple[str, int], float]:
+    """Worth of each team's first over an average one, by (team, draft year)."""
+    if not path.is_file():
+        return {}
+    with path.open(encoding="utf-8", newline="") as f:
+        return {(r["team"], int(r["draft_year"])): float(r["worth"]) for r in csv.DictReader(f)}
+
+
+def _outlook(original: str, year: int, outlook: dict[tuple[str, int], float]) -> float:
+    """1.0 is an average first. Where a pick may come from several teams, their average."""
+    teams = original.split("/")
+    return sum(outlook.get((t, year), 1.0) for t in teams) / len(teams)
+
+
 def _build_team_picks() -> dict[str, dict]:
     held = [
         (team, year, team, status)
@@ -180,6 +201,7 @@ def _build_team_picks() -> dict[str, dict]:
         for year, status in zip(OWNERSHIP_YEARS, row, strict=True)
         if status != GONE
     ]
+    outlook = _load_outlook()
     out = {}
     for holder, year, original, status in held + ACQUIRED_FIRSTS:
         pick_id = f"{holder}_{year}_1st"
@@ -191,7 +213,9 @@ def _build_team_picks() -> dict[str, dict]:
         out[pick_id] = {
             **_preset(
                 name if clear else f"{name} ({_CONDITION_TEXT[status]})",
-                _first_value(year) * (1 if clear else CONDITIONAL_VALUE_FACTOR),
+                _first_value(year)
+                * _outlook(original, year, outlook)
+                * (1 if clear else CONDITIONAL_VALUE_FACTOR),
                 year,
                 1,
             ),

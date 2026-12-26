@@ -1,0 +1,54 @@
+{
+  "note": "Pick worth over an average first, by seasons ahead: what was said against where the team finished",
+  "checked_on": "seasons after 2012",
+  "seasons_ahead": {
+    "1": {
+      "n": 390,
+      "correlation": 0.535,
+      "best_third_said": 1.23,
+      "best_third_was": 1.201,
+      "worst_third_said": 0.768,
+      "worst_third_was": 0.773
+    },
+    "2": {
+      "n": 360,
+      "correlation": 0.361,
+      "best_third_said": 1.137,
+      "best_third_was": 1.098,
+      "worst_third_said": 0.858,
+      "worst_third_was": 0.847
+    },
+    "3": {
+      "n": 330,
+      "correlation": 0.217,
+      "best_third_said": 1.064,
+      "best_third_was": 1.059,
+      "worst_third_said": 0.935,
+      "worst_third_was": 0.883
+    },
+    "4": {
+      "n": 300,
+      "correlation": 0.182,
+      "best_third_said": 1.043,
+      "best_third_was": 1.039,
+      "worst_third_said": 0.955,
+      "worst_third_was": 0.903
+    },
+    "5": {
+      "n": 270,
+      "correlation": 0.089,
+      "best_third_said": 1.03,
+      "best_third_was": 1.01,
+      "worst_third_said": 0.968,
+      "worst_third_was": 0.92
+    },
+    "6": {
+      "n": 240,
+      "correlation": 0.046,
+      "best_third_said": 1.016,
+      "best_third_was": 0.985,
+      "worst_third_said": 0.984,
+      "worst_third_was": 0.945
+    }
+  }
+}

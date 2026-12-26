@@ -51,6 +51,7 @@ scripts/experimental/        Archived notebook exports; nothing imports them
 | `ml/train_predict_pie.py` | Offline only: 60/20/20 split, Ridge vs Random Forest, two baselines, cross-validation, coefficients, permutation importance. |
 | `cba_rules.py` | Salary rules by apron tier, cap room and exceptions. Not a CBA simulator. |
 | `trade_salary.py` | Trade bonuses, new rookie extensions and one-year minimum contracts. |
+| `ml/pick_outlook.py` | Offline only: how good each team's first-round picks are likely to be. |
 | `ml/growth_test.py` | Offline only: whether young players deserve more value than their rating. |
 | `picks.py` | Generic pick presets, a table of which team holds which first, date-based expiry, a future-year discount, and the picks the balancing tips may suggest. |
 | `season_utils.py` | Calendar-derived NBA season id and league year. |
@@ -155,7 +156,7 @@ constant. Scores use the adjusted values; the API returns the raw `net_rating` a
 
 ### Trade value
 
-`trade_value_score` is ((talent + growth) × age)^2.5 × contract, scaled so that the best player is 100. The power
+`trade_value_score` is ((talent + scoring + growth) × age)^2.5 × contract, scaled so that the best player is 100. The power
 makes value rise faster than talent: teams pay far more for one star than for several role players. Bench
 players keep a small value.
 
@@ -164,9 +165,14 @@ players keep a small value.
   as the next, and 600 minutes of low-minutes play are mixed in. `ml/player_impact.py` writes the ratings
   to `data/player_impact.csv`. Once a season is complete the 0.5 becomes 0.3.
   Half of the rating comes from an estimate that also uses defensive stats. Using it in full predicts
-  slightly better still (0.636 against 0.629), but moved well-known players further from expert lists.
-  A player missing from that file gets a rough rating from PIE and net rating.
+  slightly better still, but moved well-known players further from expert lists. Within that half, steals
+  and deflections count half as much as RAPTOR would have them, which cost a little prediction (0.621
+  against 0.629) and moved the ranking closer to those lists.
+  A player missing from the ratings file gets a rough rating from PIE and net rating.
   Minutes per game count too: a player short of 36 is rated as if a minimum-contract player filled the rest.
+- **Scoring** adds 0.1 points of impact for each point scored above the league average per 36 minutes, and
+  takes off the same below it. It is a judgement call that narrows the gap to expert lists. It cannot be
+  tested on past seasons, whose files have no points, and on real trades it made no clear difference.
 - **Growth** adds 0.3 points of impact for each year a player is under 24, up to five years, because young
   players go on to do more than their rating says. On 5,107 player-seasons from 2010-11 on, which it was not
   chosen on, it raised the rank correlation with the next three seasons' production from 0.71 to 0.74
@@ -184,7 +190,7 @@ came next like this (`artifacts/player_impact_test.json`):
 
 | | Old score, without points | Impact |
 |---|---|---|
-| Player's RAPTOR the next season | 0.56 | 0.63 |
+| Player's RAPTOR the next season | 0.56 | 0.62 |
 | Team's net rating, ratings weighted by minutes | 0.76 | 0.81 |
 
 The old score also used points, which the past-season files do not have. The dollar pricing, the
@@ -196,7 +202,7 @@ raised the rank correlation with next-season production slightly (`counting_minu
 `python -m backtest.values` values the 57 two-team trades in `backtest/trades.json`, picks included, and
 divides the average gap by the gap between random sides (0 is even, 1 is no better than chance). The power
 and the pick values (35% of the numbers in `picks.py`) were chosen on these trades. In cross-validation they
-moved the gap from 0.66 to 0.50, or from 0.75 to 0.58 on square roots, which stop star trades from
+moved the gap from 0.64 to 0.52, or from 0.74 to 0.59 on square roots, which stop star trades from
 dominating. The smaller contract penalty also fit slightly better. Values still explain only part of what
 teams pay. The model score (`ml_value_score`) is not curved.
 
@@ -312,6 +318,13 @@ generic second-round and swap presets. Without `team` it lists generic presets o
   RealGM, ESPN and MassiveBall (links in `picks.py`). It does not update itself: refresh
   `OWN_FIRSTS`, `ACQUIRED_FIRSTS` and `OWNERSHIP_AS_OF` after trades, and add a year after
   each draft.
+- **A pick is worth more from a team expected to be bad.** `python -m ml.pick_outlook` predicts each team's
+  net rating up to four seasons on from its net rating and age, plays out the
+  [2027 draft lottery](https://pr.nba.com/nba-board-of-governors-approves-new-draft-lottery-system-to-address-tanking/),
+  and weighs each slot by what players drafted there went on to do. The next first from Washington is worth
+  about 2.7 times San Antonio's. Later firsts count as average, because today's teams say nothing
+  about them. On seasons after 2011-12 the best third of picks a year ahead was said to be worth 1.23 times an average first
+  and turned out at 1.20 (`artifacts/pick_outlook_test.json`). Rerun it after refreshing `players.csv`.
 - **Uncertain picks are marked.** Picks with protections or swap rights, or on which sources
   conflict, are labelled "conditional" and valued at 70% of a clean first. That 70% is a
   judgment call. Some acquired conditional picks are not itemised. Frozen picks are not
@@ -320,8 +333,8 @@ generic second-round and swap presets. Without `team` it lists generic presets o
   already in the deal, and never leave the team without a sure first in two drafts in a row
   (the Stepien rule). If nothing fits, the tip says so.
 
-Not modeled: who owns second-round picks and swap rights, how good a pick is likely to be
-(every clean first in the same year has the same value). How the league treats years in which the Clippers and Bucks forfeited their
+Not modeled: who owns second-round picks and swap rights, and how trades made after the stats
+snapshot change a team's outlook. How the league treats years in which the Clippers and Bucks forfeited their
 firsts was not confirmed; the tips treat those years as having no first, and a trade that turns on
 one is reported as undecided.
 
