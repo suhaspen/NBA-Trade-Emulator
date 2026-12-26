@@ -1,5 +1,5 @@
 import type { AnalysisResult, TradeRules } from "./api";
-import type { CapTools } from "./CapToolsInput";
+import { isDay, type CapTools } from "./capTools";
 import { isObject, pack, unpackHash } from "./linkText";
 import { lineKey } from "./playerLines";
 import { emptyTeam, pickKey, rightsKey, type teamBody, type TeamDraft } from "./teamDraft";
@@ -102,8 +102,11 @@ function capToolsFrom(side: LinkedSide, leagueYear: number): CapTools {
     hardCap: side.hard_cap ?? "",
     capRoom: text(side.cap_room_mm),
     rosterSize: text(side.standard_players),
-    exceptions: (side.exceptions ?? []).map((e) => ({
+    exceptions: (side.exceptions ?? []).map((e, i, all) => ({
+      // Links made before exceptions had ids, or edited by hand, still need one for each.
+      id: e.id && all.findIndex((x) => x.id === e.id) === i ? e.id : `link_${i}`,
       kind: e.kind!,
+      expires: isDay(e.expires) ? e.expires : null,
       amount: text(e.amount_mm),
       prior_season: e.prior_season ?? false,
     })),
@@ -139,6 +142,6 @@ function isSide(v: unknown): boolean {
     list(v.picks, (p) => typeof p.id === "string") &&
     list(v.draft_rights, (r) => typeof r.id === "string") &&
     list(v.cash, (c) => typeof c.amount_mm === "number" && typeof c.to === "string") &&
-    list(v.exceptions, (e) => typeof e.kind === "string")
+    list(v.exceptions, (e) => typeof e.kind === "string" && (e.id === undefined || typeof e.id === "string"))
   );
 }
