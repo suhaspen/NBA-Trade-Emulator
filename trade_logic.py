@@ -230,19 +230,29 @@ def load_player_pool(csv_path: Path | str | None = None) -> pd.DataFrame:
     raw = pd.read_csv(path)
     if "player_name" not in raw.columns:
         raise ValueError("CSV must include player_name column")
-    return mark_two_way(enrich_player_pool(raw), path.with_name("unknown_salaries.csv"))
+    note = path.with_name("unknown_salaries.csv")
+    return drop_off_roster(mark_two_way(enrich_player_pool(raw), note), note)
+
+
+def _noted_players(pool: pd.DataFrame, unknown_path: Path, reason_prefix: str) -> pd.Series:
+    """True for pool rows that unknown_salaries.csv lists with a reason starting this way."""
+    if not unknown_path.is_file():
+        return pd.Series(False, index=pool.index)
+    u = pd.read_csv(unknown_path)
+    u = u[u["reason"].astype(str).str.startswith(reason_prefix)]
+    found = set(zip(u["player_name"], u["team"]))
+    return pd.Series([k in found for k in zip(pool["player_name"], pool["team"])], index=pool.index, dtype=bool)
+
+
+def drop_off_roster(pool: pd.DataFrame, unknown_path: Path) -> pd.DataFrame:
+    """Leave out players who are no longer under contract, since a team cannot trade them."""
+    return pool[~_noted_players(pool, unknown_path, "off roster")].reset_index(drop=True)
 
 
 def mark_two_way(pool: pd.DataFrame, unknown_path: Path) -> pd.DataFrame:
     """Flag players that merge_bref_salaries.py found on a two-way contract."""
     pool = pool.copy()
-    pool["two_way"] = False
-    if unknown_path.is_file():
-        u = pd.read_csv(unknown_path)
-        u = u[u["reason"].astype(str).str.startswith("two-way")]
-        found = set(zip(u["player_name"], u["team"]))
-        listed = pd.Series([k in found for k in zip(pool["player_name"], pool["team"])], index=pool.index)
-        pool["two_way"] = listed & pool["salary_mm"].isna()
+    pool["two_way"] = _noted_players(pool, unknown_path, "two-way") & pool["salary_mm"].isna()
     return pool
 
 

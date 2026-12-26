@@ -86,6 +86,7 @@ def current_pool_checks(
         "no_birth_date": int(p["birth_date"].isna().sum()),
         "no_salary": int(p["salary_2023_24"].isna().sum()),
         "two_way": int(reasons.str.startswith("two-way").sum()),
+        "off_roster": int(reasons.str.startswith("off roster").sum()),
         "matched": p[p["birth_date"].notna()],
     }
 
@@ -139,6 +140,7 @@ def render(
         ("App pool", "Wikidata age more than a year off NBA.com's", f"{names(off)} (of {len(c['matched'])} compared)"),
         ("App pool", "Current players with no salary on file", f"{c['no_salary']} of {c['players']}"),
         ("App pool", "Of those, on two-way deals that need no matching salary", f"{c['two_way']}"),
+        ("App pool", "Of those, no longer on a roster, so left out of the app", f"{c['off_roster']}"),
     ]
     lines = ["| Data | Check | Result |", "|---|---|---|"]
     return "\n".join(lines + [f"| {s} | {k} | {v} |" for s, k, v in rows])

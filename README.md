@@ -367,9 +367,10 @@ Data holes and inaccuracies are tracked in [DATA_GAPS.md](DATA_GAPS.md).
   current one. The bundled snapshot is 2026-27, taken on 21 December 2026.
 - Only players who have appeared in a game this season are in it, so injured players such as
   Jimmy Butler are missing until they play.
-- 85 of the 500 bundled players have no salary on file, listed with the
+- 82 of the 500 bundled players have no salary on file, listed with the
   reason in `data/unknown_salaries.csv`. The 75 on two-way deals have no cap hit, so they need no
-  matching salary. The app flags the other 10 as unknown. ML training fills all 85 with the median.
+  matching salary. The other 7 are marked `off roster` by hand and left out of the app, because
+  they were waived or their deals ended. ML training fills all 82 with the median.
 - The ML model behind the app is a single-season cross-section with a random split, so it
   measures within-season fit, not forecasting. The separate experimental forecast looks
   ahead, but it does not feed any trade value.
@@ -520,7 +521,9 @@ python -m ml.train_predict_pie      # regenerate ML scores so columns stay align
 The merge reads one contract page per team, about 3.5 minutes at the site's rate limit. It
 writes every player left without a salary, and why, to `data/unknown_salaries.csv`. Names
 match exactly first, then ignoring a generational suffix that only one side has ("Jimmy
-Butler III" and "Jimmy Butler"). Money owed by a former team is ignored. Both commands need
+Butler III" and "Jimmy Butler"). Money owed by a former team is ignored.
+A refresh overwrites the three salaries taken from jjnba.com and the `off roster` marks, so check
+those players again afterwards. Both commands need
 the same season: the merge stops if the contract pages have no column for it.
 
 Check the terms of [Basketball-Reference](https://www.sports-reference.com/data_use.html) and
