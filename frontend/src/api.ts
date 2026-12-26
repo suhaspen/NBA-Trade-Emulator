@@ -15,14 +15,6 @@ export async function getSeasonConfig() {
   }>(await fetch("/api/season-config"));
 }
 
-export async function getMlMetrics() {
-  return json<{
-    available: boolean;
-    metrics?: Record<string, unknown>;
-    detail?: string;
-  }>(await fetch("/api/ml-metrics"));
-}
-
 export async function getBrackets() {
   return json<{
     brackets: Array<{
