@@ -20,11 +20,13 @@ const sent: Record<number, DealAsset[]> = {
 let page: HTMLElement;
 let root: Root;
 let drafts: TeamDraft[];
+let setDrafts: (change: (all: TeamDraft[]) => TeamDraft[]) => void;
 
 function Form({ from }: { from: TeamDraft[] }) {
   const [value, setValue] = useState(from);
   const [selected, setSelected] = useState<string | null>(null);
   drafts = value;
+  setDrafts = setValue;
   return (
     <DealMap
       drafts={value}
@@ -130,6 +132,33 @@ test("a click on the map selects a path and sends to another team, and the name 
   await click(node("LAL"), 1);
   expect(drafts[0]!.to["pick:p"]).toBe("LAL");
   expect(line("OKC LAL")).not.toBeNull();
+  expect(Element.prototype.animate).toHaveBeenCalledTimes(1);
+});
+
+test("a zero in the cash field does not stop cash from moving there", async () => {
+  const from = start();
+  from[0]!.cash = { DEN: "1", MIA: "0", LAL: "0.0" };
+  await open(from);
+  await click(button("$1M in cash"));
+  expect(offers()).toEqual(["Send to MIA", "Send to LAL"]);
+});
+
+test("a selection ends when its asset leaves the trade", async () => {
+  const from = start();
+  await open(from);
+  await click(button("$1.1M in cash"));
+  await act(async () => setDrafts((all) => all.map((d) => ({ ...d, cash: {} }))));
+  await act(async () => setDrafts(() => from));
+  expect(button("$1.1M in cash")).toBeDefined();
+  expect(offers()).toEqual([]);
+});
+
+test("after a pointer move, a change by keyboard does not slide the name", async () => {
+  await open();
+  await click(button("Alex Caruso"), 1);
+  await click(button("Send to MIA"), 1);
+  expect(Element.prototype.animate).toHaveBeenCalledTimes(1);
+  await act(async () => setDrafts((all) => [...all, emptyTeam(4, "BOS")]));
   expect(Element.prototype.animate).toHaveBeenCalledTimes(1);
 });
 

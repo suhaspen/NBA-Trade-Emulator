@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject, type RefObject } from "react";
 import type { DealAsset } from "./dealAssets";
 import { idAfter, mapAssets, mapLines, sendElsewhere, type AssetKind, type MapAsset, type MapLine } from "./mapAssets";
 import { arrow, nodeCenters, NODE, placeTags, tagWidth, type Point } from "./mapLayout";
@@ -38,7 +38,8 @@ export function DealMap({
   const chosen = assets.find((a) => a.id === selected);
   /** An asset that moves gets a new place in the list, and focus goes along. */
   const follow = useRef<{ pointer: boolean } | null>(null);
-  const [slides, setSlides] = useState(false);
+  /** Set for the one render after a move by pointer, which is shown moving. */
+  const slides = useRef(false);
 
   useLayoutEffect(() => {
     if (!follow.current || !chosen) return;
@@ -46,10 +47,22 @@ export function DealMap({
     follow.current = null;
   }, [chosen?.id, chosen?.to]);
 
+  // After the effects of the tag inside, which reads it.
+  useLayoutEffect(() => {
+    slides.current = false;
+  });
+
+  // Otherwise a selection would come back with an asset that is taken out and put in again.
+  const gone = selected !== null && !chosen;
+  useEffect(() => {
+    if (gone) onSelect(null);
+  }, [gone]);
+  useEffect(() => () => onSelect(null), []);
+
   const send: Send = (to, pointer) => {
     if (!chosen) return;
     follow.current = { pointer };
-    setSlides(pointer);
+    slides.current = pointer;
     change(chosen.draftId, (t) => sendElsewhere(t, chosen, to));
     onSelect(idAfter(chosen, to));
   };
@@ -191,8 +204,7 @@ function Diagram({
   colors: Record<string, string>;
   lines: MapLine[];
   chosen?: MapAsset;
-  /** Whether the last move was made with a pointer, and so is shown moving. */
-  slides: boolean;
+  slides: MutableRefObject<boolean>;
   onSelect: (id: string | null) => void;
   onSend: Send;
 }) {
@@ -222,11 +234,20 @@ function Diagram({
   /** A line that carries several things goes through them, one a click. */
   const pick = (line: MapLine) => {
     const now = line.assets.findIndex((a) => a.id === chosen?.id);
-    onSelect(line.assets[now + 1]?.id ?? (now >= 0 ? null : line.assets[0]!.id));
+    const next = line.assets[now + 1];
+    onSelect(next?.id ?? null);
+    // The keyboard goes on from the same asset in the list.
+    if (next) document.getElementById(mapItemId(next.id))?.focus({ preventScroll: true });
   };
 
   return (
-    <div ref={el} className="relative self-start max-lg:hidden lg:sticky lg:top-4" style={{ height }} aria-hidden>
+    <div
+      ref={el}
+      className="relative self-start max-lg:hidden lg:sticky"
+      // Stays in view beside a long list, but only if all of it fits above the deal bar. If not, `top` is far off the screen.
+      style={{ height, top: `min(1rem, (100dvh - var(--deal-bar, 0px) - ${height}px - 1rem) * 1000)` }}
+      aria-hidden
+    >
       {width > 0 && (
         <>
           <svg width={width} height={height} className="absolute inset-0" fill="none">
@@ -236,7 +257,7 @@ function Diagram({
                 key={`${line.from} ${line.to}`}
                 data-line={`${line.from} ${line.to}`}
                 onClick={() => pick(line)}
-                className={`cursor-pointer ${active ? "text-ink" : chosen ? "text-line" : "text-muted"}`}
+                className={`cursor-pointer ${active ? "text-ink" : "text-muted"}`}
               >
                 <path d={d} stroke="transparent" strokeWidth="20" />
                 <path d={d} stroke="currentColor" {...KIND[active ? chosen!.kind : line.kind].stroke} {...(active && { strokeWidth: 5 })} />
@@ -290,7 +311,7 @@ function Diagram({
 }
 
 /** The name of the selected asset, on its line. It slides over when the asset is sent somewhere else. */
-function ChosenTag({ name, center, area, slides }: { name: string; center: Point; area: number; slides: boolean }) {
+function ChosenTag({ name, center, area, slides }: { name: string; center: Point; area: number; slides: MutableRefObject<boolean> }) {
   const el = useRef<HTMLDivElement>(null);
   const width = tagWidth(name);
   const x = Math.min(Math.max(center.x - width / 2, 0), area - width);
@@ -301,7 +322,7 @@ function ChosenTag({ name, center, area, slides }: { name: string; center: Point
     const { transform: from, area: before } = last.current;
     last.current = { transform, area };
     // A resized window moves it too, but nothing happened in the deal.
-    if (from === transform || !slides || before !== area) return;
+    if (from === transform || !slides.current || before !== area) return;
     const running = el.current!.getAnimations().length > 0;
     animate(el.current!, "move", { from: running ? {} : { transform: from }, to: { transform } });
   }, [transform, area]);
