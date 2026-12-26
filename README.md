@@ -33,7 +33,7 @@ ml/train_predict_pie.py      Offline training; writes scores CSV, metrics JSON, 
 tests/                       pytest suite
 frontend/                    React + Vite UI (built to frontend/dist)
 data/                        players.csv, unknown_salaries.csv, season.json, ml_player_scores.csv,
-                             player_forecasts.csv, absent_players.csv, team_caps.csv, trade_exceptions.csv
+                             player_forecasts.csv, player_impact.csv, absent_players.csv, team_caps.csv, trade_exceptions.csv
 artifacts/                   ml_metrics.json, ml_pie_model.joblib
 scripts/experimental/        Archived notebook exports; nothing imports them
 .github/workflows/ci.yml     Three CI jobs: backend, frontend, docker
@@ -45,6 +45,7 @@ scripts/experimental/        Archived notebook exports; nothing imports them
 |---|---|
 | `webapp.py` | Routes under `/api/*`; serves the built React app at `GET /` and mounts `frontend/dist/assets`. `get_player_pool()` is a FastAPI dependency so tests can inject a synthetic pool. |
 | `trade_logic.py` | Load CSV → `enrich_player_pool` (heuristic scores + merge `data/ml_player_scores.csv`) → `analyze_trade` (heuristic and ML package totals). |
+| `ml/player_impact.py` | Offline only: impact ratings behind trade value, and the test against the old score. |
 | `ml/train_predict_pie.py` | Offline only: 60/20/20 split, Ridge vs Random Forest, two baselines, cross-validation, coefficients, permutation importance. |
 | `cba_rules.py` | Salary rules by apron tier, cap room and exceptions. Not a CBA simulator. |
 | `picks.py` | Generic pick presets, a table of which team holds which first, date-based expiry, a future-year discount, and the picks the balancing tips may suggest. |
@@ -100,8 +101,30 @@ Replacement levels are the minutes-weighted averages of players under 500 minute
 rough fit of noise against between-player spread on the bundled data, not a published
 constant. Scores use the adjusted values; the API returns the raw `net_rating` and `pie`.
 
-Contract efficiency also treats any salary below $2.3M, about the 2025-26 veteran-minimum
-cap charge, as $2.3M, so part-season and two-way pay does not look like a huge bargain.
+### Trade value
+
+`trade_value_score` is 62% talent and 38% contract, each on a 0 to 100 scale.
+
+- **Talent** is the player's impact: estimated RAPTOR (see [Aging model](#aging-model-experiment))
+  over this season and the two before it. Each earlier season counts 0.3 times as much per minute
+  as the next, and 600 minutes of low-minutes play are mixed in. `ml/player_impact.py` writes the ratings
+  to `data/player_impact.csv`. A player missing from that file gets a rough rating from PIE and net rating.
+- **Contract** is 55% surplus and 45% age and availability. Surplus is what his production is worth
+  minus his salary, in $M, counted up to $50M either way. Worth is priced so that all production above a
+  minimum-contract player costs what teams pay above the minimum. Pay below $2.3M counts as $2.3M.
+  Contract length is not used.
+
+On seasons 2017-18 onward, which it was not fitted on, last season's rating correlates with what
+came next like this (`artifacts/player_impact_test.json`):
+
+| | Old score, without points | Impact |
+|---|---|---|
+| Player's RAPTOR the next season | 0.56 | 0.61 |
+| Team's net rating, ratings weighted by minutes | 0.76 | 0.80 |
+
+The old score also used points, which the past-season files do not have. The dollar pricing and the
+62/38 split are judgement calls, not tested against real trades. Players on strong teams still rate
+somewhat too high, and defense is still weakly measured.
 
 ### Salary matching
 
@@ -519,6 +542,8 @@ and `frontend/dist`.
 python fetch_nba_league_stats.py     # stats -> data/players.csv (salaries blank)
 python merge_bref_salaries.py        # merge contract dollars into that CSV
 python -m ml.train_predict_pie      # regenerate ML scores so columns stay aligned
+python -m ml.forecast_current       # forecasts; needs the NBA.com history
+python -m ml.player_impact          # impact ratings; needs the NBA.com history
 ```
 
 The merge reads one contract page per team, about 3.5 minutes at the site's rate limit. It
