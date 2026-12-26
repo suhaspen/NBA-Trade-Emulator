@@ -3,8 +3,11 @@ from __future__ import annotations
 import os
 import re
 import unicodedata
+from collections.abc import Sequence
+from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
+from string import ascii_lowercase
 from typing import Any
 
 import numpy as np
@@ -37,8 +40,11 @@ CHART_PALETTE = [
     "#9333ea",
     "#db2777",
 ]
-PACKAGE_COLOR_A = "#0891b2"
-PACKAGE_COLOR_B = "#4f46e5"
+# One per team in the trade, so this also sets how many teams a trade can have.
+PACKAGE_COLORS = ["#0891b2", "#4f46e5", "#d97706", "#059669", "#e11d48", "#7c3aed", "#65a30d", "#0284c7"]
+MAX_TEAMS = len(PACKAGE_COLORS)
+# A gap in trade value smaller than this is treated as even.
+EVEN_MARGIN = 5.0
 
 # Contract surplus counts up to this much either way, so one extreme deal does not squeeze
 # everyone else's contract score together.
@@ -317,10 +323,16 @@ def find_player_row(
     if sub.empty:
         raise ValueError(f"Player not found: {query!r}")
     if team_hint and "team" in sub.columns:
-        tm = sub["team"].astype(str).str.upper() == team_hint.strip().upper()
+        tm = sub["team"].map(_team_key) == _team_key(team_hint)
         if tm.any():
             sub = sub.loc[tm]
     return sub.iloc[0]
+
+
+def _team_key(label: Any) -> str:
+    """Team code for comparing teams, so BKN and BRK match; other labels compare as typed."""
+    text = str(label or "").strip().upper()
+    return normalize_team(text) or text
 
 
 def _norm100(val: float, series: pd.Series) -> float:
@@ -520,7 +532,12 @@ def _check_team(
 
 
 def _rule_side(
-    side: dict[str, Any], label: str, sent: list[dict[str, Any]], check: SideCheck, league_year: int
+    side: dict[str, Any],
+    label: str,
+    sent: list[dict[str, Any]],
+    picks: list[tuple[str, str]],
+    check: SideCheck,
+    league_year: int,
 ) -> dict[str, Any]:
     """What the non-salary rules need to know about one team."""
     size = side.get("standard_players")
@@ -530,7 +547,7 @@ def _rule_side(
     return {
         "label": label,
         "players": sent,
-        "picks": side.get("picks") or [],
+        "picks": picks,
         "standard_players": size,
         "combines": len(salaried) > 1 and any(r.rule in ("aggregated_tpe", "expanded_tpe") for r in check.routes),
     }
@@ -540,163 +557,375 @@ def _rule_names(rules: list[dict[str, Any]]) -> str:
     return " + ".join(dict.fromkeys(r["name"].lower() for r in rules))
 
 
-def build_balance_suggestions(
-    label_a: str,
-    label_b: str,
-    sal_a: float,
-    sal_b: float,
-    check_a: SideCheck,
-    check_b: SideCheck,
-    tv_a: float,
-    tv_b: float,
-    bracket_a: str | None,
-    bracket_b: str | None,
-    league_year: int,
-    tv_threshold: float = 5.0,
-    *,
-    picks_a: list[str] | None = None,
-    picks_b: list[str] | None = None,
-    unknown_salary_players: list[str] | None = None,
-) -> list[dict[str, str]]:
+@dataclass
+class _Side:
+    """One team in the trade: what it was asked to send, what it gets, and how it fares."""
+
+    key: str  # "team_a", "team_b", ... in the order given; prefixes this team's fields in the result
+    label: str
+    spec: dict[str, Any]
+    players: list[dict[str, Any]] = field(default_factory=list)
+    picks: list[dict[str, Any]] = field(default_factory=list)
+    got_players: list[dict[str, Any]] = field(default_factory=list)
+    got_picks: list[dict[str, Any]] = field(default_factory=list)
+    radar: list[list[float]] = field(default_factory=list)
+    # Filled in by _check_salaries.
+    check: SideCheck | None = None
+    ok: bool | None = None
+    rules: list[dict[str, Any]] = field(default_factory=list)
+    tier_note: str | None = None
+
+    @property
+    def outgoing_mm(self) -> float:
+        """Known salaries only."""
+        return sum(r["aggregation_salary_mm"] or 0.0 for r in self.players)
+
+    @property
+    def incoming_mm(self) -> float:
+        return sum(r["aggregation_salary_mm"] or 0.0 for r in self.got_players)
+
+    @property
+    def unknown_salaries(self) -> list[str]:
+        return _unknown_salary_names(self.players)
+
+
+def _build_sides(teams: list[dict[str, Any]]) -> list[_Side]:
+    if len(teams) > MAX_TEAMS:
+        raise ValueError(f"A trade can have at most {MAX_TEAMS} teams.")
+    sides = [
+        _Side(f"team_{ascii_lowercase[i]}", team.get("label") or f"Team {ascii_lowercase[i].upper()}", team)
+        for i, team in enumerate(teams)
+    ]
+    seen: set[str] = set()
+    for side in sides:
+        key = _team_key(side.label)
+        # Two unnamed sides can still be told apart, but destinations need distinct names.
+        if key in seen and (len(sides) > 2 or normalize_team(key)):
+            raise ValueError(f"{side.label} is in this trade twice.")
+        seen.add(key)
+    return sides
+
+
+def _destination(sides: list[_Side], sender: _Side, to: str | None, what: str) -> _Side:
+    """The team an asset goes to. With two teams it can only be the other one."""
+    others = [s for s in sides if s is not sender]
+    if not to:
+        if len(others) == 1:
+            return others[0]
+        raise ValueError(f"Choose which team gets {what} from {sender.label}.")
+    hit = next((s for s in others if _team_key(s.label) == _team_key(to)), None)
+    if hit is None:
+        raise ValueError(f"{what} cannot go from {sender.label} to {to}: choose another team in this trade.")
+    return hit
+
+
+def _pick_row(pick: dict[str, Any], side: _Side, to: _Side, color: str) -> dict[str, Any]:
+    unused = (
+        "age", "contract_years_remaining", "pts", "ast", "reb", "net_rating", "pie", "health_score",
+        "contract_surplus_mm", "talent_score", "contract_value_score", "ml_value_score", "ml_pie_predicted",
+    )  # fmt: skip
+    return {
+        **dict.fromkeys(unused),
+        "asset_type": "pick",
+        "player_name": pick["label"],
+        "team": side.label,
+        "salary_mm": 0.0,
+        "trade_value_score": pick["trade_value"],
+        "trade_value_hybrid": float(pick["trade_value"]),
+        "side": side.label,
+        "to": to.label,
+        "pick_id": pick["id"],
+        "chart_color": color,
+        "short_label": pick["label"][:28],
+    }
+
+
+def _add_players(sides: list[_Side], pool: pd.DataFrame) -> None:
+    """Resolve every player and hand him to the team that gets him."""
+    sent_by: dict[Any, str] = {}
+    count = 0
+    for side in sides:
+        for spec in side.spec.get("players") or []:
+            query = spec.get("query") or spec.get("name") or ""
+            # A shared name most likely means the player on the team sending him.
+            row = find_player_row(pool, query, spec.get("team") or side.label, spec.get("player_id"))
+            name = str(row["player_name"])
+            if row.name in sent_by:
+                who = sent_by[row.name]
+                raise ValueError(
+                    f"{name} is listed twice by {who}."
+                    if who == side.label
+                    else f"{name} cannot be sent by both {who} and {side.label}."
+                )
+            sent_by[row.name] = side.label
+            to = _destination(sides, side, spec.get("to"), name)
+            d = row.to_dict()
+            _apply_salary(d, spec.get("match_salary_mm"))
+            d.update(
+                minimum_contract=bool(spec.get("minimum_contract")),
+                agrees_to_trade=bool(spec.get("agrees_to_trade")),
+                asset_type="player",
+                side=side.label,
+                to=to.label,
+                chart_color=CHART_PALETTE[count % len(CHART_PALETTE)],
+                short_label=name[:24],
+            )
+            side.players.append(d)
+            side.radar.append(radar_dimensions(row, pool))
+            to.got_players.append(d)
+            count += 1
+
+
+def _add_picks(sides: list[_Side], league_year: int, day: date | None) -> None:
+    count = sum(len(s.players) for s in sides)
+    for side in sides:
+        held: set[str] = set()
+        for item in side.spec.get("picks") or []:
+            pick_id, to_label = (item["id"], item.get("to")) if isinstance(item, dict) else (item, None)
+            pick = _resolve_held_pick(pick_id, side.label, league_year, day)
+            if pick["holder"]:
+                if pick_id in held:
+                    raise ValueError(f"{side.label} is sending {pick['label']} twice.")
+                held.add(pick_id)
+            to = _destination(sides, side, to_label, pick["label"])
+            row = _pick_row(pick, side, to, CHART_PALETTE[count % len(CHART_PALETTE)])
+            side.picks.append(row)
+            to.got_picks.append(row)
+            count += 1
+
+
+def _check_salaries(sides: list[_Side], league_year: int) -> bool | None:
+    """Run every team's salary rules. None if any team is undecided and none fails."""
+    for side in sides:
+        bracket, side.tier_note = _tier(side.spec, side.incoming_mm - side.outgoing_mm, league_year)
+        side.spec = {**side.spec, "salary_bracket": bracket}
+        side.check, side.rules = _check_team(side.spec, side.players, side.got_players, league_year)
+        side.ok = side.check.ok
+        if _unknown_salary_names(side.players + side.got_players):
+            # The check ran on known salaries only, so it decides nothing.
+            side.ok, side.rules = None, []
+    results = {s.ok for s in sides}
+    return False if False in results else None if None in results else True
+
+
+def _value(rows: list[dict[str, Any]], column: str = "trade_value_score") -> float:
+    """Total value of some players or picks, using trade_value_score where ``column`` is missing."""
+    total = 0.0
+    for r in rows:
+        v = _finite_or_none(r.get(column))
+        total += float(r["trade_value_score"]) if v is None else v
+    return total
+
+
+def _net_value(side: _Side, column: str = "trade_value_score") -> float:
+    """Trade value the team gets minus what it sends."""
+    return _value(side.got_players + side.got_picks, column) - _value(side.players + side.picks, column)
+
+
+def _unknown_names(sides: list[_Side]) -> list[str]:
+    return [name for s in sides for name in s.unknown_salaries]
+
+
+def build_balance_suggestions(sides: list[_Side], league_year: int) -> list[dict[str, str]]:
     """
     Actionable (but simplified) ideas when salary or trade value is lopsided.
     Real trades need CBA nuance (exceptions, hard caps, STs, etc.).
     """
     out: list[dict[str, str]] = []
-    surplus_a_vs_b = tv_a - tv_b
-    ok_a, ok_b = check_a.ok, check_b.ok
-
-    if unknown_salary_players:
-        # The checks ran on known salaries only, so they decide nothing.
-        ok_a = ok_b = None
+    unknown = _unknown_names(sides)
+    if unknown:
         out.append(
             {
                 "category": "salary",
-                "title": "Salary check not possible",
+                "title": "Salary check not possible" if all(s.ok is None for s in sides) else "Salary check incomplete",
                 "detail": (
-                    f"No salary on file for {', '.join(unknown_salary_players)}. "
-                    "The totals shown leave them out, so this deal is neither passed nor failed."
+                    f"No salary on file for {', '.join(unknown)}. The totals shown leave them out, so "
+                    f"{', '.join(s.label for s in sides if s.ok is None)} can be neither passed nor failed."
                 ),
             }
         )
+    for s in sides:
+        if s.ok is False:
+            bracket = s.spec["salary_bracket"]
+            out.append(_salary_suggestion(s.label, s.outgoing_mm, s.incoming_mm, s.check, bracket, league_year))
 
-    if ok_a is False:
-        out.append(_salary_suggestion(label_a, sal_a, sal_b, check_a, bracket_a, league_year))
-    if ok_b is False:
-        out.append(_salary_suggestion(label_b, sal_b, sal_a, check_b, bracket_b, league_year))
-
-    if surplus_a_vs_b > tv_threshold:
-        pick_tip = _pick_tip(label_b, surplus_a_vs_b, league_year, picks_b or [])
+    net = {s.key: _net_value(s) for s in sides}
+    ahead, behind = max(sides, key=lambda s: net[s.key]), min(sides, key=lambda s: net[s.key])
+    gap = min(net[ahead.key], -net[behind.key])
+    lopsided = max(net[ahead.key], -net[behind.key]) > EVEN_MARGIN
+    if lopsided:
+        picks = [r["pick_id"] for r in ahead.picks]
+        give = "" if len(sides) == 2 else f" to {behind.label}, which loses the most value"
         out.append(
             {
                 "category": "value",
-                "title": f"{label_a} is ahead by ~{surplus_a_vs_b:.1f} trade-value points",
+                "title": f"{ahead.label} comes out ahead by ~{net[ahead.key]:.1f} trade-value points",
                 "detail": (
-                    f"{pick_tip} Alternatively {label_a} could remove a pick or substitute a lower-value player."
+                    f"{_pick_tip(ahead.label, gap, league_year, picks)} Alternatively {ahead.label} could send a "
+                    f"better player{give}, or {behind.label} could keep a pick or send a lower-value player, "
+                    "if the salary rules allow."
                 ),
             }
         )
-    elif surplus_a_vs_b < -tv_threshold:
-        gap = abs(surplus_a_vs_b)
-        pick_tip = _pick_tip(label_a, gap, league_year, picks_a or [])
-        out.append(
-            {
-                "category": "value",
-                "title": f"{label_b} is ahead by ~{gap:.1f} trade-value points",
-                "detail": (
-                    f"{pick_tip} Alternatively {label_b} could drop picks or swap in a lower-impact contract player "
-                    f"if salary rules allow."
-                ),
-            }
-        )
-
-    sal_gap = sal_a - sal_b
-    if ok_a and ok_b and abs(sal_gap) > 15 and abs(surplus_a_vs_b) <= tv_threshold:
-        out.append(
-            {
-                "category": "structure",
-                "title": "Large salary imbalance but rule check passes",
-                "detail": (
-                    f"Salary differs by ~${abs(sal_gap):.1f}M. One side may want cash considerations (where allowed), pick swaps, or "
-                    f"extra minimum deals to align incentives even when salary matching works on paper."
-                ),
-            }
-        )
-
-    if not out and ok_a and ok_b and abs(surplus_a_vs_b) <= tv_threshold:
-        out.append(
-            {
-                "category": "general",
-                "title": "Deal is close on this model",
-                "detail": (
-                    "Fine-tune with real cap sheets (exceptions, apron tiers, BYC, ST restrictions). "
-                    "Use the pick catalog and player search to stress-test small changes."
-                ),
-            }
-        )
-
+    if all(s.ok for s in sides) and not lopsided:
+        shift = max(abs(s.outgoing_mm - s.incoming_mm) for s in sides)
+        if shift > 15:
+            out.append(
+                {
+                    "category": "structure",
+                    "title": "Large salary imbalance but rule check passes",
+                    "detail": (
+                        f"One team's salary changes by ~${shift:.1f}M. It may want cash considerations (where allowed), "
+                        "pick swaps, or extra minimum deals to align incentives even when salary matching works on paper."
+                    ),
+                }
+            )
+        else:
+            out.append(
+                {
+                    "category": "general",
+                    "title": "Deal is close on this model",
+                    "detail": (
+                        "Fine-tune with real cap sheets (exceptions, apron tiers, BYC, ST restrictions). "
+                        "Use the pick catalog and player search to stress-test small changes."
+                    ),
+                }
+            )
     return out
 
 
-def build_verdict(
-    label_a: str,
-    label_b: str,
-    tv_a: float,
-    tv_b: float,
-    trade_legal: bool | None,
-    sal_a_out: float,
-    sal_b_out: float,
-    band_a_label: str,
-    band_b_label: str,
-    rules_a: list[dict[str, Any]],
-    rules_b: list[dict[str, Any]],
-    unknown_salary_players: list[str] | None = None,
-) -> dict[str, Any]:
-    surplus = tv_a - tv_b  # positive => A gives more value than receives
-    margin = abs(surplus)
-    if surplus > 5:
-        verdict_team = label_b
-        reason = (
-            f"{label_a}'s package (TV {tv_a:.1f}) exceeds {label_b} ({tv_b:.1f}) by {margin:.1f} points — "
-            f"{label_b} adds more talent/value on paper."
-        )
-    elif surplus < -5:
-        verdict_team = label_a
-        reason = (
-            f"{label_b}'s package (TV {tv_b:.1f}) exceeds {label_a} ({tv_a:.1f}) by {margin:.1f} points — "
-            f"{label_a} adds more talent/value on paper."
-        )
-    else:
+def build_verdict(sides: list[_Side], trade_legal: bool | None, column: str = "trade_value_score") -> dict[str, Any]:
+    net = {s.key: _net_value(s, column) for s in sides}
+    best = max(sides, key=lambda s: net[s.key])
+    margin = max(abs(v) for v in net.values())
+    if margin <= EVEN_MARGIN:
         verdict_team = "Roughly even"
-        reason = "Trade values are close — fair territory for both sides."
-
-    if trade_legal is None:
-        cap_note = (
-            f"Salary check not possible: salary unknown for {', '.join(unknown_salary_players or [])}."
+        reason = (
+            "Trade values are close — fair territory for both sides."
+            if len(sides) == 2
+            else f"Every team gets back within {EVEN_MARGIN:.0f} points of the trade value it sends."
+        )
+    elif len(sides) == 2:
+        verdict_team = best.label
+        other = next(s for s in sides if s is not best)
+        reason = (
+            f"{other.label}'s package (TV {_value(other.players + other.picks, column):.1f}) exceeds {best.label} "
+            f"({_value(best.players + best.picks, column):.1f}) by {margin:.1f} points — "
+            f"{best.label} adds more talent/value on paper."
         )
     else:
-        why = f"{label_a}: {_rule_names(rules_a)}. {label_b}: {_rule_names(rules_b)}."
-        if trade_legal:
-            cap_note = (
-                f"Both sides pass the salary rules for their chosen apron tier ({band_a_label} / {band_b_label}). {why} "
-                f"Still not a full CBA, BYC, or multi-team validation."
-            )
-        else:
-            cap_note = (
-                f"At least one side takes back more salary than its apron tier allows ({band_a_label} / {band_b_label}). {why} "
-                f"Adjust salaries (or match-salary overrides for BYC), apron tier, or use professional cap software."
-            )
+        verdict_team = best.label
+        ranked = sorted(sides, key=lambda s: -net[s.key])
+        nets = ", ".join(f"{s.label} {net[s.key]:+.1f}" for s in ranked)
+        reason = f"Trade value received minus value sent: {nets}."
+
+    bands = " / ".join(s.check.band.short_label for s in sides)
+    why = " ".join(f"{s.label}: {_rule_names(s.rules)}." for s in sides if s.rules)
+    if trade_legal is None:
+        cap_note = f"Salary check not possible: salary unknown for {', '.join(_unknown_names(sides))}."
+    elif trade_legal:
+        cap_note = (
+            f"{'Both sides' if len(sides) == 2 else 'All teams'} pass the salary rules for their apron tier "
+            f"({bands}). {why} Still not a full CBA or BYC validation."
+        )
+    else:
+        cap_note = (
+            f"{', '.join(s.label for s in sides if s.ok is False)} would take back more salary than the rules allow "
+            f"({bands}). {why} "
+            "Adjust salaries (or match-salary overrides for BYC), apron tier, or use professional cap software."
+        )
+    direction = {}
+    if len(sides) == 2:  # the side that gives up more value than it gets
+        a = net["team_a"]
+        direction = {"surplus_direction": "team_a" if a < 0 else ("team_b" if a > 0 else "even")}
     return {
-        "surplus_direction": "team_a" if surplus > 0 else ("team_b" if surplus < 0 else "even"),
+        **direction,
         "surplus_magnitude": round(margin, 2),
         "verdict_team": verdict_team,
         "reason": reason,
         "salary_cap_note": cap_note,
-        "salary_summary": {
-            f"{label_a}_outgoing_mm": round(sal_a_out, 2),
-            f"{label_b}_outgoing_mm": round(sal_b_out, 2),
-        },
+        "salary_summary": {f"{s.label}_outgoing_mm": round(s.outgoing_mm, 2) for s in sides},
     }
+
+
+def _charts(sides: list[_Side], ml_scores_loaded: bool) -> dict[str, Any]:
+    # Bar chart: players only; picks count in the table and totals.
+    players = [r for s in sides for r in s.players]
+    columns = {
+        "Trade value": "trade_value_score",
+        "Talent": "talent_score",
+        "Contract": "contract_value_score",
+        "Salary ($M)": "salary_mm",
+        "Age": "age",
+        "PTS": "pts",
+        "AST": "ast",
+        "REB": "reb",
+        "Net rating (minutes-adjusted)": "net_rating_adj",
+    }
+    if ml_scores_loaded:
+        columns |= {"ML value (0–100)": "ml_value_score", "Hybrid TV": "trade_value_hybrid"}
+
+    radar = [
+        {"label": r["short_label"], "data": dims, "color": r["chart_color"], "side": s.label}
+        for s in sides
+        for r, dims in zip(s.players, s.radar, strict=True)
+    ]
+    # What each team sends, averaged over its players.
+    radar += [
+        {
+            "label": f"Package {s.label}",
+            "data": [float(x) for x in np.mean(s.radar, axis=0)],
+            "color": color,
+            "side": s.label,
+            "dashed": True,
+        }
+        for s, color in zip(sides, PACKAGE_COLORS)
+        if s.radar
+    ]
+    return {
+        "bar": {
+            "labels": [r["short_label"] for r in players],
+            "colors": [r["chart_color"] for r in players],
+            "metrics": {name: [_finite_or_none(r.get(c)) for r in players] for name, c in columns.items()},
+        },
+        "radar": {"labels": RADAR_LABELS, "series": radar},
+    }
+
+
+def _salary_fields(side: _Side) -> dict[str, Any]:
+    band, k = side.check.band, side.key
+    return {
+        f"{k}_bracket": side.spec["salary_bracket"],
+        f"{k}_band": band.short_label,
+        f"{k}_rule": band.rule,
+        f"{k}_band_note": band.explanation,
+        f"{k}_outgoing_mm": round(side.outgoing_mm, 2),
+        f"{k}_incoming_mm": round(side.incoming_mm, 2),
+        # The limit follows from what the team sends, so it is only known if that is.
+        f"{k}_max_incoming_mm": None if side.unknown_salaries else round(side.check.max_incoming_mm, 2),
+        f"{k}_unknown_salaries": side.unknown_salaries,
+        f"{k}_ok": side.ok,
+        f"{k}_rules": side.rules,
+        f"{k}_notes": [*filter(None, [side.tier_note]), *side.check.notes],
+    }
+
+
+def _value_fields(side: _Side, ml_scores_loaded: bool) -> dict[str, float]:
+    k = side.key
+    out = {
+        f"{k}_total": _value(side.players + side.picks),
+        f"{k}_from_players": _value(side.players),
+        f"{k}_from_picks": _value(side.picks),
+        f"{k}_net": _net_value(side),
+    }
+    if ml_scores_loaded:
+        ml = "ml_value_score"
+        out |= {
+            f"{k}_total_ml": _value(side.players + side.picks, ml),
+            f"{k}_from_players_ml": _value(side.players, ml),
+            f"{k}_net_ml": _net_value(side, ml),
+        }
+    return {name: round(v, 2) for name, v in out.items()}
 
 
 def analyze_trade(
@@ -705,319 +934,58 @@ def analyze_trade(
     team_b: dict[str, Any],
     league_year: int | None = None,
     trade_date: date | None = None,
+    more_teams: Sequence[dict[str, Any]] = (),
 ) -> dict[str, Any]:
     """
     ``trade_date`` (today if omitted) decides which signing, consent and deadline rules apply.
+    ``more_teams`` holds the third team onward. The result names teams team_a, team_b, team_c and
+    so on, and lists them under ``teams``.
 
     team_* keys: label, salary_bracket (auto|below_first_apron|first_apron|second_apron),
-    players (query, team?, player_id?, match_salary_mm? for BYC/poison-pill,
+    players (query, team?, player_id?, to?, match_salary_mm? for BYC/poison-pill,
     minimum_contract? for a one- or two-year minimum deal, agrees_to_trade? for a player
-    who can veto it), picks (pick ids), standard_players? (roster size before the trade),
-    first_apron_room_mm? and hard_cap? (first|second), cap_room_mm? (all before the trade), exceptions? (kind, amount_mm?, prior_season?).
+    who can veto it), picks (pick ids, or dicts with id and to?), standard_players? (roster size
+    before the trade), first_apron_room_mm? and hard_cap? (first|second), cap_room_mm? (all before
+    the trade), exceptions? (kind, amount_mm?, prior_season?).
+
+    ``to`` is the label of the team that gets the asset. It is required with three or more teams.
     """
-    label_a = team_a.get("label") or "Team A"
-    label_b = team_b.get("label") or "Team B"
-    ly = int(
-        league_year
-        or team_a.get("league_year")
-        or team_b.get("league_year")
-        or 2025
-    )
-
-    rows_a: list[dict[str, Any]] = []
-    rows_b: list[dict[str, Any]] = []
-    radar_players_a: list[tuple[str, list[float], str]] = []
-    radar_players_b: list[tuple[str, list[float], str]] = []
-
-    colors = list(CHART_PALETTE)
-
-    idx = 0
-    for spec in team_a.get("players") or []:
-        query = spec.get("query") or spec.get("name") or ""
-        team_hint = spec.get("team")
-        row = find_player_row(pool, query, team_hint, spec.get("player_id"))
-        d = row.to_dict()
-        _apply_salary(d, spec.get("match_salary_mm"))
-        d["minimum_contract"] = bool(spec.get("minimum_contract"))
-        d["agrees_to_trade"] = bool(spec.get("agrees_to_trade"))
-        d["asset_type"] = "player"
-        d["side"] = label_a
-        d["chart_color"] = colors[idx % len(colors)]
-        d["short_label"] = str(d.get("player_name", query))[:24]
-        rows_a.append(d)
-        radar_players_a.append(
-            (d["short_label"], radar_dimensions(row, pool), d["chart_color"])
-        )
-        idx += 1
-
-    for spec in team_b.get("players") or []:
-        query = spec.get("query") or spec.get("name") or ""
-        team_hint = spec.get("team")
-        row = find_player_row(pool, query, team_hint, spec.get("player_id"))
-        d = row.to_dict()
-        _apply_salary(d, spec.get("match_salary_mm"))
-        d["minimum_contract"] = bool(spec.get("minimum_contract"))
-        d["agrees_to_trade"] = bool(spec.get("agrees_to_trade"))
-        d["asset_type"] = "player"
-        d["side"] = label_b
-        d["chart_color"] = colors[idx % len(colors)]
-        d["short_label"] = str(d.get("player_name", query))[:24]
-        rows_b.append(d)
-        radar_players_b.append(
-            (d["short_label"], radar_dimensions(row, pool), d["chart_color"])
-        )
-        idx += 1
-
+    teams = [team_a, team_b, *more_teams]
+    ly = int(league_year or next((t["league_year"] for t in teams if t.get("league_year")), 2025))
     # A trade set in the future cannot use picks from drafts held before it.
     pick_day = trade_date if trade_date and trade_date > date.today() else None
-    pick_rows_a: list[dict[str, Any]] = []
-    for pid in team_a.get("picks") or []:
-        pr = _resolve_held_pick(pid, label_a, ly, pick_day)
-        pick_rows_a.append(
-            {
-                "asset_type": "pick",
-                "player_name": pr["label"],
-                "team": label_a,
-                "age": None,
-                "salary_mm": 0.0,
-                "contract_years_remaining": None,
-                "trade_value_score": pr["trade_value"],
-                "pts": None,
-                "ast": None,
-                "reb": None,
-                "net_rating": None,
-                "pie": None,
-                "health_score": None,
-                "contract_surplus_mm": None,
-                "talent_score": None,
-                "contract_value_score": None,
-                "side": label_a,
-                "pick_id": pr["id"],
-                "chart_color": colors[idx % len(colors)],
-                "short_label": pr["label"][:28],
-                "ml_value_score": None,
-                "ml_pie_predicted": None,
-                "trade_value_hybrid": float(pr["trade_value"]),
-            }
-        )
-        idx += 1
 
-    pick_rows_b: list[dict[str, Any]] = []
-    for pid in team_b.get("picks") or []:
-        pr = _resolve_held_pick(pid, label_b, ly, pick_day)
-        pick_rows_b.append(
-            {
-                "asset_type": "pick",
-                "player_name": pr["label"],
-                "team": label_b,
-                "age": None,
-                "salary_mm": 0.0,
-                "contract_years_remaining": None,
-                "trade_value_score": pr["trade_value"],
-                "pts": None,
-                "ast": None,
-                "reb": None,
-                "net_rating": None,
-                "pie": None,
-                "health_score": None,
-                "contract_surplus_mm": None,
-                "talent_score": None,
-                "contract_value_score": None,
-                "side": label_b,
-                "pick_id": pr["id"],
-                "chart_color": colors[idx % len(colors)],
-                "short_label": pr["label"][:28],
-                "ml_value_score": None,
-                "ml_pie_predicted": None,
-                "trade_value_hybrid": float(pr["trade_value"]),
-            }
-        )
-        idx += 1
+    sides = _build_sides(teams)
+    _add_players(sides, pool)
+    _add_picks(sides, ly, pick_day)
+    if len(sides) > 2:
+        for s in sides:
+            if not (s.players or s.picks or s.got_players or s.got_picks):
+                raise ValueError(f"{s.label} neither sends nor gets anything. Add an asset or remove the team.")
 
-    tv_a_players = sum(float(r["trade_value_score"]) for r in rows_a)
-    tv_b_players = sum(float(r["trade_value_score"]) for r in rows_b)
-    tv_a_picks = sum(float(r["trade_value_score"]) for r in pick_rows_a)
-    tv_b_picks = sum(float(r["trade_value_score"]) for r in pick_rows_b)
-    tv_a = tv_a_players + tv_a_picks
-    tv_b = tv_b_players + tv_b_picks
-
-    ml_scores_loaded = bool(
-        "ml_value_score" in pool.columns and pool["ml_value_score"].notna().any()
-    )
-
-    if ml_scores_loaded:
-
-        def _tv_ml_strict(r: dict[str, Any]) -> float:
-            mv = r.get("ml_value_score")
-            if mv is None:
-                return float(r.get("trade_value_score", 0) or 0)
-            try:
-                f = float(mv)
-                if np.isnan(f):
-                    return float(r.get("trade_value_score", 0) or 0)
-                return f
-            except (TypeError, ValueError):
-                return float(r.get("trade_value_score", 0) or 0)
-
-        tv_a_ml_players = sum(_tv_ml_strict(r) for r in rows_a)
-        tv_b_ml_players = sum(_tv_ml_strict(r) for r in rows_b)
-        tv_a_ml = tv_a_ml_players + tv_a_picks
-        tv_b_ml = tv_b_ml_players + tv_b_picks
-    else:
-        tv_a_ml_players = tv_b_ml_players = tv_a_ml = tv_b_ml = 0.0
-
-    unknown_a = _unknown_salary_names(rows_a)
-    unknown_b = _unknown_salary_names(rows_b)
-    unknown_salary_players = unknown_a + unknown_b
-
-    # Known salaries only; the legality flags below are withheld when anything is missing.
-    sal_a = sum(r["aggregation_salary_mm"] or 0.0 for r in rows_a) + sum(
-        float(r["salary_mm"]) for r in pick_rows_a
-    )
-    sal_b = sum(r["aggregation_salary_mm"] or 0.0 for r in rows_b) + sum(
-        float(r["salary_mm"]) for r in pick_rows_b
-    )
-
-    bracket_a, tier_note_a = _tier(team_a, sal_b - sal_a, ly)
-    bracket_b, tier_note_b = _tier(team_b, sal_a - sal_b, ly)
-    team_a, team_b = {**team_a, "salary_bracket": bracket_a}, {**team_b, "salary_bracket": bracket_b}
-    check_a, rules_a = _check_team(team_a, rows_a, rows_b, ly)
-    check_b, rules_b = _check_team(team_b, rows_b, rows_a, ly)
-    band_a, band_b = check_a.band, check_b.band
-    ok_a: bool | None = check_a.ok
-    ok_b: bool | None = check_b.ok
-    trade_legal: bool | None = ok_a and ok_b
-    if unknown_salary_players:
-        # Each side's test uses both sides' salaries, so one missing leaves both undecided.
-        ok_a = ok_b = trade_legal = None
-        rules_a, rules_b = [], []
-
+    trade_legal = _check_salaries(sides, ly)
     trade_rules = check_trade_rules(
-        (
-            _rule_side(team_a, label_a, rows_a, check_a, ly),
-            _rule_side(team_b, label_b, rows_b, check_b, ly),
-        ),
+        [
+            _rule_side(s.spec, s.label, s.players, [(r["pick_id"], r["to"]) for r in s.picks], s.check, ly)
+            for s in sides
+        ],
         league_year=ly,
         trade_date=trade_date,
         salary_ok=trade_legal,
     )
 
-    all_profile = rows_a + pick_rows_a + rows_b + pick_rows_b
-
-    # Bar chart: players only (matches your screenshots); picks in table + totals
-    bar_players = rows_a + rows_b
-    bar_labels = [r["short_label"] for r in bar_players]
-    bar_colors = [r["chart_color"] for r in bar_players]
-
-    def _fv(key: str, r: dict) -> float | None:
-        return _finite_or_none(r.get(key))
-
-    bar_metrics: dict[str, list[float | None]] = {
-        "Trade value": [_fv("trade_value_score", r) for r in bar_players],
-        "Talent": [_fv("talent_score", r) for r in bar_players],
-        "Contract": [_fv("contract_value_score", r) for r in bar_players],
-        "Salary ($M)": [_fv("salary_mm", r) for r in bar_players],
-        "Age": [_fv("age", r) for r in bar_players],
-        "PTS": [_fv("pts", r) for r in bar_players],
-        "AST": [_fv("ast", r) for r in bar_players],
-        "REB": [_fv("reb", r) for r in bar_players],
-        "Net rating (minutes-adjusted)": [_fv("net_rating_adj", r) for r in bar_players],
-    }
-    if ml_scores_loaded:
-        bar_metrics["ML value (0–100)"] = [_fv("ml_value_score", r) for r in bar_players]
-        bar_metrics["Hybrid TV"] = [_fv("trade_value_hybrid", r) for r in bar_players]
-
-    # Package radar: average dimensions per side (players only)
-    def _avg_radar(entries: list[tuple[str, list[float], str]]) -> list[float] | None:
-        if not entries:
-            return None
-        ar = np.mean([e[1] for e in entries], axis=0)
-        return [float(x) for x in ar]
-
-    pkg_a = _avg_radar(radar_players_a)
-    pkg_b = _avg_radar(radar_players_b)
-
-    radar_series = []
-    for label, vals, col in radar_players_a:
-        radar_series.append({"label": f"{label}", "data": vals, "color": col, "side": label_a})
-    for label, vals, col in radar_players_b:
-        radar_series.append({"label": f"{label}", "data": vals, "color": col, "side": label_b})
-
-    if pkg_a is not None:
-        radar_series.append(
-            {
-                "label": f"Package {label_a}",
-                "data": pkg_a,
-                "color": PACKAGE_COLOR_A,
-                "side": label_a,
-                "dashed": True,
-            }
-        )
-    if pkg_b is not None:
-        radar_series.append(
-            {
-                "label": f"Package {label_b}",
-                "data": pkg_b,
-                "color": PACKAGE_COLOR_B,
-                "side": label_b,
-                "dashed": True,
-            }
-        )
-
-    verdict = build_verdict(
-        label_a,
-        label_b,
-        tv_a,
-        tv_b,
-        trade_legal,
-        sal_a,
-        sal_b,
-        band_a.short_label,
-        band_b.short_label,
-        rules_a,
-        rules_b,
-        unknown_salary_players,
-    )
-    verdict_ml = (
-        build_verdict(
-            label_a,
-            label_b,
-            tv_a_ml,
-            tv_b_ml,
-            trade_legal,
-            sal_a,
-            sal_b,
-            band_a.short_label,
-            band_b.short_label,
-            rules_a,
-            rules_b,
-            unknown_salary_players,
-        )
-        if ml_scores_loaded
-        else None
-    )
-    balance_suggestions = build_balance_suggestions(
-        label_a,
-        label_b,
-        sal_a,
-        sal_b,
-        check_a,
-        check_b,
-        tv_a,
-        tv_b,
-        bracket_a,
-        bracket_b,
-        ly,
-        picks_a=team_a.get("picks"),
-        picks_b=team_b.get("picks"),
-        unknown_salary_players=unknown_salary_players,
-    )
-
+    ml_scores_loaded = bool("ml_value_score" in pool.columns and pool["ml_value_score"].notna().any())
+    all_profile = [r for s in sides for r in s.players + s.picks]
+    values = {name: v for s in sides for name, v in _value_fields(s, ml_scores_loaded).items()}
+    if len(sides) == 2:
+        values["surplus_for_team_a"] = -values["team_a_net"]
+        if ml_scores_loaded:
+            values["surplus_for_team_a_ml"] = -values["team_a_net_ml"]
     forecasts = load_forecasts()
 
     return {
-        "team_a_label": label_a,
-        "team_b_label": label_b,
+        "teams": [{"key": s.key, "label": s.label} for s in sides],
+        **{f"{s.key}_label": s.label for s in sides},
         "profiles": [
             {
                 "player_name": p.get("player_name"),
@@ -1057,34 +1025,13 @@ def analyze_trade(
                 "worth_mm": _finite_or_none(p.get("worth_mm")),
                 "contract_surplus_mm": _finite_or_none(p.get("contract_surplus_mm")),
                 "side": p.get("side"),
+                "to": p.get("to"),
             }
             for p in all_profile
         ],
         "salary": {
             "league_year": ly,
-            "team_a_bracket": bracket_a,
-            "team_b_bracket": bracket_b,
-            "team_a_band": band_a.short_label,
-            "team_b_band": band_b.short_label,
-            "team_a_rule": band_a.rule,
-            "team_b_rule": band_b.rule,
-            "team_a_band_note": band_a.explanation,
-            "team_b_band_note": band_b.explanation,
-            "team_a_outgoing_mm": round(sal_a, 2),
-            "team_b_outgoing_mm": round(sal_b, 2),
-            "team_a_incoming_mm": round(sal_b, 2),
-            "team_b_incoming_mm": round(sal_a, 2),
-            # A side's limit follows from what it sends, so it is only known if that is.
-            "team_a_max_incoming_mm": None if unknown_a else round(check_a.max_incoming_mm, 2),
-            "team_b_max_incoming_mm": None if unknown_b else round(check_b.max_incoming_mm, 2),
-            "team_a_unknown_salaries": unknown_a,
-            "team_b_unknown_salaries": unknown_b,
-            "team_a_ok": ok_a,
-            "team_b_ok": ok_b,
-            "team_a_rules": rules_a,
-            "team_b_rules": rules_b,
-            "team_a_notes": [*filter(None, [tier_note_a]), *check_a.notes],
-            "team_b_notes": [*filter(None, [tier_note_b]), *check_b.notes],
+            **{name: v for s in sides for name, v in _salary_fields(s).items()},
             "trade_legal": trade_legal,
             "disclaimer": (
                 "This part covers salary only, using the apron room, cap room and exceptions entered. Those start from public "
@@ -1110,35 +1057,9 @@ def analyze_trade(
                 "trade_value_hybrid = 50% heuristic trade_value_score + 50% ml_value_score when ML row exists."
             ),
         },
-        "trade_value": {
-            "team_a_total": round(tv_a, 2),
-            "team_b_total": round(tv_b, 2),
-            "team_a_from_players": round(tv_a_players, 2),
-            "team_b_from_players": round(tv_b_players, 2),
-            "team_a_from_picks": round(tv_a_picks, 2),
-            "team_b_from_picks": round(tv_b_picks, 2),
-            "surplus_for_team_a": round(tv_a - tv_b, 2),
-            **(
-                {
-                    "team_a_total_ml": round(tv_a_ml, 2),
-                    "team_b_total_ml": round(tv_b_ml, 2),
-                    "team_a_from_players_ml": round(tv_a_ml_players, 2),
-                    "team_b_from_players_ml": round(tv_b_ml_players, 2),
-                    "surplus_for_team_a_ml": round(tv_a_ml - tv_b_ml, 2),
-                }
-                if ml_scores_loaded
-                else {}
-            ),
-        },
-        "charts": {
-            "bar": {
-                "labels": bar_labels,
-                "colors": bar_colors,
-                "metrics": bar_metrics,
-            },
-            "radar": {"labels": RADAR_LABELS, "series": radar_series},
-        },
-        "verdict": verdict,
-        "verdict_ml": verdict_ml,
-        "balance_suggestions": balance_suggestions,
+        "trade_value": values,
+        "charts": _charts(sides, ml_scores_loaded),
+        "verdict": build_verdict(sides, trade_legal),
+        "verdict_ml": build_verdict(sides, trade_legal, "ml_value_score") if ml_scores_loaded else None,
+        "balance_suggestions": build_balance_suggestions(sides, ly),
     }

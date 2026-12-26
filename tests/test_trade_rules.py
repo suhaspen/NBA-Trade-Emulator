@@ -129,8 +129,8 @@ def test_past_draft_does_not_count_as_the_first_of_a_pair():
 def test_pick_rule_fails_the_trade():
     detroit = {"label": "DET", "players": [], "standard_players": 15, "combines": False}
     boston = {**detroit, "label": "BOS", "picks": []}
-    detroit["picks"] = ["DET_2027_1st", "DET_2028_1st"]
-    out = check_trade_rules((detroit, boston), league_year=2027, trade_date=DAY, salary_ok=True)
+    detroit["picks"] = [("DET_2027_1st", "BOS"), ("DET_2028_1st", "BOS")]
+    out = check_trade_rules([detroit, boston], league_year=2027, trade_date=DAY, salary_ok=True)
     assert out["status"] == "not_allowed"
     assert found(out, "team_a") == [("Back-to-back first-round picks", "fail")]
 

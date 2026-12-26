@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import type { AnalysisResult, PlayerForecast, RuleCheck, SalaryRule } from "./api";
 import { ChartsBlock } from "./ChartsBlock";
 
@@ -15,10 +16,12 @@ export function ResultsView({
   const meta = data.meta as Record<string, string | boolean> | undefined;
 
   const legal = sal.trade_legal === true;
-  const unknownA = (sal.team_a_unknown_salaries ?? []) as string[];
-  const unknownB = (sal.team_b_unknown_salaries ?? []) as string[];
-  const unknown = [...unknownA, ...unknownB];
+  const { teams } = data;
+  const unknownFor = (key: string) => (sal[`${key}_unknown_salaries`] ?? []) as string[];
+  const unknown = teams.flatMap((t) => unknownFor(t.key));
   const mlLoaded = meta?.ml_scores_loaded === true;
+  const nets = (field: "net" | "net_ml") =>
+    teams.map(({ key, label }) => `${label} ${signed(tv[`${key}_${field}`] ?? null)}`).join(" · ");
 
   return (
     <div className="space-y-6">
@@ -38,57 +41,64 @@ export function ResultsView({
         <section className="rounded-2xl border border-white/[0.06] bg-surface/80 p-5 shadow-card backdrop-blur-sm">
           <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">Salary matching</h3>
           <dl className="mt-4 grid gap-2 text-sm sm:grid-cols-2">
-            <Stat k="Side A rule" v={`${String(sal.team_a_band)} (${sal.team_a_rule})`} />
-            <Stat k="Side B rule" v={`${String(sal.team_b_band)} (${sal.team_b_rule})`} />
-            <Stat k={`${data.team_a_label} outgoing`} v={outgoing(sal.team_a_outgoing_mm, unknownA)} />
-            <Stat k={`${data.team_b_label} outgoing`} v={outgoing(sal.team_b_outgoing_mm, unknownB)} />
-            <Stat k={`${data.team_a_label} max by matching`} v={maxTakeBack(sal.team_a_max_incoming_mm)} />
-            <Stat k={`${data.team_b_label} max by matching`} v={maxTakeBack(sal.team_b_max_incoming_mm)} />
+            {teams.map(({ key, label }) => (
+              <Fragment key={key}>
+                <Stat k={`${label} rule`} v={`${String(sal[`${key}_band`])} (${sal[`${key}_rule`]})`} />
+                <Stat k={`${label} max by matching`} v={maxTakeBack(sal[`${key}_max_incoming_mm`])} />
+                <Stat k={`${label} outgoing`} v={outgoing(sal[`${key}_outgoing_mm`], unknownFor(key))} />
+                <Stat k={`${label} incoming (known)`} v={`$${sal[`${key}_incoming_mm`]}M`} />
+              </Fragment>
+            ))}
           </dl>
           <p
             className={`mt-4 rounded-xl border px-3 py-3 text-sm leading-snug ${
-              unknown.length > 0
+              sal.trade_legal === null
                 ? "border-amber-500/35 bg-amber-500/10 text-amber-200"
                 : legal
                 ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-100"
                 : "border-red-500/35 bg-red-500/10 text-red-200"
             }`}
           >
-            {unknown.length > 0
+            {sal.trade_legal === null
               ? `Salary check not possible. Salary unknown for ${unknown.join(", ")}.`
               : legal
                 ? "Passes the salary rules."
-                : "Fails the salary rules."}
+                : `Fails the salary rules${unknown.length > 0 ? `, whatever ${unknown.join(", ")} earns` : ""}.`}
           </p>
-          <TeamRules team={data.team_a_label} ok={sal.team_a_ok as boolean | null} rules={data.salary.team_a_rules} notes={data.salary.team_a_notes} />
-          <TeamRules team={data.team_b_label} ok={sal.team_b_ok as boolean | null} rules={data.salary.team_b_rules} notes={data.salary.team_b_notes} />
+          {teams.map(({ key, label }) => (
+            <TeamRules
+              key={key}
+              team={label}
+              ok={sal[`${key}_ok`] as boolean | null}
+              rules={data.salary[`${key}_rules`]}
+              notes={data.salary[`${key}_notes`]}
+            />
+          ))}
           <p className="mt-4 text-xs leading-relaxed text-muted">{String(sal.disclaimer)}</p>
         </section>
 
         <section className="rounded-2xl border border-white/[0.06] bg-surface/80 p-5 shadow-card backdrop-blur-sm">
           <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">Trade value</h3>
           <dl className="mt-4 grid gap-2 text-sm">
-            <Stat
-              k={`${data.team_a_label} total`}
-              v={`${tv.team_a_total} (pl ${tv.team_a_from_players} + pk ${tv.team_a_from_picks})`}
-            />
-            <Stat
-              k={`${data.team_b_label} total`}
-              v={`${tv.team_b_total} (pl ${tv.team_b_from_players} + pk ${tv.team_b_from_picks})`}
-            />
-            <Stat k="Surplus (A − B)" v={String(tv.surplus_for_team_a)} />
+            {teams.map(({ key, label }) => (
+              <Stat
+                key={key}
+                k={`${label} sends`}
+                v={`${tv[`${key}_total`]} (pl ${tv[`${key}_from_players`]} + pk ${tv[`${key}_from_picks`]})`}
+              />
+            ))}
+            <Stat k="Net (gets − sends)" v={nets("net")} />
             {meta?.trade_value_blend && <Stat k="Blend" v={String(meta.trade_value_blend)} />}
-            {mlLoaded && tv.team_a_total_ml != null && (
+            {mlLoaded && (
               <>
-                <Stat
-                  k={`${data.team_a_label} total (ML 0–100)`}
-                  v={`${tv.team_a_total_ml} (pl ${tv.team_a_from_players_ml} + pk ${tv.team_a_from_picks})`}
-                />
-                <Stat
-                  k={`${data.team_b_label} total (ML 0–100)`}
-                  v={`${tv.team_b_total_ml} (pl ${tv.team_b_from_players_ml} + pk ${tv.team_b_from_picks})`}
-                />
-                <Stat k="Surplus ML (A − B)" v={String(tv.surplus_for_team_a_ml)} />
+                {teams.map(({ key, label }) => (
+                  <Stat
+                    key={key}
+                    k={`${label} sends (ML 0–100)`}
+                    v={`${tv[`${key}_total_ml`]} (pl ${tv[`${key}_from_players_ml`]} + pk ${tv[`${key}_from_picks`]})`}
+                  />
+                ))}
+                <Stat k="Net ML (gets − sends)" v={nets("net_ml")} />
               </>
             )}
           </dl>
@@ -122,7 +132,8 @@ export function ResultsView({
           <table className="w-full min-w-[900px] border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-line bg-elevated text-[10px] font-semibold uppercase tracking-wider text-muted">
-                <th className="px-3 py-2.5">Side</th>
+                <th className="px-3 py-2.5">From</th>
+                <th className="px-3 py-2.5">To</th>
                 <th className="px-3 py-2.5">Asset</th>
                 <th className="px-3 py-2.5">Team</th>
                 <th className="px-3 py-2.5">Age</th>
@@ -151,6 +162,7 @@ export function ResultsView({
                     className={`border-b border-white/[0.04] transition hover:bg-white/[0.02] ${pick ? "text-accent" : ""}`}
                   >
                     <td className="px-3 py-2">{String(p.side)}</td>
+                    <td className="px-3 py-2">{String(p.to)}</td>
                     <td className="px-3 py-2">
                       {String(p.player_name)}
                       {p.stats_season ? (
@@ -240,9 +252,8 @@ function TradeVerdict({ data }: { data: AnalysisResult }) {
   const [title, color] = VERDICTS[r.status];
   const salary = data.salary.trade_legal;
   const checks = [
-    ...r.general.map((c) => ["Both teams", c] as const),
-    ...r.team_a.map((c) => [data.team_a_label, c] as const),
-    ...r.team_b.map((c) => [data.team_b_label, c] as const),
+    ...r.general.map((c) => [data.teams.length > 2 ? "All teams" : "Both teams", c] as const),
+    ...data.teams.flatMap((t) => r[t.key]!.map((c) => [t.label, c] as const)),
   ];
   return (
     <section className="rounded-2xl border border-white/[0.06] bg-surface/80 p-5 shadow-card backdrop-blur-sm">
@@ -264,8 +275,8 @@ function TradeVerdict({ data }: { data: AnalysisResult }) {
         ))}
       </ul>
       <p className="mt-4 text-xs leading-relaxed text-muted">
-        Checked besides salary: no-trade clauses and vetoes, recent signings, roster size, first-round picks in back-to-back
-        drafts and the trade deadline. Player restrictions are mostly from{" "}
+        Checked besides salary: that each player is on the team sending him, no-trade clauses and vetoes, recent signings, roster size, first-round picks in back-to-back
+        drafts, the trade deadline and, with three or more teams, that each deals with at least two others. Player restrictions are mostly from{" "}
         <a href="https://jjnba.com/" target="_blank" rel="noreferrer" className="text-accent hover:underline">
           jjnba.com
         </a>{" "}
