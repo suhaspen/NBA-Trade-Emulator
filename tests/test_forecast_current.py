@@ -51,7 +51,8 @@ def test_forecast_covers_seasons_without_real_ratings():
 
 def test_published_forecasts_match_the_player_list():
     table = pd.read_csv(fc.FORECASTS_CSV)
-    pool = pd.read_csv(ROOT / "data" / "players.csv")
+    listed = [pd.read_csv(ROOT / "data" / f) for f in ("players.csv", "absent_players.csv")]
+    pool = pd.concat(listed)
     check = json.loads(fc.CHECK_JSON.read_text())
     assert table["nba_id"].is_unique and set(table["nba_id"]) == set(pool["player_id"])
     columns = [c for c in table if c.startswith("forecast_")]
