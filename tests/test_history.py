@@ -61,15 +61,10 @@ def test_birth_date_status(bindings, status, date):
     assert (row["status"], row["birth_date"]) == (status, date)
 
 
-def test_name_key_ignores_accents_and_suffixes():
-    assert quality.name_key("Luka Dončić") == "lukadoncic"
-    assert quality.name_key("Tim Hardaway Jr.") == quality.name_key("Tim Hardaway")
-
-
 def test_gaps_document_is_current():
     births = pd.read_csv(sources.BIRTHS_CSV, dtype=str, keep_default_na=False)
     pool = pd.read_csv(sources.ROOT / "data" / "players.csv")
-    table = quality.render(pd.read_csv(sources.RAPTOR_CSV), births, pool, "2026-12-21")
+    table = quality.render(pd.read_csv(sources.RAPTOR_CSV), births, pool, pd.read_csv(sources.IDS_CSV), "2026-12-21")
     text = quality.GAPS_MD.read_text(encoding="utf-8")
     assert quality.updated_document(text, table) == text, "run python -m history.quality"
 

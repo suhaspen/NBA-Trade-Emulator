@@ -21,7 +21,7 @@ import numpy as np
 import pandas as pd
 
 from history.nba_pie import join_raptor, load
-from history.sources import IDS_CSV, RAPTOR_CSV, ROOT
+from history.sources import BIRTHS_CSV, IDS_CSV, RAPTOR_CSV, ROOT
 from ml.aging_model import (
     HORIZONS,
     LAST_TRAIN_SEASON,
@@ -32,6 +32,7 @@ from ml.aging_model import (
     low_minutes_average,
     run_horizon,
     score,
+    season_age,
 )
 
 METRICS_JSON = ROOT / "artifacts" / "pie_bridge_metrics.json"
@@ -90,23 +91,32 @@ def run(rows: pd.DataFrame) -> dict:
 
 
 def estimated_history(
-    history: pd.DataFrame, pie: pd.DataFrame, raptor: pd.DataFrame, ids: pd.DataFrame, chosen: dict
+    pie: pd.DataFrame, raptor: pd.DataFrame, ids: pd.DataFrame, chosen: dict, fit_through: int
 ) -> pd.DataFrame:
-    """``history`` from 1996-97 with every rating replaced by an estimate.
+    """The aging model's input table, built from NBA.com stats alone.
 
-    The estimates are fitted on seasons to LAST_TRAIN_SEASON only, so those for later
-    seasons, which the test uses, never saw the ratings they replace.
+    Ratings are estimates fitted on seasons to ``fit_through``, so estimates for later
+    seasons never saw the ratings they replace. Minutes are regular season only.
     """
     cols = FEATURE_SETS[chosen["features"]]
     known = training_rows(pie, raptor, ids)
-    known = known[known["season"] <= LAST_TRAIN_SEASON]
-    everyone = join_raptor(relative_to_season(pie), raptor, ids)
-    estimates = everyone[["player_id", "season"]].copy()
+    known = known[known["season"] <= fit_through]
+    out = relative_to_season(pie).merge(ids, on="nba_id", validate="many_to_one")
     for rating in ("raptor_total", "raptor_offense", "raptor_defense"):
-        model = fit(chosen["model"], known.assign(target=known[rating]), cols)
-        estimates[rating] = model.predict(everyone[cols])
-    rest = history.drop(columns=["raptor_total", "raptor_offense", "raptor_defense"])
-    return rest.merge(estimates, on=["player_id", "season"], validate="one_to_one")
+        out[rating] = fit(chosen["model"], known.assign(target=known[rating]), cols).predict(out[cols])
+    out["mp"] = out["games_played"] * out["min_per_game"]
+
+    births = pd.read_csv(BIRTHS_CSV)[["player_id", "birth_date"]]
+    out = out.drop(columns="age").merge(births, on="player_id", how="left", validate="many_to_one")
+    out["age"] = season_age(out["birth_date"], out["season"])
+
+    # RAPTOR reaches further back than PIE, so it is needed to count earlier seasons.
+    seasons = pd.concat([raptor[["player_id", "season"]], out[["player_id", "season"]]])
+    seasons = seasons.drop_duplicates().sort_values(["player_id", "season"])
+    seasons["seasons_played"] = seasons.groupby("player_id").cumcount() + 1
+    out = out.merge(seasons, on=["player_id", "season"], validate="one_to_one")
+    columns = ["player_id", "nba_id", "player_name", "season", "mp", "age", "seasons_played"]
+    return out[columns + ["raptor_total", "raptor_offense", "raptor_defense"]]
 
 
 def forecast_check(history: pd.DataFrame, inputs: pd.DataFrame) -> list[dict]:
@@ -132,7 +142,7 @@ def main() -> None:
     pie, raptor, ids = load(), pd.read_csv(RAPTOR_CSV), pd.read_csv(IDS_CSV)
     metrics = run(training_rows(pie, raptor, ids))
     history = load_history()
-    inputs = estimated_history(history, pie, raptor, ids, metrics["chosen"])
+    inputs = estimated_history(pie, raptor, ids, metrics["chosen"], LAST_TRAIN_SEASON)
     metrics["forecast_test"] = forecast_check(history, inputs)
     METRICS_JSON.write_text(json.dumps(metrics, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(metrics, indent=2))

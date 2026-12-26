@@ -8,7 +8,7 @@ import pytest
 
 from history import nba_pie, sources
 from ml import pie_bridge
-from ml.aging_model import LAST_TRAIN_SEASON, load_history
+from ml.aging_model import LAST_TRAIN_SEASON
 
 
 def _reply(rows):
@@ -87,9 +87,8 @@ def test_estimates_do_not_use_ratings_after_the_training_seasons(made_up):
     changed = raptor.copy()
     changed.loc[changed["season"] > LAST_TRAIN_SEASON, "raptor_total"] += 50
     chosen = {"model": "ridge", "features": "pie_only"}
-    history = load_history()
     before, after = (
-        pie_bridge.estimated_history(history, pie, r, ids, chosen) for r in (raptor, changed)
+        pie_bridge.estimated_history(pie, r, ids, chosen, LAST_TRAIN_SEASON) for r in (raptor, changed)
     )
     pd.testing.assert_frame_equal(before, after)
 

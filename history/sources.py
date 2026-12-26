@@ -178,19 +178,17 @@ def main() -> None:
         df = fetch_raptor()
         df.to_csv(RAPTOR_CSV, index=False)
         print(f"Wrote {len(df)} player-seasons to {RAPTOR_CSV}")
-    if which in ("all", "births"):
-        df = fetch_births()
-        # Keep only players RAPTOR covers, so the file has nothing the project does not use.
-        if RAPTOR_CSV.exists():
-            df = df[df["player_id"].isin(pd.read_csv(RAPTOR_CSV)["player_id"])]
-        df.to_csv(BIRTHS_CSV, index=False)
-        print(f"Wrote {len(df)} players to {BIRTHS_CSV}: {df['status'].value_counts().to_dict()}")
     if which in ("all", "ids"):
         df = fetch_ids()
-        if RAPTOR_CSV.exists():
-            df = df[df["player_id"].isin(pd.read_csv(RAPTOR_CSV)["player_id"])]
         df.to_csv(IDS_CSV, index=False)
         print(f"Wrote {len(df)} id pairs to {IDS_CSV}")
+    if which in ("all", "births"):
+        df = fetch_births()
+        # Wikidata also lists many people who never played; keep those with an NBA.com id.
+        if IDS_CSV.exists():
+            df = df[df["player_id"].isin(pd.read_csv(IDS_CSV)["player_id"])]
+        df.to_csv(BIRTHS_CSV, index=False)
+        print(f"Wrote {len(df)} players to {BIRTHS_CSV}: {df['status'].value_counts().to_dict()}")
 
 
 if __name__ == "__main__":

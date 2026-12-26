@@ -12,24 +12,16 @@ Run from the repo root:
 from __future__ import annotations
 
 import argparse
-import re
 import sys
-import unicodedata
 
 import pandas as pd
 
-from history.sources import BIRTHS_CSV, RAPTOR_CSV, ROOT
+from history.sources import BIRTHS_CSV, IDS_CSV, RAPTOR_CSV, ROOT
 
 GAPS_MD = ROOT / "DATA_GAPS.md"
 START, END = "<!-- generated:start -->", "<!-- generated:end -->"
 MIN_MINUTES = 500
 PLAUSIBLE_AGES = (17.5, 45)
-
-
-def name_key(name: str) -> str:
-    """Lower-case letters only, without accents or suffixes such as Jr. and III."""
-    text = unicodedata.normalize("NFKD", str(name)).encode("ascii", "ignore").decode().lower()
-    return re.sub(r"[^a-z]", "", re.sub(r"\b(jr|sr|ii|iii|iv)\b\.?", "", text))
 
 
 def raptor_checks(r: pd.DataFrame) -> dict:
@@ -60,6 +52,7 @@ def raptor_checks(r: pd.DataFrame) -> dict:
 
 def birth_checks(r: pd.DataFrame, b: pd.DataFrame) -> dict:
     ids = r["player_id"].drop_duplicates()
+    b = b[b["player_id"].isin(ids)]
     known = b[b["birth_date"] != ""]
     merged = r.merge(known[["player_id", "birth_date"]], on="player_id", how="left")
     enough = merged["mp"] >= MIN_MINUTES
@@ -80,22 +73,16 @@ def birth_checks(r: pd.DataFrame, b: pd.DataFrame) -> dict:
     }
 
 
-def current_pool_checks(r: pd.DataFrame, b: pd.DataFrame, pool: pd.DataFrame) -> dict:
-    last = int(r["season"].max())
-    recent = r[r["season"] >= last - 8].drop_duplicates("player_id", keep="last").copy()
-    recent["key"] = recent["player_name"].map(name_key)
-    recent = recent.drop_duplicates("key", keep=False)
-    p = pool.assign(key=pool["player_name"].map(name_key)).merge(
-        recent[["key", "player_id"]].rename(columns={"player_id": "raptor_id"}), on="key", how="left"
-    )
-    p = p.merge(
-        b.loc[b["birth_date"] != "", ["player_id", "birth_date"]].rename(columns={"player_id": "raptor_id"}),
-        on="raptor_id",
-        how="left",
-    )
+def current_pool_checks(
+    r: pd.DataFrame, b: pd.DataFrame, pool: pd.DataFrame, pairs: pd.DataFrame
+) -> dict:
+    p = pool.rename(columns={"player_id": "nba_id"}).merge(pairs, on="nba_id", how="left")
+    p = p.merge(b.loc[b["birth_date"] != "", ["player_id", "birth_date"]], on="player_id", how="left")
     return {
         "players": len(p),
-        "in_raptor": int(p["raptor_id"].notna().sum()),
+        "in_raptor": int(p["player_id"].isin(r["player_id"]).sum()),
+        "no_id": int(p["player_id"].isna().sum()),
+        "no_birth_date": int(p["birth_date"].isna().sum()),
         "no_salary": int(p["salary_2023_24"].isna().sum()),
         "matched": p[p["birth_date"].notna()],
     }
@@ -111,8 +98,10 @@ def age_disagreements(matched: pd.DataFrame, as_of: str) -> list[str]:
     return sorted(off["player_name"])
 
 
-def render(r: pd.DataFrame, b: pd.DataFrame, pool: pd.DataFrame, as_of: str) -> str:
-    q, a, c = raptor_checks(r), birth_checks(r, b), current_pool_checks(r, b, pool)
+def render(
+    r: pd.DataFrame, b: pd.DataFrame, pool: pd.DataFrame, pairs: pd.DataFrame, as_of: str
+) -> str:
+    q, a, c = raptor_checks(r), birth_checks(r, b), current_pool_checks(r, b, pool, pairs)
     names = lambda xs: ", ".join(xs) if xs else "none"  # noqa: E731
     off = age_disagreements(c["matched"], as_of)
     rows = [
@@ -143,7 +132,8 @@ def render(r: pd.DataFrame, b: pd.DataFrame, pool: pd.DataFrame, as_of: str) -> 
         ("Wikidata", f"{MIN_MINUTES}+ minute seasons left out because age is unknown", f"{a['seasons_without_age_pct']:.1f}%"),
         ("Wikidata", "Dates on 1 January, a common placeholder", f"{a['january_first']}"),
         ("Wikidata", "Players with an implausible age while playing", names(a["implausible"])),
-        ("App pool", "Current players found in RAPTOR by name", f"{c['in_raptor']} of {c['players']}"),
+        ("App pool", "Current players who appear in RAPTOR", f"{c['in_raptor']} of {c['players']}"),
+        ("App pool", "Current players with no id pair / no usable birth date", f"{c['no_id']} / {c['no_birth_date']}"),
         ("App pool", "Wikidata age more than a year off NBA.com's", f"{names(off)} (of {len(c['matched'])} compared)"),
         ("App pool", "Current players with no salary on file", f"{c['no_salary']} of {c['players']}"),
     ]
@@ -163,7 +153,7 @@ def main() -> None:
     args = ap.parse_args()
     births = pd.read_csv(BIRTHS_CSV, dtype=str, keep_default_na=False)
     pool = pd.read_csv(ROOT / "data" / "players.csv")
-    table = render(pd.read_csv(RAPTOR_CSV), births, pool, args.as_of)
+    table = render(pd.read_csv(RAPTOR_CSV), births, pool, pd.read_csv(IDS_CSV), args.as_of)
     old = GAPS_MD.read_text(encoding="utf-8")
     new = updated_document(old, table)
     if args.check:
