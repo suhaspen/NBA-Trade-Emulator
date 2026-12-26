@@ -291,7 +291,7 @@ and the app looks for a way to fit every incoming player:
 | Room | $8.781M, $9.366M | Below first apron |
 | Minimum contract (ticked per player) | Any one- or two-year minimum deal | Any |
 
-One-year minimum contracts are recognised from the salary, so the box is only for two-year ones.
+One-year minimum contracts are recognised from the salary, so the box under a sent player is only for two-year ones.
 
 One player cannot be split across exceptions. Each team's verdict lists the rules it rests on
 (`salary.team_a_rules`), with a source and any hard cap that using the rule triggers. 
@@ -304,6 +304,12 @@ estimates by [jjnba.com](https://jjnba.com/), licensed
 elsewhere, as their `source` or `check` column says, and amounts were converted to $M.
 [One command](#updating-the-data) updates them. Expired exceptions drop out by themselves, and
 `check` marks rows where sources disagree.
+
+**Roster board.** Each team lists its players with age, salary, years left and trade value, plus tags for anything that
+can hold up a trade: a veto, a recent signing or a salary that is not on file. Search ignores accents, and the list
+sorts by salary, trade value or name. "Send to DEN" puts a player in the trade; with three or more teams, "Send" opens
+a menu of them. He keeps his place in the list, marked "Going to DEN" with "Undo". Boxes for consent and for a two-year
+minimum contract appear under him when they apply. "Can't find a player?" takes typed names.
 
 **Live check.** The app checks the trade 150 ms after the last change and shows the verdict in a bar at the bottom of
 the page. A new change cancels any older check. The last verdict turns gray while it is out of date.

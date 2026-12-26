@@ -12,7 +12,7 @@ import { ManualPlayers, TeamRoster, useRoster } from "./TeamRoster";
 import { capState } from "./tradeState";
 
 export function TeamPanel({
-  color,
+  colors,
   value,
   onChange,
   onTeam,
@@ -26,8 +26,8 @@ export function TeamPanel({
   exceptionTypes,
   leagueYear,
 }: TeamPartProps & {
-  /** The team's color in this trade. */
-  color: string;
+  /** Each team's color in this trade. */
+  colors: Record<string, string>;
   onTeam: (code: string) => void;
   /** Absent when only two teams are left. */
   onRemove?: () => void;
@@ -43,21 +43,22 @@ export function TeamPanel({
   exceptionTypes: ExceptionType[];
   leagueYear: number;
 }) {
-  const { roster, rosterLoading } = useRoster(value.label, onChange);
+  const roster = useRoster(value.label, onChange);
   const picks = usePicks(leagueYear, value.label, onChange);
   const { draft_rights: rights, cash: cashLimits } = useCashAndRights(leagueYear, value.label, onChange);
   useCapFigures(value, leagueYear, onChange);
 
-  const assets = sentAssets(value, others, roster, picks, rights);
+  const assets = sentAssets(value, others, roster.players, picks, rights);
+  /** The roster board says where its own players go. */
+  const onBoard = new Set(roster.players.map((p) => `id:${p.player_id}`));
   useEffect(() => onAssets(assets), [JSON.stringify(assets)]);
 
   return (
     <div className={`min-w-0 overflow-hidden rounded-md border border-line ${shown ? "" : "max-lg:hidden"}`}>
-      <div className="h-2 ring-1 ring-inset ring-ink/20" style={{ backgroundColor: color }} aria-hidden />
-      <div className="p-5 sm:p-6">
-        <div className="mb-5 flex flex-wrap items-center gap-3">
+      <div className="h-2 ring-1 ring-inset ring-ink/20" style={{ backgroundColor: colors[value.label] }} aria-hidden />
+      <div className="p-4 sm:p-6">
+        <div className="flex flex-wrap items-center gap-3">
           <h3 className="font-display text-3xl font-extrabold leading-none">{value.label} sends</h3>
-          {teamsLoading && <span className="text-xs text-muted">Loading teams…</span>}
           {onRemove && (
             <button
               type="button"
@@ -67,12 +68,9 @@ export function TeamPanel({
               Remove {value.label}
             </button>
           )}
-        </div>
-
-        <label className="block text-sm font-medium text-ink2">
-          Franchise
           <select
-            className="team-select mt-2 w-full appearance-none rounded-md border border-line bg-field px-3 py-3 text-sm font-semibold text-ink outline-none ring-accent/15 transition focus:border-accent/35 focus:ring-2 disabled:opacity-50"
+            aria-label="Franchise"
+            className="team-select min-h-11 min-w-48 flex-1 appearance-none text-ellipsis rounded-md border border-line bg-field px-3 text-base text-ink outline-none ring-accent/20 focus:border-accent/40 focus:ring-2 disabled:opacity-50"
             value={value.label}
             disabled={teamsLoading || teamOptions.length === 0}
             onChange={(e) => onTeam(e.target.value)}
@@ -83,10 +81,11 @@ export function TeamPanel({
               </option>
             ))}
           </select>
-        </label>
-        <p className="mt-1.5 text-xs text-muted">
-          Teams already in this trade are left out of the list.
-        </p>
+          {teamsLoading && <span className="text-sm text-muted">Loading teams…</span>}
+        </div>
+
+        <TeamRoster value={value} onChange={onChange} roster={roster} others={others} colors={colors} />
+        <ManualPlayers value={value} onChange={onChange} />
 
         <label className="mt-5 block text-sm font-medium text-ink2">
           Apron tier after the trade
@@ -104,8 +103,6 @@ export function TeamPanel({
           </select>
         </label>
 
-        <TeamRoster value={value} onChange={onChange} roster={roster} rosterLoading={rosterLoading} />
-
         <CapToolsInput
           team={value.label}
           state={capState(value, leagueYear)}
@@ -116,11 +113,10 @@ export function TeamPanel({
           leagueYear={leagueYear}
         />
 
-        <ManualPlayers value={value} onChange={onChange} />
         <TeamPicks value={value} onChange={onChange} picks={picks} />
         <TeamRights value={value} onChange={onChange} rights={rights} />
         <TeamCash value={value} onChange={onChange} others={others} limits={cashLimits} />
-        <TeamDestinations value={value} onChange={onChange} others={others} assets={assets} />
+        <TeamDestinations value={value} onChange={onChange} others={others} assets={assets.filter((a) => !onBoard.has(a.key))} />
       </div>
     </div>
   );

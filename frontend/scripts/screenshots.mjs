@@ -7,7 +7,11 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
-const roster = (page, team) => page.getByLabel(`Players on ${team}`);
+/** On a small screen the other teams' boards are hidden, but they are still there. */
+const rows = (page, team) => page.getByRole("list", { name: `${team} players`, includeHidden: true }).locator("li");
+const row = (page, team, name) => rows(page, team).filter({ hasText: name });
+const sendButton = (page, team, name) =>
+  row(page, team, name).getByRole("button", { name: new RegExp(`^Send( to [A-Z]+)? ?: ${name}$`) });
 const bar = (page) => page.getByRole("region", { name: "The deal" });
 // A fixed day, so that the trade deadline and signing dates never change the answer.
 const TRADE_DATE = "2026-12-26";
@@ -19,6 +23,7 @@ const BLOCKED = { OKC: "Alex Caruso", DEN: "Jamal Murray" };
 const ALLOWED = { OKC: "Aday Mara", DEN: "Kris Dunn" };
 /** Williams can veto a trade. */
 const CONDITIONAL = { OKC: "Kenrich Williams", DEN: "Kris Dunn" };
+const VETO = CONDITIONAL.OKC;
 
 /** Each state puts the page in place and returns what to bring into view, if the app has not done so. */
 const STATES = {
@@ -65,7 +70,48 @@ const STATES = {
     await expectText(page, "Sends unknown salary and gets $50.1M. No salary on file for Alex Caruso.");
     if (/\$0(\.0+)?M/.test(await page.locator("body").innerText())) throw new Error("A missing salary is shown as $0.");
   },
+  async roster(page) {
+    await trade(page, { OKC: VETO });
+    await verdict(page, "");
+    const sent = row(page, "OKC", VETO);
+    await expectText(sent, "Going to DEN");
+    await sent.getByRole("button", { name: /^Undo/ }).waitFor();
+    await sent.getByRole("checkbox", { name: `${VETO} has agreed to this trade` }).waitFor();
+    return sent;
+  },
+  async menu(page) {
+    await ready(page);
+    await page.getByRole("button", { name: "Add another team" }).click();
+    await showTeam(page, "OKC");
+    const send = sendButton(page, "OKC", VETO);
+    // Just above the bar, where a menu that opens downwards does not fit.
+    await send.evaluate((el) => {
+      const deal = document.querySelector('section[aria-label="The deal"]');
+      scrollBy({ top: el.getBoundingClientRect().bottom - deal.getBoundingClientRect().top + 8, behavior: "instant" });
+    });
+    await send.click();
+    await expectMenuInView(page, VETO);
+  },
+  async search(page) {
+    await ready(page);
+    await showTeam(page, "DEN");
+    const box = page.getByRole("searchbox", { name: "Search DEN players" });
+    await box.fill("jokic");
+    await row(page, "DEN", "Nikola Jokić").waitFor();
+    const found = await rows(page, "DEN").count();
+    if (found !== 1) throw new Error(`Searching DEN for "jokic" leaves ${found} players, not 1.`);
+    return box;
+  },
+  async typed(page) {
+    await ready(page);
+    await showTeam(page, "OKC");
+    await page.getByText("Can't find a player?").filter({ visible: true }).first().click();
+    const box = page.getByRole("textbox", { name: "Type the players OKC sends, one per line" });
+    await box.waitFor();
+    return box;
+  },
   async blocked(page) {
+    if (page.viewportSize().width >= 1024) await expectTwoClicks(page);
     await trade(page, BLOCKED);
     await expectBlocked(page);
     await expectFocusClear(page);
@@ -100,7 +146,7 @@ const STATES = {
     await bar(page).getByRole("button", { name: /^Open the deal/ }).click();
     const sheet = page.getByRole("dialog", { name: "The deal" });
     for (const name of Object.values(BLOCKED)) await expectText(sheet, name);
-    await page.waitForFunction(() => document.getAnimations().every((a) => a.playState === "finished"));
+    await settled(page);
     const [box, size] = [await sheet.boundingBox(), page.viewportSize()];
     if (size.width < 1024 && (box.y !== 0 || box.height !== size.height)) {
       throw new Error(`The open deal is ${box.height}px high from ${box.y}px, not the full screen.`);
@@ -154,6 +200,8 @@ async function shoot([width, height], theme) {
       const target = await STATES[state](page);
       await expectVerdictInView(page);
       await target?.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+      await page.mouse.move(0, 0); // The last click leaves it over a button, which then looks different.
+      await settled(page);
       const root = page.locator("html");
       const over = await root.evaluate((el) => el.scrollWidth - el.clientWidth);
       if (over > 0) fail(new Error(`The page scrolls sideways by ${over}px.`));
@@ -170,9 +218,15 @@ async function shoot([width, height], theme) {
 /** Opens the app and waits until the rosters and cap figures are in. */
 async function ready(page) {
   await page.goto(args.url);
-  await playerOption(page, "OKC", "Alex Caruso");
-  await playerOption(page, "DEN", "Jamal Murray");
+  await expectOnRoster(page, "OKC", "Alex Caruso");
+  await expectOnRoster(page, "DEN", "Jamal Murray");
   await page.waitForFunction(() => !/Loading .*…/.test(document.querySelector("main").textContent));
+}
+
+/** Waits until nothing on the page moves or fades. */
+async function settled(page) {
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState === "finished"));
+  if ((await page.locator("[data-travelling]").count()) > 0) throw new Error("A name travels to the bar despite reduced motion.");
 }
 
 function toTop(page) {
@@ -200,10 +254,16 @@ async function showTeam(page, team) {
   if (await button.isVisible()) await button.click();
 }
 
-async function choose(page, team, name) {
-  const value = await playerOption(page, team, name);
+/** Sends a player. With three or more teams, `to` is the one to pick from the menu. */
+async function choose(page, team, name, to) {
+  await expectOnRoster(page, team, name);
   await showTeam(page, team);
-  await roster(page, team).selectOption(value);
+  await sendButton(page, team, name).click();
+  if (to) {
+    const menu = await expectMenuInView(page, name);
+    await menu.getByRole("menuitem", { name: new RegExp(`^${to}`) }).click();
+    await expectText(row(page, team, name), `Going to ${to}`);
+  }
 }
 
 /** A trade between this many teams, in which each sends its first listed player to the next. */
@@ -214,14 +274,14 @@ async function tradeAround(page, count) {
   const teams = await page.getByRole("group", { name: "Team to edit", includeHidden: true }).locator("button").allInnerTexts();
   if (teams.length !== count) throw new Error(`Expected ${count} teams, not ${teams.length}.`);
   for (const [i, team] of teams.entries()) {
-    const first = roster(page, team).locator("option").first();
+    const first = rows(page, team).first().locator("button");
     await first.waitFor({ state: "attached" });
-    const name = (await first.textContent()).split(" · ")[0];
-    await choose(page, team, name);
-    await page.getByLabel(`Team that gets ${name}`).selectOption(teams[(i + 1) % count]);
+    const name = (await first.textContent()).split(": ")[1];
+    await choose(page, team, name, teams[(i + 1) % count]);
+    // Checked once every team has a part in it. The bar's height then decides where the next menu opens.
+    if (i >= count - 2) await verdict(page, "");
   }
   await toTop(page);
-  await verdict(page, "");
   const gets = await bar(page).innerText();
   if (/Nothing yet/.test(gets) || /gets\s+0\b/.test(gets)) throw new Error("A team in the bar gets nothing.");
 }
@@ -270,13 +330,42 @@ async function expectFocusClear(page) {
   if (seen < 30) throw new Error(`Only ${seen} of 40 tab stops were outside the bar, so the check says little.`);
 }
 
-/** The option's value for a player, found by name. */
-async function playerOption(page, team, name) {
-  const option = roster(page, team).locator("option", { hasText: name });
-  await option.waitFor({ state: "attached" }).catch(() => {
+async function expectOnRoster(page, team, name) {
+  await row(page, team, name).waitFor({ state: "attached" }).catch(() => {
     throw new Error(`${name} is not on the ${team} roster. If a data refresh moved him, change the trade in this script.`);
   });
-  return option.getAttribute("value");
+}
+
+/** From a fresh page, one click a player is all that a trade between two teams takes. */
+async function expectTwoClicks(page) {
+  await ready(page);
+  for (const [team, name] of Object.entries(BLOCKED)) await sendButton(page, team, name).click();
+  await verdict(page, "");
+  for (const name of Object.values(BLOCKED)) await expectText(bar(page), name);
+}
+
+/** The open menu of teams must be on the screen as a whole, above the bar and not cut off. */
+async function expectMenuInView(page, name) {
+  const menu = page.getByRole("menu", { name: `Send ${name} to` });
+  await menu.waitFor();
+  const problem = () =>
+    menu.evaluate((el) => {
+      const { top, bottom, left, right } = el.getBoundingClientRect();
+      const cover = document.querySelector('section[aria-label="The deal"]').getBoundingClientRect().top;
+      return top < 0 || left < 0 || right > innerWidth || bottom > cover ? `${top}px to ${bottom}px, and the bar starts at ${cover}px` : "";
+    });
+  // When the bar grows, the menu moves just before that frame is drawn. A look in between is not what anyone sees.
+  if ((await problem()) && (await page.waitForTimeout(100), await problem())) {
+    throw new Error(`The menu for ${name} is not in full view: it spans ${await problem()}.`);
+  }
+  const hidden = await menu.getByRole("menuitem").evaluateAll((items) =>
+    items.filter((el) => {
+      const { top, bottom, left, right } = el.getBoundingClientRect();
+      return [top + 1, bottom - 1].some((y) => !el.contains(document.elementFromPoint((left + right) / 2, y)));
+    }).map((el) => el.innerText.replace(/\s+/g, " ")),
+  );
+  if (hidden.length > 0) throw new Error(`The menu for ${name} is cut off or covered at ${hidden.join(", ")}.`);
+  return menu;
 }
 
 /** `within` is the page or a part of it. */
