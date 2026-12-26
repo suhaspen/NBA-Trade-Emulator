@@ -7,7 +7,7 @@ import pytest
 
 from ml import player_impact as pi
 from trade_logic import load_player_pool
-from value_stats import MINIMUM_CONTRACT_IMPACT, worth_mm
+from value_stats import MINIMUM_CONTRACT_IMPACT, impact_for_minutes, worth_mm
 
 
 def test_past_seasons_count_less_and_blank_ones_do_not_count():
@@ -47,6 +47,13 @@ def test_every_bundled_player_has_a_rating():
 def test_a_star_on_a_big_salary_beats_a_role_player_on_a_small_one():
     score = load_player_pool().set_index("player_name")["trade_value_score"]
     assert score["Shai Gilgeous-Alexander"] > score["Cam Spencer"] + 10
+
+
+def test_fewer_minutes_mean_less_value():
+    impact = pd.Series([2.0, 2.0, -4.0, -4.0])
+    out = impact_for_minutes(impact, pd.Series([36.0, 18.0, 36.0, 18.0]))
+    assert out[0] == pytest.approx(2.0) and MINIMUM_CONTRACT_IMPACT < out[1] < out[0]
+    assert out[2] == out[3] == -4.0
 
 
 def test_a_contract_only_scales_talent():

@@ -27,7 +27,13 @@ from history.sources import IDS_CSV, RAPTOR_CSV, ROOT
 from ml.aging_model import LAST_TRAIN_SEASON, LAST_VAL_SEASON, MIN_MINUTES
 from ml.forecast_current import with_snapshot
 from ml.pie_bridge import METRICS_JSON, estimated_history
-from value_stats import absent_players, adjusted_net_rating, adjusted_pie
+from value_stats import (
+    MINIMUM_CONTRACT_IMPACT,
+    absent_players,
+    adjusted_net_rating,
+    adjusted_pie,
+    impact_for_minutes,
+)
 
 IMPACT_CSV = ROOT / "data" / "player_impact.csv"
 TEST_JSON = ROOT / "artifacts" / "player_impact_test.json"
@@ -108,6 +114,35 @@ def next_season_test(pie: pd.DataFrame, rating: pd.Series, raptor: pd.DataFrame,
     }
 
 
+def minutes_test(pie: pd.DataFrame, impact: pd.Series, raptor: pd.DataFrame, first: int, last: int) -> dict:
+    """Does counting minutes per game help to rank next season's production?
+
+    Production is real RAPTOR above a minimum-contract player times minutes per game. Figures are
+    average rank correlations over the predicted seasons ``first`` to ``last``.
+    """
+    before = pie[["nba_id", "season", "mp"]].rename(columns={"mp": "mp_before"})
+    before["impact"], before["with_minutes"] = impact, impact_for_minutes(impact, pie["min_per_game"])
+    before["season"] += 1
+    rows = pie[["nba_id", "player_id", "season", "min_per_game"]].merge(before, on=["nba_id", "season"])
+    rows = rows.merge(raptor[["player_id", "season", "raptor_total", "mp_regular"]], on=["player_id", "season"])
+    enough = (rows["mp_before"] >= MIN_MINUTES) & (rows["mp_regular"] >= MIN_MINUTES)
+    rows = rows[enough & rows["season"].between(first, last)]
+    made = (rows["raptor_total"] - MINIMUM_CONTRACT_IMPACT).clip(lower=0.0) * rows["min_per_game"]
+    rows = rows.assign(production=made)
+    ranks = rows.groupby("season")[["impact", "with_minutes", "production", "raptor_total"]].rank()
+    ranks["season"] = rows["season"]
+    return {
+        "n_players": len(rows),
+        **{
+            c: {
+                "production": round(_by_season(ranks, c, "production"), 3),
+                "impact_rate": round(_by_season(ranks, c, "raptor_total"), 3),
+            }
+            for c in ("impact", "with_minutes")
+        },
+    }
+
+
 def _z_by_season(rating: pd.Series, season: pd.Series) -> pd.Series:
     return rating.groupby(season).transform(_z)
 
@@ -124,15 +159,18 @@ def run_test(pie: pd.DataFrame, raptor: pd.DataFrame, ids: pd.DataFrame, chosen:
         for a, k in TRIALS
     ]
     best = max(trials, key=lambda t: t["player_correlation"] + t["team_correlation"])
+    impact = weighted_impact(rows, level, best["decay"], best["prior_minutes"])
     return {
         "note": " ".join(__doc__.split("\n\n")[2].split()),
         "validation_trials": trials,
         "chosen": {"decay": best["decay"], "prior_minutes": best["prior_minutes"]},
         "test": {
             "old_score_without_points": next_season_test(rows, old_score(rows), raptor, *test),
-            "impact": next_season_test(
-                rows, weighted_impact(rows, level, best["decay"], best["prior_minutes"]), raptor, *test
-            ),
+            "impact": next_season_test(rows, impact, raptor, *test),
+        },
+        "counting_minutes": {
+            "validation": minutes_test(rows, impact, raptor, *val),
+            "test": minutes_test(rows, impact, raptor, *test),
         },
     }
 

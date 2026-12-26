@@ -115,5 +115,29 @@
       "n_players": 1418,
       "n_teams": 270
     }
+  },
+  "counting_minutes": {
+    "validation": {
+      "n_players": 1139,
+      "impact": {
+        "production": 0.573,
+        "impact_rate": 0.512
+      },
+      "with_minutes": {
+        "production": 0.584,
+        "impact_rate": 0.511
+      }
+    },
+    "test": {
+      "n_players": 1418,
+      "impact": {
+        "production": 0.581,
+        "impact_rate": 0.534
+      },
+      "with_minutes": {
+        "production": 0.587,
+        "impact_rate": 0.528
+      }
+    }
   }
 }

@@ -111,6 +111,7 @@ constant. Scores use the adjusted values; the API returns the raw `net_rating` a
   over this season and the two before it. Each earlier season counts 0.3 times as much per minute
   as the next, and 600 minutes of low-minutes play are mixed in. `ml/player_impact.py` writes the ratings
   to `data/player_impact.csv`. A player missing from that file gets a rough rating from PIE and net rating.
+  Minutes per game count too: a player short of 36 is rated as if a minimum-contract player filled the rest.
 - **Age** runs from +15% at 22 or younger down to about -19% at 41.
 - **Contract** adds up to 15% or takes off up to 50%. It rests on surplus: what the player's production
   is worth minus his salary, in $M, counted up to $50M either way. Worth is priced so that all production
@@ -128,8 +129,10 @@ came next like this (`artifacts/player_impact_test.json`):
 | Team's net rating, ratings weighted by minutes | 0.76 | 0.80 |
 
 The old score also used points, which the past-season files do not have. The dollar pricing, the
-age scale and the contract limits are judgement calls, not tested against real trades. Players on strong teams still rate
-somewhat too high, and defense is still weakly measured.
+age scale and the contract limits are judgement calls, not tested against real trades. Counting minutes
+raised the rank correlation with next-season production slightly (`counting_minutes` in
+`artifacts/player_impact_test.json`). Role players on strong teams can still look too good, and defense
+is still weakly measured.
 
 ### Salary matching
 
@@ -432,8 +435,6 @@ Data holes and inaccuracies are tracked in [DATA_GAPS.md](DATA_GAPS.md).
 - PIE and net rating are not BPM or VORP. PIE gives little credit for defense, and net
   rating reflects teammates, so role players on strong teams score high.
 - PIE is itself built from box-score stats, so the model partly reconstructs its target.
-- The heuristic rewards cheap contracts strongly: a productive minimum-salary player can
-  rank next to a star on a maximum contract.
 - Trade fairness is a linear sum of scores, not market pricing.
 
 ## Prerequisites
