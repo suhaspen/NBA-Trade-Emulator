@@ -205,12 +205,9 @@ const type = (input: HTMLInputElement | HTMLSelectElement, value: string) =>
     input.dispatchEvent(new Event(input instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }));
   });
 
+const NAMES: Record<number, string> = { [CARUSO]: "Alex Caruso", [MURRAY]: "Jamal Murray" };
 const choosePlayer = (team: string, id: number, chosen = true) =>
-  act(async () => {
-    const list = field<HTMLSelectElement>(`Players on ${team}`);
-    [...list.options].find((o) => o.value === String(id))!.selected = chosen;
-    list.dispatchEvent(new Event("change", { bubbles: true }));
-  });
+  click(`${chosen ? `Send to ${team === "OKC" ? "DEN" : "OKC"}` : "Undo"}: ${NAMES[id]}`);
 
 async function until(condition: () => boolean) {
   for (let i = 0; i < 500; i++) {

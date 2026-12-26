@@ -256,7 +256,7 @@ export default function App({ shared, linkError }: { shared: SharedTrade | null;
             {drafts.map((d) => (
               <TeamPanel
                 key={d.id}
-                color={colors[d.label]!}
+                colors={colors}
                 value={d}
                 shown={d.id === shown.id}
                 onChange={(c) => change(d.id, c)}
