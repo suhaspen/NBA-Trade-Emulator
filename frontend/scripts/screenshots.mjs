@@ -39,6 +39,15 @@ const ADDED = "Jaylin Williams";
 const INTO_EXCEPTION = { DEN: "Kris Dunn" };
 const wallet = (page, team) => page.getByRole("region", { name: `${team} exceptions` });
 
+/** Where src/versions.ts keeps saved versions. */
+const VERSIONS_KEY = "trade-versions";
+const savedVersions = (page) => page.getByRole("region", { name: "Saved versions" });
+/** A line of the comparison, by its name. Most are there once for each team. */
+const versionLine = (page, name) =>
+  savedVersions(page).getByRole("row").filter({ has: page.getByRole("rowheader", { name: new RegExp(`^${name}`) }) });
+/** That line's cells for the first team, one for each version. */
+const versionCells = (page, name) => versionLine(page, name).first().getByRole("cell");
+
 /** Each state puts the page in place and returns what to bring into view, if the app has not done so. */
 const STATES = {
   async empty(page) {
@@ -274,6 +283,84 @@ const STATES = {
     await tradeAround(page, 8);
     return ladder(page);
   },
+  async versions(page) {
+    await saveThree(page);
+    await showVersions(page);
+  },
+  async versionsFour(page) {
+    const said = await saveThree(page);
+    // A third team joins the last trade.
+    await page.getByRole("button", { name: "Add another team" }).click();
+    const switcher = page.getByRole("group", { name: "Team to edit", includeHidden: true }).locator("button");
+    const third = (await switcher.allInnerTexts())[2];
+    const player = await firstPlayer(page, third);
+    await choose(page, third, player, "OKC");
+    said.push(await save(page, 4, ""));
+    await expectColumns(page, said, 4);
+    await expectText(versionCells(page, "Gets").nth(3), player);
+    // The third team is last, and only the fourth version has it.
+    for (const line of ["Gets", "Trade value", "Salary change", "Apron position"]) {
+      const cells = await versionLine(page, line).last().getByRole("cell").allInnerTexts();
+      const absent = cells.map((text) => text.includes("Not in this trade"));
+      if (absent.join() !== "true,true,true,false") throw new Error(`${line} for ${third} reads "${cells.join('", "')}".`);
+    }
+    // Another trade, which there is no room for.
+    await undoPlayer(page, third, player);
+    await choose(page, third, await firstPlayer(page, third, 1), "DEN");
+    await expectText(savedVersions(page), "Four versions are saved. Remove one to save this trade.");
+    const button = savedVersions(page).getByRole("button", { name: "Save this version" });
+    await verdict(page, "");
+    await savedVersions(page).locator('button[aria-disabled="true"]').waitFor().catch(() => {
+      throw new Error("The save button is on with four versions saved.");
+    });
+    await button.click({ force: true }); // It is only marked as disabled, so a click still reaches it.
+    await expectColumns(page, said);
+    return versionLine(page, "Trade value").last(); // The third team, which three versions leave out.
+  },
+  async versionOpened(page) {
+    await trade(page, BLOCKED);
+    const said = [await save(page, 1, "Not allowed")];
+    await swap(page, BLOCKED, ALLOWED);
+    said.push(await save(page, 2, "Allowed under the rules checked"));
+    const before = page.url();
+    await swap(page, ALLOWED, CONDITIONAL);
+    await verdict(page, "Allowed only if certain steps happen");
+    await page.waitForURL((url) => url.href !== before && url.hash !== ""); // The address follows the checked trade.
+    await expectColumns(page, said);
+    await openVersion(page, 1, said[0]);
+    await expectColumns(page, said, 1);
+    await page.goBack();
+    await verdict(page, "Allowed only if certain steps happen");
+    await expectSent(page, CONDITIONAL);
+    await page.getByRole("heading", { name: /^This is Version/ }).waitFor({ state: "detached" });
+    await expectColumns(page, said);
+    await page.goForward();
+    await page.getByRole("heading", { name: /^This is Version 1, saved on / }).waitFor();
+    await expectVerdictText(page, said[0]);
+    await expectSent(page, BLOCKED);
+    await toTop(page);
+  },
+  async versionsBlocked(page) {
+    await page.addInitScript((key) => {
+      const { setItem } = Storage.prototype;
+      Storage.prototype.setItem = function (name, value) {
+        if (name === key) throw new DOMException("Blocked", "SecurityError");
+        return setItem.call(this, name, value);
+      };
+    }, VERSIONS_KEY);
+    await trade(page, BLOCKED);
+    const said = [await save(page, 1, "Not allowed")];
+    const note = "This browser is blocking storage, so versions last only until you close or reload this page.";
+    await expectText(savedVersions(page), note);
+    await swap(page, BLOCKED, ALLOWED);
+    said.push(await save(page, 2, "Allowed under the rules checked"));
+    await expectColumns(page, said, 2);
+    if (await page.evaluate((key) => localStorage.getItem(key), VERSIONS_KEY)) throw new Error("The versions were stored after all.");
+    await openVersion(page, 1, said[0]);
+    await expectColumns(page, said, 1);
+    await expectText(savedVersions(page), note);
+    await showVersions(page);
+  },
   three: (page) => tradeAround(page, 3),
   eight: (page) => tradeAround(page, 8),
 };
@@ -310,6 +397,12 @@ async function shoot([width, height], theme) {
     const name = `${state}-${width}x${height}-${theme}.png`;
     const fail = (e) => failures.push(`${name}: ${e.message}`);
     const page = await context.newPage();
+    // The pages share localStorage, so each starts without the versions an earlier one saved. A reload keeps its own.
+    await page.addInitScript((key) => {
+      if (sessionStorage.getItem("cleared")) return;
+      localStorage.removeItem(key);
+      sessionStorage.setItem("cleared", "yes");
+    }, VERSIONS_KEY);
     page.on("pageerror", (e) => fail(new Error(`The page threw an error: ${e.message}`)));
     try {
       const target = await STATES[state](page);
@@ -404,6 +497,127 @@ async function choose(page, team, name, to) {
     await menu.getByRole("menuitem", { name: new RegExp(`^${to}`) }).click();
     await expectText(row(page, team, name), `Going to ${to}`);
   }
+}
+
+async function undoPlayer(page, team, name) {
+  await showTeam(page, team);
+  await row(page, team, name).getByRole("button", { name: /^Undo/ }).click();
+}
+
+/** Takes one trade out of the form and puts another in. */
+async function swap(page, from, to) {
+  for (const [team, name] of Object.entries(from)) await undoPlayer(page, team, name);
+  for (const [team, name] of Object.entries(to)) await choose(page, team, name);
+}
+
+/** The nth player on a team's roster, by name. */
+async function firstPlayer(page, team, n = 0) {
+  const button = rows(page, team).nth(n).locator("button");
+  await button.waitFor({ state: "attached" });
+  return (await button.textContent()).split(": ")[1];
+}
+
+/** Saves the trade in the form once its verdict is in, and returns what the bar says about it. */
+async function save(page, number, text) {
+  const said = await (await verdict(page, text)).innerText();
+  await savedVersions(page).getByRole("button", { name: "Save this version" }).click();
+  await expectText(savedVersions(page).getByRole("status"), `Saved Version ${number}.`);
+  await savedVersions(page).getByRole("button", { name: `Saved as Version ${number}` }).waitFor();
+  return said;
+}
+
+/** Saves a trade with each of three answers and checks the comparison. */
+async function saveThree(page) {
+  await trade(page, BLOCKED);
+  const said = [await save(page, 1, "Not allowed")];
+  await swap(page, BLOCKED, ALLOWED);
+  said.push(await save(page, 2, "Allowed under the rules checked"));
+  await swap(page, ALLOWED, CONDITIONAL);
+  said.push(await save(page, 3, "Allowed only if certain steps happen"));
+  await expectColumns(page, said, 3);
+  return said;
+}
+
+/** Opens a saved version, which must get the answer it was saved with. */
+async function openVersion(page, number, said) {
+  await savedVersions(page).getByRole("button", { name: `Open Version ${number}` }).click();
+  const notice = page.getByRole("heading", { name: new RegExp(`^This is Version ${number}, saved on `) });
+  await notice.waitFor();
+  if (!(await notice.evaluate((el) => el === document.activeElement))) throw new Error("Opening a version does not put focus on its notice.");
+  const seen = await notice.evaluate((el) => {
+    const { top, bottom } = el.getBoundingClientRect();
+    return top >= 0 && bottom <= document.querySelector('section[aria-label="The deal"]').getBoundingClientRect().top;
+  });
+  if (!seen) throw new Error("The notice about the opened version is out of view.");
+  await expectVerdictText(page, said);
+  await expectSent(page, BLOCKED);
+}
+
+/** The bar must say this again, word for word. */
+async function expectVerdictText(page, said) {
+  const now = await (await verdict(page, "")).innerText();
+  if (now !== said) throw new Error(`The bar says "${now}", not "${said}".`);
+}
+
+async function expectSent(page, players) {
+  for (const [team, name] of Object.entries(players)) {
+    await row(page, team, name).getByRole("button", { name: /^Undo/, includeHidden: true }).waitFor({ state: "attached" });
+  }
+}
+
+/** Scrolls to the start of the section, which is taller than the screen. */
+function showVersions(page) {
+  return savedVersions(page).evaluate((el) => scrollBy({ top: el.getBoundingClientRect().top - 16, behavior: "instant" }));
+}
+
+/** One column for each version, with the verdict the bar gave it. Only the one in the form, if any, says so. */
+async function expectColumns(page, said, inForm) {
+  const heads = savedVersions(page).getByRole("columnheader");
+  if (inForm) await expectText(heads.nth(inForm - 1), "In the form now");
+  else await heads.getByText("In the form now").waitFor({ state: "detached" });
+  const names = await heads.allInnerTexts();
+  if (names.length !== said.length) throw new Error(`${names.length} versions are shown, not ${said.length}.`);
+  for (const [i, text] of names.entries()) {
+    if (!text.startsWith(`Version ${i + 1}`)) throw new Error(`Column ${i + 1} is headed "${text}".`);
+    if (text.includes("In the form now") !== (i + 1 === inForm)) throw new Error(`Version ${i + 1} is wrong about the form: "${text}".`);
+  }
+  const cells = await versionCells(page, "Verdict when saved").locator("span.min-w-0").allInnerTexts();
+  if (cells.length !== said.length) throw new Error(`"Verdict when saved" has ${cells.length} verdicts, not ${said.length}.`);
+  for (const [i, cell] of cells.entries()) {
+    if (!cell || !said[i].includes(cell)) throw new Error(`Version ${i + 1} says "${cell}", but the bar said "${said[i]}".`);
+  }
+  await expectCellsClear(page);
+}
+
+/** What a cell of the comparison holds must stay inside it and clear of every other cell. */
+async function expectCellsClear(page) {
+  const problem = await savedVersions(page).getByRole("table").evaluate((table) => {
+    const parts = [...table.querySelectorAll("th, td")].flatMap((cell) => {
+      const edge = cell.getBoundingClientRect();
+      const walk = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+      const boxes = [...cell.querySelectorAll("button, svg, [style]")].map((el) => ({ text: el.textContent || el.tagName, box: el.getBoundingClientRect() }));
+      while (walk.nextNode()) {
+        if (walk.currentNode.parentElement.closest(".sr-only")) continue;
+        const range = document.createRange();
+        range.selectNodeContents(walk.currentNode);
+        for (const box of range.getClientRects()) boxes.push({ text: walk.currentNode.data, box });
+      }
+      return boxes.filter(({ box }) => box.width > 0 && box.height > 0).map((b) => ({ ...b, cell, edge }));
+    });
+    if (parts.length === 0) return "nothing is shown";
+    // A line of text is measured taller than it is drawn, so up and down it may pass the edge a little.
+    const out = parts.find(({ box, edge }) => box.left < edge.left - 1 || box.right > edge.right + 1 || box.top < edge.top - 6 || box.bottom > edge.bottom + 6);
+    if (out) return `"${out.text}" does not fit its cell`;
+    for (const [i, a] of parts.entries()) {
+      const b = parts.slice(i + 1).find(
+        ({ box, cell }) =>
+          cell !== a.cell && box.left < a.box.right && a.box.left < box.right && box.top < a.box.bottom - 6 && a.box.top < box.bottom - 6,
+      );
+      if (b) return `"${a.text}" runs into "${b.text}"`;
+    }
+    return "";
+  });
+  if (problem) throw new Error(`In the saved versions, ${problem}.`);
 }
 
 /** A trade between this many teams, in which each sends its first listed player to the next. */
