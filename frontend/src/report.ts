@@ -71,7 +71,7 @@ export function reportFrom(data: AnalysisResult): Report {
 }
 
 function pay(p: Record<string, unknown>): string {
-  if (p.asset_type === "pick") return "";
+  if (p.asset_type !== "player") return "";
   if (p.two_way) return "two-way contract";
   return typeof p.salary_mm === "number" ? `$${p.salary_mm.toFixed(1)}M` : "salary unknown";
 }
