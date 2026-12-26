@@ -24,6 +24,7 @@
   --goodfill: 10 107 67;
   --waitfill: 125 82 0;
   --badfill: 179 33 26;
+  --idlefill: 71 79 94;
   /* Motion. motion.ts reads these, so change them only here. */
   --motion-press: 120ms;
   --motion-swap: 160ms;
@@ -49,6 +50,17 @@
   --good: 95 214 161;
   --wait: 243 189 87;
   --bad: 255 141 128;
+}
+
+/* Keeps whatever has focus clear of the team switcher above and the deal bar below, whose height DealBar.tsx sets. */
+html {
+  scroll-padding-block: 4.5rem calc(var(--deal-bar, 0px) + 0.75rem);
+}
+
+@media (min-width: 1024px) {
+  html {
+    scroll-padding-top: 1rem;
+  }
 }
 
 body {

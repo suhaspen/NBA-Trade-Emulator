@@ -4,7 +4,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { AnalysisResult, TeamCap } from "./api";
 import App from "./App";
-import type { TradeRequest } from "./share";
+import { readShareHash, type SharedTrade, type TradeRequest } from "./share";
+import { CHECK_DELAY, SLOW_DELAY } from "./useTradeCheck";
 
 // OKC sends Caruso to DEN for Murray. OKC starts $8.6M over the first apron, so it may take back only
 // what it sends. Without that figure the API assumes OKC is below the apron and allows it $9.1M more.
@@ -13,6 +14,11 @@ const MURRAY = 1627750;
 const RIGHT = "Not allowed: OKC takes back $30.6M too much";
 const ASSUMED = "Not allowed: OKC takes back $21.5M too much";
 const OUT_OF_DATE = "Out of date. You changed the trade after this check.";
+const MUTED = "Before your last change: ";
+const EMPTY = "Add a player to check the trade";
+const FAILED = "The check failed";
+const NO_ANSWER = "No answer came back from the server.";
+const SERVER_ERROR = "The server ran into a problem.";
 
 const ROOM: Record<string, number> = { OKC: -8.634, DEN: -4.647 };
 const figures = (team: string, room = ROOM[team]): TeamCap => ({ available: true, first_apron_room_mm: room });
@@ -20,13 +26,18 @@ const figures = (team: string, room = ROOM[team]): TeamCap => ({ available: true
 type CapAnswer = (leagueYear: number) => Promise<TeamCap>;
 /** How the cap sheet answers for each team. Both have their figures unless a test says otherwise. */
 let capSheet: Record<string, CapAnswer>;
-/** Every request sent to /api/analyze. */
-let checks: TradeRequest[];
-/** When set, answers from /api/analyze wait for it. */
-let analyzeGate: Promise<void> | undefined;
+let seasonConfig: () => Promise<unknown>;
+/** Every request sent to /api/analyze, and the signal that can abort it. */
+let checks: Array<{ request: TradeRequest; signal: AbortSignal }>;
+/** How /api/analyze answers. */
+let respond: (request: TradeRequest) => Response | Promise<Response>;
+/** Answers arrive even when their request was aborted, as one already on its way can. */
+let ignoreSignal: boolean;
+
+const answer = (request: TradeRequest) => Response.json(analysis(request));
 
 /** The fields of the API's answer that the page needs, with the numbers the real one gives. */
-function analysis({ team_a: okc }: TradeRequest): AnalysisResult {
+function analysis({ team_a: okc, trade_date }: TradeRequest): AnalysisResult {
   const assumesBelowApron = okc.salary_bracket === "auto" && okc.first_apron_room_mm === null;
   const rule = { hard_cap: null, text: "", source: "" };
   const murray = { name: "Salary limit exceeded", players: ["Jamal Murray"], salary_mm: 50.106 };
@@ -52,19 +63,19 @@ function analysis({ team_a: okc }: TradeRequest): AnalysisResult {
       team_b_rules: [{ ...rule, ...caruso, id: "standard_tpe", limit_mm: 62.882 }],
       disclaimer: "",
     },
-    trade_rules: { status: "not_allowed", trade_date: "2026-12-26", general: [], team_a: [], team_b: [] },
+    trade_rules: { status: "not_allowed", trade_date: trade_date ?? "2026-12-26", general: [], team_a: [], team_b: [] },
     trade_value: { team_a_total: 7.64, team_a_net: 16.37, team_b_total: 24.02, team_b_net: -16.37 },
     charts: { bar: { labels: [], colors: [], metrics: {} }, radar: { labels: [], series: [] } },
     verdict: { verdict_team: "OKC", reason: "" },
   };
 }
 
-async function api(path: string, init?: RequestInit): Promise<unknown> {
+async function api(path: string): Promise<unknown> {
   const url = new URL(path, "http://test");
   const team = url.searchParams.get("team")!;
   switch (url.pathname) {
     case "/api/season-config":
-      return { nba_season_id: "2026-27", league_year_end: 2027, league_year_id: "2026-27", stats_season: null, salary_season: null };
+      return seasonConfig();
     case "/api/cba-brackets":
       return { brackets: [], exceptions: [] };
     case "/api/teams":
@@ -79,15 +90,20 @@ async function api(path: string, init?: RequestInit): Promise<unknown> {
       return { draft_rights: [], cash: null };
     case "/api/team-cap":
       return capSheet[team]!(Number(url.searchParams.get("league_year")));
-    case "/api/analyze": {
-      const request = JSON.parse(String(init?.body)) as TradeRequest;
-      checks.push(request);
-      await analyzeGate;
-      return analysis(request);
-    }
     default:
       throw new Error(`Unexpected request: ${path}`);
   }
+}
+
+function fakeFetch(path: string, init?: RequestInit): Promise<Response> {
+  if (path !== "/api/analyze") return api(path).then((body) => Response.json(body));
+  const signal = init!.signal!;
+  const request = JSON.parse(String(init!.body)) as TradeRequest;
+  checks.push({ request, signal });
+  return new Promise((resolve, reject) => {
+    if (!ignoreSignal) signal.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")));
+    Promise.resolve(respond(request)).then(resolve, reject);
+  });
 }
 
 let page: HTMLElement;
@@ -95,28 +111,64 @@ let root: Root;
 let observer: MutationObserver;
 /** The text of the page after every change to it, so that a verdict shown only for a moment is caught too. */
 let everShown: string[];
+/** Every value the live region has had, in order. */
+let everSaid: string[];
+
+const realTimeout = setTimeout;
+/** Lets promises and streams move on without moving the faked clock. */
+const tick = () => act(() => new Promise<void>((done) => void realTimeout(done, 0)));
 
 beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   capSheet = { OKC: async () => figures("OKC"), DEN: async () => figures("DEN") };
+  seasonConfig = async () => ({
+    nba_season_id: "2026-27",
+    league_year_end: 2027,
+    league_year_id: "2026-27",
+    stats_season: null,
+    salary_season: null,
+  });
   checks = [];
-  analyzeGate = undefined;
+  respond = answer;
+  ignoreSignal = false;
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => Response.json(await api(path, init)));
+  vi.stubGlobal("fetch", fakeFetch);
   // jsdom's Blob cannot be streamed, which packing the trade into the address needs. Use Node's.
   vi.stubGlobal("Blob", (await new Response("").blob()).constructor);
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
   Element.prototype.scrollIntoView = () => {};
+  Element.prototype.getAnimations = () => [];
+  Element.prototype.animate = () => ({ cancel() {} }) as unknown as Animation;
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+  };
 
   page = document.body.appendChild(document.createElement("div"));
   everShown = [];
-  observer = new MutationObserver(() => everShown.push(text()));
+  everSaid = [];
+  observer = new MutationObserver(() => {
+    everShown.push(text());
+    if (said() !== everSaid.at(-1)) everSaid.push(said());
+  });
   observer.observe(page, { subtree: true, childList: true, characterData: true });
 });
 
 afterEach(async () => {
-  await act(async () => root.unmount());
   observer.disconnect();
+  await act(async () => root.unmount());
   page.remove();
   window.history.replaceState(null, "", "/");
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -127,6 +179,10 @@ function deferred<T>() {
 }
 
 const text = () => page.textContent!;
+const bar = () => page.querySelector('[aria-label="The deal"]')!.textContent!;
+const headlineAbove = () => page.querySelector<HTMLElement>("h2[tabindex]")!;
+const results = () => headlineAbove().parentElement!.textContent!;
+const said = () => page.querySelector('.sr-only[role="status"]')?.textContent ?? "";
 
 function button(name: string): HTMLButtonElement {
   const found = [...page.querySelectorAll("button")].find((b) => b.textContent === name);
@@ -142,11 +198,11 @@ function field<T extends HTMLElement>(label: string): T {
   return found.control as T;
 }
 
-/** Types as a person would, past React's own tracking of the value. */
-const type = (input: HTMLInputElement, value: string) =>
+/** Changes a value as a person would, past React's own tracking of the value. */
+const type = (input: HTMLInputElement | HTMLSelectElement, value: string) =>
   act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
-    input.dispatchEvent(new Event("input", { bubbles: true }));
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value")!.set!.call(input, value);
+    input.dispatchEvent(new Event(input instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }));
   });
 
 const choosePlayer = (team: string, id: number, chosen = true) =>
@@ -156,30 +212,64 @@ const choosePlayer = (team: string, id: number, chosen = true) =>
     list.dispatchEvent(new Event("change", { bubbles: true }));
   });
 
-async function openWithTrade() {
+async function until(condition: () => boolean) {
+  for (let i = 0; i < 500; i++) {
+    if (condition()) return;
+    await tick();
+  }
+  throw new Error(`Never happened: ${condition}`);
+}
+
+/** Moves the clock in small steps, so that nothing shown on the way is missed. */
+async function wait(ms: number, step = 10) {
+  for (let passed = 0; passed < ms; passed += step) {
+    await act(async () => void (await vi.advanceTimersByTimeAsync(Math.min(step, ms - passed))));
+  }
+  await tick();
+}
+
+async function open(shared: SharedTrade | null = null) {
   root = createRoot(page);
-  await act(async () => root.render(<App shared={null} linkError="" />));
+  await act(async () => root.render(<App shared={shared} linkError="" />));
+  await until(() => !text().includes("Loading roster") && !text().includes("Loading teams"));
+}
+
+async function openWithTrade() {
+  await open();
   await choosePlayer("OKC", CARUSO);
   await choosePlayer("DEN", MURRAY);
 }
 
-/** Waits for the last step of a check: the trade is packed into the address. */
-const finished = () => act(() => vi.waitFor(() => expect(window.location.hash).toMatch(/^#trade=/)));
-
-/** Runs a check to its end. */
-async function check(name = "Run analysis") {
+/** Lets the check that is due run to its end: the trade is packed into the address. */
+async function checked() {
   const before = checks.length;
   window.history.replaceState(null, "", "/");
-  await click(name);
-  await finished();
+  await wait(CHECK_DELAY);
   expect(checks).toHaveLength(before + 1);
-  expect(text()).not.toContain("Running…");
+  await until(() => window.location.hash.startsWith("#trade=") && said() !== "");
 }
 
 function expectRightVerdict() {
-  expect(text()).toContain(RIGHT);
-  expect(text()).not.toContain("Assumes");
-  expect(text()).not.toContain("Out of date");
+  expect(bar()).toContain(RIGHT);
+  expect(results()).toContain(RIGHT);
+  expect(said()).toBe(RIGHT);
+  for (const other of ["Assumes", "Out of date", MUTED, "Checking", "Not checked yet", FAILED]) {
+    expect(text()).not.toContain(other);
+  }
+}
+
+/** Holds back every answer until it is released by number. */
+function holdAnswers() {
+  const held: Array<() => Promise<void>> = [];
+  respond = (request) => {
+    const { promise, resolve } = deferred<Response>();
+    held.push(async () => {
+      resolve(answer(request));
+      for (let i = 0; i < 5; i++) await tick();
+    });
+    return promise;
+  };
+  return held;
 }
 
 test("a check waits for a slow cap sheet, so the wrong verdict never shows", async () => {
@@ -187,16 +277,15 @@ test("a check waits for a slow cap sheet, so the wrong verdict never shows", asy
   capSheet.OKC = () => okc.promise;
   await openWithTrade();
 
-  expect(text()).toContain("Waiting for cap figures: OKC");
-  expect(button("Run analysis").disabled).toBe(true);
-  await click("Run analysis");
+  await wait(1000);
+  expect(bar()).toContain("Waiting for cap figuresOKC");
   expect(checks).toEqual([]);
 
   await act(async () => okc.resolve(figures("OKC")));
   expect(text()).not.toContain("Waiting for cap figures");
-  await check();
+  await checked();
   expectRightVerdict();
-  expect(checks[0]!.team_a.first_apron_room_mm).toBe(ROOM.OKC);
+  expect(checks[0]!.request.team_a.first_apron_room_mm).toBe(ROOM.OKC);
 
   expect(everShown.some((shown) => shown.includes(RIGHT))).toBe(true);
   expect(everShown.filter((shown) => shown.includes("$21.5M") || shown.includes("Assumes"))).toEqual([]);
@@ -205,29 +294,35 @@ test("a check waits for a slow cap sheet, so the wrong verdict never shows", asy
 test("a cap sheet that failed is named as an assumption, and loading it again leads to the right verdict", async () => {
   capSheet.OKC = () => Promise.reject(new TypeError("Failed to fetch"));
   await openWithTrade();
-  await check();
-  expect(text()).toContain(
+  await checked();
+  expect(bar()).toContain(`${ASSUMED}Assumes OKC stays below the first apron`);
+  expect(results()).toContain(
     `${ASSUMED}Assumes OKC stays below the first apron, because its cap figures did not load.`,
   );
+  expect(said()).toBe(`${ASSUMED}. Assumes OKC stays below the first apron`);
 
   const okc = deferred<TeamCap>();
   capSheet.OKC = () => okc.promise;
   await click("Load OKC figures");
-  expect(button("Run analysis").disabled).toBe(true);
-  await act(async () => okc.resolve(figures("OKC")));
-  expect(text()).toContain(OUT_OF_DATE);
+  expect(bar()).toContain(MUTED + ASSUMED);
+  await wait(1000);
+  expect(bar()).toContain("Waiting for cap figuresOKC");
+  expect(results()).toContain(OUT_OF_DATE);
   // The old verdict keeps the reason it was given for.
-  expect(text()).toContain("because its cap figures did not load.");
+  expect(results()).toContain("because its cap figures did not load.");
+  expect(checks).toHaveLength(1);
 
-  await check("Run analysis again");
+  await act(async () => okc.resolve(figures("OKC")));
+  await checked();
   expectRightVerdict();
 });
 
 test("a team the cap sheet does not cover is an assumption until its apron room is typed in", async () => {
   capSheet.OKC = async () => ({ available: false });
   await openWithTrade();
-  await check();
-  expect(text()).toContain(
+  await checked();
+  expect(bar()).toContain(`${ASSUMED}Assumes OKC stays below the first apron`);
+  expect(results()).toContain(
     `${ASSUMED}Assumes OKC stays below the first apron, because its cap figures are not in the cap sheet.`,
   );
   expect(hasButton("Load OKC figures")).toBe(false);
@@ -236,49 +331,21 @@ test("a team the cap sheet does not cover is an assumption until its apron room 
   const room = document.activeElement as HTMLInputElement;
   expect(room.labels![0]!.textContent).toContain("Room under the first apron");
   await type(room, "-8.634");
-  expect(text()).toContain(OUT_OF_DATE);
+  expect(bar()).toContain(MUTED + ASSUMED);
 
-  await check("Run analysis again");
+  await checked();
   expectRightVerdict();
-});
-
-test("an edit after a check marks the verdict out of date at once", async () => {
-  await openWithTrade();
-  await check();
-  expectRightVerdict();
-
-  await choosePlayer("OKC", CARUSO, false);
-  expect(text()).toContain(OUT_OF_DATE);
-  await choosePlayer("OKC", CARUSO);
-  expectRightVerdict();
-});
-
-test("an answer to a trade that was edited during the check arrives out of date", async () => {
-  const answer = deferred<void>();
-  analyzeGate = answer.promise;
-  await openWithTrade();
-  await click("Run analysis");
-  expect(checks).toHaveLength(1);
-  await type(field("Trade date"), "2027-01-05");
-  expect(text()).not.toContain("Not allowed");
-
-  await act(async () => answer.resolve());
-  await finished();
-  expect(text()).toContain(RIGHT);
-  expect(text()).toContain(OUT_OF_DATE);
-  expect(everShown.filter((shown) => shown.includes(RIGHT) && !shown.includes(OUT_OF_DATE))).toEqual([]);
 });
 
 test("a new season waits for its own cap figures, not those of the season before", async () => {
   const okc: Record<number, ReturnType<typeof deferred<TeamCap>>> = { 2027: deferred(), 2028: deferred() };
   capSheet.OKC = (year) => okc[year]?.promise ?? Promise.resolve(figures("OKC"));
   await openWithTrade();
-  await type(field("Season end year"), "2028");
+  await type(field<HTMLSelectElement>("Season"), "2028");
 
   const expectWaiting = async () => {
-    expect(text()).toContain("Waiting for cap figures: OKC");
-    expect(button("Run analysis").disabled).toBe(true);
-    await click("Run analysis");
+    await wait(500);
+    expect(bar()).toContain("Waiting for cap figuresOKC");
     expect(checks).toEqual([]);
   };
   await expectWaiting();
@@ -286,7 +353,285 @@ test("a new season waits for its own cap figures, not those of the season before
   await expectWaiting();
 
   await act(async () => okc[2028]!.resolve(figures("OKC", -3.2)));
-  await check();
+  await checked();
   expectRightVerdict();
-  expect(checks[0]).toMatchObject({ league_year: 2028, team_a: { first_apron_room_mm: -3.2 } });
+  expect(checks[0]!.request).toMatchObject({ league_year: 2028, team_a: { first_apron_room_mm: -3.2 } });
+});
+
+test("a burst of changes sends one request, for the last state", async () => {
+  await openWithTrade();
+  for (const date of ["2027-01-05", "2027-01-06", "2027-01-07"]) {
+    await wait(CHECK_DELAY - 50);
+    await type(field<HTMLInputElement>("Trade date"), date);
+  }
+  await wait(CHECK_DELAY - 10);
+  expect(checks).toEqual([]);
+  await wait(10);
+  await until(() => said() !== "");
+  await wait(1000);
+  expect(checks).toHaveLength(1);
+  expect(checks[0]!.request).toMatchObject({
+    trade_date: "2027-01-07",
+    team_a: { players: [{ player_id: CARUSO }] },
+    team_b: { players: [{ player_id: MURRAY }] },
+  });
+  expect(results()).toContain("checked for a trade on 2027-01-07");
+});
+
+test("an edit during a check aborts the older request, which does not read as a failure", async () => {
+  const release = holdAnswers();
+  await openWithTrade();
+  await wait(CHECK_DELAY);
+  expect(checks[0]!.signal.aborted).toBe(false);
+
+  await type(field<HTMLInputElement>("Trade date"), "2027-01-05");
+  expect(checks[0]!.signal.aborted).toBe(true);
+  await wait(CHECK_DELAY);
+  expect(checks).toHaveLength(2);
+  await release[1]!();
+  expectRightVerdict();
+  expect(results()).toContain("checked for a trade on 2027-01-05");
+  expect(everShown.filter((shown) => shown.includes(FAILED))).toEqual([]);
+});
+
+test.each(["before", "after"])("an old answer that arrives %s the new one never shows", async (order) => {
+  ignoreSignal = true;
+  capSheet.OKC = async () => ({ available: false });
+  const release = holdAnswers();
+  await openWithTrade();
+  await wait(CHECK_DELAY);
+  // The answer to this request would be the wrong $21.5M.
+  expect(checks[0]!.request.team_a.first_apron_room_mm).toBeNull();
+  await type(field<HTMLInputElement>("Room under the first apron"), "-8.634");
+
+  if (order === "before") await release[0]!();
+  await wait(CHECK_DELAY);
+  expect(checks).toHaveLength(2);
+  await release[1]!();
+  if (order === "after") await release[0]!();
+  await wait(500);
+
+  await until(() => window.location.hash !== "");
+  expectRightVerdict();
+  expect(everShown.filter((shown) => shown.includes("$21.5M"))).toEqual([]);
+  const inAddress = await readShareHash(window.location.hash);
+  expect(inAddress!.trade.team_a.first_apron_room_mm).toBe(-8.634);
+});
+
+test("an edit mutes the old verdict at once, and only a slow check says that it is running", async () => {
+  await openWithTrade();
+  await checked();
+  const release = holdAnswers();
+
+  await choosePlayer("OKC", CARUSO, false);
+  expect(bar()).toContain(MUTED + RIGHT);
+  const hidden = [...page.querySelectorAll(".sr-only")].map((el) => el.textContent);
+  expect(hidden).toContain(MUTED);
+  expect(said()).toBe("");
+
+  await wait(SLOW_DELAY - 10);
+  expect(checks).toHaveLength(2);
+  expect(text()).not.toContain("Checking");
+  await wait(10);
+  expect(bar()).toContain("Checking");
+  expect(bar()).toContain(MUTED + RIGHT);
+  expect(results()).toContain("Checking your last change");
+
+  await release[0]!();
+  expectRightVerdict();
+});
+
+test("the first check says that it is running only when it is slow", async () => {
+  holdAnswers();
+  await openWithTrade();
+  await wait(SLOW_DELAY - 10);
+  expect(bar()).toContain(EMPTY);
+  expect(text()).not.toContain("Checking");
+  await wait(10);
+  expect(bar()).toContain("Checking");
+  expect(bar()).not.toContain(EMPTY);
+});
+
+test.each([
+  ["before its check starts", 50, 1],
+  ["during its check", CHECK_DELAY, 2],
+])("undoing an edit %s restores the verdict with no new request", async (_, after, sent) => {
+  await openWithTrade();
+  await checked();
+  const address = window.location.hash;
+  holdAnswers();
+
+  await choosePlayer("OKC", CARUSO, false);
+  await wait(after);
+  expect(bar()).toContain(MUTED);
+  await choosePlayer("OKC", CARUSO);
+  expectRightVerdict();
+
+  await wait(1000);
+  expect(checks).toHaveLength(sent);
+  expectRightVerdict();
+  expect(window.location.hash).toBe(address);
+});
+
+test.each<[string, string, () => Response | Promise<Response>]>([
+  ["a 500", SERVER_ERROR, () => new Response("", { status: 500 })],
+  ["a lost connection", NO_ANSWER, () => Promise.reject(new TypeError("Failed to fetch"))],
+])("%s shows a failure, and checking again recovers", async (_, message, fail) => {
+  respond = fail;
+  await openWithTrade();
+  await wait(CHECK_DELAY);
+  await until(() => said() !== "");
+  expect(bar()).toContain(FAILED + message);
+  expect(said()).toBe(`${FAILED}. ${message}`);
+  await wait(1000);
+  expect(checks).toHaveLength(1);
+
+  respond = answer;
+  await click("Check again");
+  expect(hasButton("Check again")).toBe(false);
+  await checked();
+  expect(checks[1]!.request).toEqual(checks[0]!.request);
+  expectRightVerdict();
+});
+
+test("a check with no answer is given up as a failure", async () => {
+  holdAnswers();
+  await openWithTrade();
+  await wait(CHECK_DELAY);
+  await wait(14_900, 1000);
+  expect(text()).not.toContain(FAILED);
+  await wait(100);
+  expect(checks[0]!.signal.aborted).toBe(true);
+  expect(bar()).toContain(FAILED + NO_ANSWER);
+  expect(hasButton("Check again")).toBe(true);
+});
+
+test("a trade the API will not check shows its message and no retry button", async () => {
+  const message = "Alex Caruso is not on OKC.";
+  respond = () => Response.json({ detail: message }, { status: 400 });
+  await openWithTrade();
+  await wait(CHECK_DELAY);
+  await until(() => text().includes(message));
+  await wait(1000);
+  expect(bar()).toContain(`Not checked yet${message}`);
+  expect(hasButton("Check again")).toBe(false);
+  expect(checks).toHaveLength(1);
+
+  respond = answer;
+  await type(field<HTMLInputElement>("Trade date"), "2027-01-05");
+  await checked();
+  expectRightVerdict();
+});
+
+test("clearing the trade removes the verdict, the results and the trade in the address", async () => {
+  await openWithTrade();
+  await checked();
+  await choosePlayer("OKC", CARUSO, false);
+  await choosePlayer("DEN", MURRAY, false);
+
+  expect(bar()).toContain(EMPTY);
+  expect(text()).not.toContain("Not allowed");
+  expect(headlineAbove()).toBeNull();
+  expect(window.location.hash).toBe("");
+  await wait(1000);
+  expect(checks).toHaveLength(1);
+  expect(window.location.hash).toBe("");
+});
+
+// Fails today: useTradeCheck clears the address only once a check has been answered. Drop `.fails` with the fix.
+test("clearing a trade from a link that was never answered removes it from the address too", async () => {
+  await openWithTrade();
+  await checked();
+  const shared = (await readShareHash(window.location.hash))!;
+  await act(async () => root.unmount());
+
+  respond = () => new Response("", { status: 500 });
+  await open(shared);
+  await wait(CHECK_DELAY);
+  await until(() => said() !== "");
+  expect(bar()).toContain(FAILED);
+  await choosePlayer("OKC", CARUSO, false);
+  await choosePlayer("DEN", MURRAY, false);
+  expect(bar()).toContain(EMPTY);
+  expect(window.location.hash).toBe("");
+});
+
+test("a trade opened from a link shows the link's answer and keeps its address, but a reload of one's own does not", async () => {
+  await openWithTrade();
+  await checked();
+  const address = window.location.hash;
+  const shared = (await readShareHash(address))!;
+  const LINK_NOTE = "This trade came from a link";
+  await act(async () => root.unmount());
+
+  await open(shared);
+  await checked();
+  expect(text()).not.toContain(LINK_NOTE);
+  await act(async () => root.unmount());
+
+  window.history.replaceState(null, "", address);
+  await open(shared);
+  await checked();
+  expect(text()).toContain(LINK_NOTE);
+  expect(window.location.hash).toBe(address);
+  expect(window.history.state).toBeNull();
+});
+
+test("the live region holds only settled verdicts and failures", async () => {
+  await openWithTrade();
+  await checked();
+
+  const release = holdAnswers();
+  await type(field<HTMLInputElement>("Trade date"), "2027-01-05");
+  await wait(500);
+  await release[0]!();
+
+  respond = () => Response.json({ detail: "No such date." }, { status: 400 });
+  await type(field<HTMLInputElement>("Trade date"), "2027-01-06");
+  await wait(500);
+  expect(bar()).toContain("Not checked yet");
+
+  respond = () => new Response("", { status: 500 });
+  await type(field<HTMLInputElement>("Trade date"), "2027-01-07");
+  await wait(500);
+
+  respond = answer;
+  await click("Check again");
+  await checked();
+  await choosePlayer("OKC", CARUSO, false);
+  await choosePlayer("DEN", MURRAY, false);
+
+  expect(everSaid.filter(Boolean)).toEqual([RIGHT, RIGHT, `${FAILED}. ${SERVER_ERROR}`, RIGHT]);
+});
+
+test("selecting the verdict moves focus to the headline of the results", async () => {
+  await openWithTrade();
+  await checked();
+  const verdicts = () => [...page.querySelectorAll("button")].filter((b) => b.textContent!.startsWith(RIGHT));
+  await act(async () => verdicts()[0]!.click());
+  expect(document.activeElement).toBe(headlineAbove());
+  expect(headlineAbove().textContent).toBe(RIGHT);
+
+  headlineAbove().blur();
+  await click("Open the deal");
+  await act(async () => verdicts()[1]!.click());
+  expect(page.querySelector("dialog")).toBeNull();
+  expect(document.activeElement).toBe(headlineAbove());
+});
+
+test("a season that did not load is a failure that sends no check until it is loaded again", async () => {
+  const loads = seasonConfig;
+  seasonConfig = () => Promise.reject(new TypeError("Failed to fetch"));
+  await openWithTrade();
+  await wait(1000);
+  expect(bar()).toContain(`${FAILED}The season and teams did not load.`);
+  expect(said()).toBe(`${FAILED}. The season and teams did not load.`);
+  expect(checks).toEqual([]);
+
+  seasonConfig = loads;
+  await click("Check again");
+  await until(() => !text().includes("Loading"));
+  await checked();
+  expectRightVerdict();
+  expect(checks[0]!.request.league_year).toBe(2027);
 });
