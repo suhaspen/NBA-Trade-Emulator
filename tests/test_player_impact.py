@@ -1,0 +1,55 @@
+"""Impact ratings, and pricing contracts in dollars."""
+
+import json
+
+import pandas as pd
+import pytest
+
+from ml import player_impact as pi
+from trade_logic import load_player_pool
+from value_stats import MINIMUM_CONTRACT_IMPACT, worth_mm
+
+
+def test_past_seasons_count_less_and_blank_ones_do_not_count():
+    est = pd.DataFrame(
+        {
+            "nba_id": [1, 1, 2],
+            "season": [2026, 2027, 2027],
+            "mp": [2000.0, 1000.0, 1000.0],
+            "raptor_total": [6.0, 0.0, 0.0],
+        }
+    )
+    out = pi.weighted_impact(est, level=-4.0, decay=0.5, prior=500.0)
+    assert out[1] == pytest.approx((2000 * 0.5 * 6 - 4 * 500) / (1000 + 1000 + 500))
+    assert out[2] == pytest.approx(-4 * 500 / 1500)
+
+
+def test_a_short_hot_streak_stays_out_of_the_top():
+    streak = pd.DataFrame({"nba_id": [1], "season": [2027], "mp": [60.0], "raptor_total": [15.0]})
+    rating = pi.weighted_impact(streak, level=-4.3, decay=pi.DECAY, prior=pi.PRIOR_MINUTES)[0]
+    assert rating < pd.read_csv(pi.IMPACT_CSV)["impact"].nlargest(100).min()
+
+
+def test_production_costs_what_teams_pay_above_the_minimum():
+    impact = pd.Series([4.0, 0.0, MINIMUM_CONTRACT_IMPACT - 1])
+    salary = pd.Series([40.0, 10.0, 2.3])
+    worth = worth_mm(impact, pd.Series([30.0, 30.0, 30.0]), salary)
+    assert worth[2] == pytest.approx(2.3)
+    assert worth.sum() == pytest.approx(salary.sum())
+
+
+def test_every_bundled_player_has_a_rating():
+    ratings = pd.read_csv(pi.IMPACT_CSV)
+    assert ratings["player_id"].is_unique
+    assert set(load_player_pool()["player_id"]) <= set(ratings["player_id"])
+
+
+def test_a_star_on_a_big_salary_beats_a_role_player_on_a_small_one():
+    score = load_player_pool().set_index("player_name")["trade_value_score"]
+    assert score["Shai Gilgeous-Alexander"] > score["Cam Spencer"] + 10
+
+
+def test_published_test_favours_impact():
+    test = json.loads(pi.TEST_JSON.read_text())["test"]
+    for measure in ("player_correlation", "team_correlation"):
+        assert test["impact"][measure] > test["old_score_without_points"][measure]

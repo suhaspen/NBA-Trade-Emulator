@@ -1,0 +1,119 @@
+{
+  "note": "The test compares it with the old performance score on two questions it was not fitted to answer: how players rate the season after, and how strong each team turns out to be when last season's ratings are weighted by this season's minutes. The old score is tested without its points share, because the past-season files have no points.",
+  "validation_trials": [
+    {
+      "decay": 0.0,
+      "prior_minutes": 100.0,
+      "player_correlation": 0.547,
+      "team_correlation": 0.817,
+      "n_players": 1139,
+      "n_teams": 120
+    },
+    {
+      "decay": 0.0,
+      "prior_minutes": 300.0,
+      "player_correlation": 0.551,
+      "team_correlation": 0.821,
+      "n_players": 1139,
+      "n_teams": 120
+    },
+    {
+      "decay": 0.0,
+      "prior_minutes": 600.0,
+      "player_correlation": 0.554,
+      "team_correlation": 0.822,
+      "n_players": 1139,
+      "n_teams": 120
+    },
+    {
+      "decay": 0.3,
+      "prior_minutes": 100.0,
+      "player_correlation": 0.563,
+      "team_correlation": 0.82,
+      "n_players": 1139,
+      "n_teams": 120
+    },
+    {
+      "decay": 0.3,
+      "prior_minutes": 300.0,
+      "player_correlation": 0.565,
+      "team_correlation": 0.824,
+      "n_players": 1139,
+      "n_teams": 120
+    },
+    {
+      "decay": 0.3,
+      "prior_minutes": 600.0,
+      "player_correlation": 0.567,
+      "team_correlation": 0.825,
+      "n_players": 1139,
+      "n_teams": 120
+    },
+    {
+      "decay": 0.5,
+      "prior_minutes": 100.0,
+      "player_correlation": 0.56,
+      "team_correlation": 0.816,
+      "n_players": 1139,
+      "n_teams": 120
+    },
+    {
+      "decay": 0.5,
+      "prior_minutes": 300.0,
+      "player_correlation": 0.561,
+      "team_correlation": 0.819,
+      "n_players": 1139,
+      "n_teams": 120
+    },
+    {
+      "decay": 0.5,
+      "prior_minutes": 600.0,
+      "player_correlation": 0.561,
+      "team_correlation": 0.82,
+      "n_players": 1139,
+      "n_teams": 120
+    },
+    {
+      "decay": 0.7,
+      "prior_minutes": 100.0,
+      "player_correlation": 0.551,
+      "team_correlation": 0.809,
+      "n_players": 1139,
+      "n_teams": 120
+    },
+    {
+      "decay": 0.7,
+      "prior_minutes": 300.0,
+      "player_correlation": 0.552,
+      "team_correlation": 0.811,
+      "n_players": 1139,
+      "n_teams": 120
+    },
+    {
+      "decay": 0.7,
+      "prior_minutes": 600.0,
+      "player_correlation": 0.551,
+      "team_correlation": 0.812,
+      "n_players": 1139,
+      "n_teams": 120
+    }
+  ],
+  "chosen": {
+    "decay": 0.3,
+    "prior_minutes": 600.0
+  },
+  "test": {
+    "old_score_without_points": {
+      "player_correlation": 0.561,
+      "team_correlation": 0.764,
+      "n_players": 1418,
+      "n_teams": 270
+    },
+    "impact": {
+      "player_correlation": 0.606,
+      "team_correlation": 0.802,
+      "n_players": 1418,
+      "n_teams": 270
+    }
+  }
+}
