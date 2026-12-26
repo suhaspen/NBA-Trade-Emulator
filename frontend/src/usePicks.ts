@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { getPicks } from "./api";
-import type { PickSheet } from "./pickTimeline";
+import type { PickSheet } from "./timelinePicks";
 import type { TeamDraft } from "./teamDraft";
 
 const LOADING: PickSheet = { state: "loading" };

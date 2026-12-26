@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import {
   analyzeTrade,
@@ -11,12 +11,13 @@ import {
 import { apronScale } from "./apron";
 import { apronRoomId } from "./capTools";
 import { sentCash, type DealAsset } from "./dealAssets";
-import { assetId } from "./mapAssets";
 import { DealBar, type DealTeam } from "./DealBar";
 import { DealMap, mapItemId } from "./DealMap";
 import { EMPTY_FACE, nextFace, readForm, type Progress } from "./dealState";
+import { actionNames, addFix, planFix, removeFix, stillThere, type AppliedFix, type FixAction } from "./fixes";
+import { assetId } from "./mapAssets";
 import type { WalletCheck } from "./ExceptionWallet";
-import type { PickSheet } from "./pickTimeline";
+import type { PickSheet } from "./timelinePicks";
 import { PickTimeline } from "./PickTimeline";
 import { headline, teamResults } from "./results";
 import { ResultsView } from "./ResultsView";
@@ -31,6 +32,8 @@ import { TradeSettings } from "./TradeSettings";
 import { assumedTeams, capState, stillMatches, waitingFor } from "./tradeState";
 import { usePicks } from "./usePicks";
 import { useTradeCheck } from "./useTradeCheck";
+import { VersionCompare } from "./VersionCompare";
+import { answerFrom, versions, type Version } from "./versions";
 
 /** The API takes at most this many. */
 const MAX_TEAMS = 8;
@@ -45,7 +48,22 @@ const COLUMNS: Record<number, string> = {
   8: "lg:grid-cols-3",
 };
 
-export default function App({ shared, linkError }: { shared: SharedTrade | null; linkError: string }) {
+/** Kept with the address. `own` when this app put the trade there, `version` when it is a saved one, by name. */
+export type AddressState = { own?: true; version?: string } | null;
+
+export default function App({
+  shared,
+  linkError,
+  onOpenVersion,
+  arriving = false,
+}: {
+  shared: SharedTrade | null;
+  linkError: string;
+  /** Starts the app again on a saved version. */
+  onOpenVersion: (version: Version) => void;
+  /** The page was just replaced by opening a version. */
+  arriving?: boolean;
+}) {
   const [leagueYear, setLeagueYear] = useState(shared?.trade.league_year ?? 2025);
   /** The season and the list of teams. Until they are in, a check could be for the wrong season. */
   const [start, setStart] = useState<{ state: "loading" | "ready" | "failed"; try: number }>({ state: "loading", try: 0 });
@@ -73,9 +91,17 @@ export default function App({ shared, linkError }: { shared: SharedTrade | null;
 
   /** Today's answer to the trade exactly as the link has it, even if the form can no longer offer all of it. */
   const [linked, setLinked] = useState<{ now: AnalysisResult | null; error: string }>({ now: null, error: "" });
-  /** The address as it was opened. `own` when this app put the trade there, so that a reload is not taken for a link. */
-  const [opened] = useState(() => ({ hash: window.location.hash, own: window.history.state?.own === true }));
+  /** The address as it was opened. Its state tells a reload or a saved version from a link. */
+  const [opened] = useState(() => ({ hash: window.location.hash, state: window.history.state as AddressState }));
+  const saved = useSyncExternalStore(versions.subscribe, versions.get);
   const reasons = useRef<HTMLHeadingElement>(null);
+  /** What the suggestion buttons added, oldest first. */
+  const [applied, setApplied] = useState<AppliedFix[]>([]);
+  const nextFix = useRef(0);
+  // One that was taken out by hand must not come back if its assets do.
+  useEffect(() => {
+    setApplied((all) => (all.every((f) => stillThere(drafts, f)) ? all : all.filter((f) => stillThere(drafts, f))));
+  }, [drafts]);
 
   useEffect(() => {
     let stale = false;
@@ -153,13 +179,13 @@ export default function App({ shared, linkError }: { shared: SharedTrade | null;
   // Keep the checked trade in the address, so reloading the page or copying the address keeps it too.
   const isEmpty = form.kind === "empty";
   useEffect(() => {
-    const put = (hash: string, own: boolean) =>
-      window.history.replaceState(own ? { own } : null, "", hash || window.location.pathname + window.location.search);
-    if (isEmpty && !linkError) put("", false);
+    const put = (hash: string, state: AddressState) =>
+      window.history.replaceState(state, "", hash || window.location.pathname + window.location.search);
+    if (isEmpty && !linkError) put("", null);
     if (!settled || !done) return;
-    if (isLinked) return put(opened.hash, opened.own);
+    if (isLinked) return put(opened.hash, opened.state);
     let stale = false;
-    void shareHash(done.request, done.result).then((hash) => !stale && put(hash, true));
+    void shareHash(done.request, done.result).then((hash) => !stale && put(hash, { own: true }));
     return () => {
       stale = true;
     };
@@ -229,6 +255,21 @@ export default function App({ shared, linkError }: { shared: SharedTrade | null;
     document.getElementById(mapItemId(id))?.focus();
   };
 
+  const fixNames = (action: FixAction) =>
+    actionNames(action, (id) => picksOf(pickSheets[action.from]).find((p) => p.id === id)?.label);
+  const applyFix = (action: FixAction) => {
+    const names = fixNames(action);
+    const fix = planFix(drafts, action, nextFix.current++, `${action.from} now also sends ${names} to ${action.to}.`);
+    if (!fix) return;
+    change(fix.draftId, (t) => addFix(t, fix));
+    setApplied((all) => [...all, fix]);
+  };
+  const undoFix = (fix: AppliedFix) => {
+    change(fix.draftId, (t) => removeFix(t, fix));
+    setApplied((all) => all.filter((f) => f.id !== fix.id));
+    reasons.current?.focus({ preventScroll: true });
+  };
+
   /** The field is behind "Edit figures", and a small screen may hide the whole form. */
   const enterRoom = (draft: TeamDraft) => {
     flushSync(() => setShownId(draft.id));
@@ -236,6 +277,21 @@ export default function App({ shared, linkError }: { shared: SharedTrade | null;
     field?.closest("details")?.setAttribute("open", "");
     field?.focus();
   };
+
+  // A saved trade always has a date. A blank one in the form means the day of the check.
+  const day = tradeDate || done?.result.trade_rules.trade_date || "";
+  const compareVersions = (
+    <VersionCompare
+      {...saved}
+      inForm={saved.versions.find((v) => stillMatches(v.trade, drafts, leagueYear, day))?.number}
+      now={settled && done ? answerFrom(done.request, done.result) : null}
+      state={settled ? "ready" : progress.kind === "checking" ? "checking" : progress.kind === "empty" ? "empty" : "unanswered"}
+      onSave={(replaces) => versions.save(done!.request, done!.result, replaces)}
+      onOpen={onOpenVersion}
+      onRemove={versions.remove}
+      onRestore={versions.restore}
+    />
+  );
 
   return (
     <div className="min-h-screen">
@@ -257,8 +313,8 @@ export default function App({ shared, linkError }: { shared: SharedTrade | null;
             {linkError}
           </p>
         )}
-        {shared && (!opened.own || (isLinked && linked.now && !sameAsLink)) && (
-          <SeenThen seen={shared.seen} {...linked} same={sameAsLink} changed={!isLinked} />
+        {shared && (!opened.state?.own || (isLinked && linked.now && !sameAsLink)) && (
+          <SeenThen seen={shared.seen} {...linked} same={sameAsLink} changed={!isLinked} version={opened.state?.version} focus={arriving} />
         )}
 
         <section>
@@ -351,6 +407,7 @@ export default function App({ shared, linkError }: { shared: SharedTrade | null;
           />
         )}
 
+        {!done && <div className="mt-12">{compareVersions}</div>}
         {done && (
           <div className="mt-12">
             <ResultsView
@@ -374,7 +431,17 @@ export default function App({ shared, linkError }: { shared: SharedTrade | null;
                   onEnter: draft && (() => enterRoom(draft)),
                 };
               })}
-              share={<SharePanel request={done.request} result={done.result} />}
+              fixes={{
+                names: fixNames,
+                onApply: applyFix,
+                applied: applied.map((f) => ({ id: f.id, text: f.what, onUndo: () => undoFix(f) })),
+              }}
+              share={
+                <>
+                  <SharePanel request={done.request} result={done.result} />
+                  <div className="mt-8">{compareVersions}</div>
+                </>
+              }
             />
           </div>
         )}

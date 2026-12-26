@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { FrozenPick, PickOption } from "./api";
-import { firstName, flagFor, stepienLines, timelineCell, timelineYears, type PickCheck, type PickSheet } from "./pickTimeline";
+import { firstName, flagFor, stepienLines, timelineCell, timelineYears, type PickCheck, type PickSheet } from "./timelinePicks";
 import { emptyTeam, type TeamDraft } from "./teamDraft";
 
 const first = (holder: string, year: number, more: Partial<PickOption> = {}): PickOption => ({
