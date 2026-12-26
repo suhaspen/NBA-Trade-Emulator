@@ -334,8 +334,9 @@ def api_players(
             # null = unknown, so clients cannot mistake a missing contract for $0
             "salary_mm": round(float(r["salary_mm"]), 2) if pd.notna(r["salary_mm"]) else None,
             "age": int(age) if pd.notna(age) else None,
-            # The pool stores an unknown length as 0; a contract's last season counts as 1.
-            "contract_years_remaining": int(years) if pd.notna(years) and years > 0 else None,
+            # The pool stores an unknown length as 0; a contract's last season counts as 1. The length comes
+            # from the same source as the salary, so without one it is unknown too, as in /api/analyze.
+            "contract_years_remaining": int(years) if pd.notna(r["salary_mm"]) and years >= 1 else None,
         }
         for limit in active_restrictions(str(r["player_name"]), today, sheet):
             if limit["kind"] == "signed":

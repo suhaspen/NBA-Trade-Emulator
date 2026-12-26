@@ -187,7 +187,10 @@ export type TradeRules = {
 /** Prefix of one team's fields in the result: team_a, team_b, team_c and so on. */
 export type TeamKey = `team_${string}`;
 
-/** Salary counted against the aprons, $M. null when the apron room, a player's salary or the apron itself is unknown. */
+/**
+ * Salary counted against the aprons, $M, before any trade bonus. null when the apron room, a player's salary or
+ * the apron itself is unknown. When "after" is null, the tier is not certain either, assumed or not.
+ */
 type ApronFields = {
   [K in `${TeamKey}_apron_before_mm` | `${TeamKey}_apron_after_mm`]?: number | null;
 } & {
