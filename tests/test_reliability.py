@@ -16,7 +16,7 @@ from cash_rights import cash_used, load_rights
 from trade_rules import load_restrictions
 from webapp import app
 
-from tests.trade_builder import LEAGUE_YEAR, known_bug, random_trade, real_pool, side, simple_trade, trade
+from tests.trade_builder import LEAGUE_YEAR, random_trade, real_pool, side, simple_trade, trade
 
 
 @pytest.fixture
@@ -148,11 +148,10 @@ def test_missing_sheets_read_as_not_covered(tmp_path):
     assert team_cap_inputs("OKC", LEAGUE_YEAR, folder=tmp_path) is None
     assert cash_used("OKC", LEAGUE_YEAR, folder=tmp_path) is None
     assert load_rights(folder=tmp_path) == {}
-    assert load_restrictions(tmp_path) == {}
+    assert load_restrictions(tmp_path) is None
 
 
-@known_bug("without the restrictions file, no one can veto a trade and nothing says that it was not checked.")
-def test_a_missing_restrictions_file_is_said_to_be_unchecked(client, tmp_path, monkeypatch):
+def test_without_the_restrictions_file_a_trade_is_not_decided(client, tmp_path, monkeypatch):
     pool = real_pool().set_index("player_name")["player_id"]
     body = trade(side("OKC", [int(pool["Kenrich Williams"])]), side("DEN", [int(pool["Kris Dunn"])]))
     with_file = client.post("/api/analyze", json=body).json()["trade_rules"]
@@ -160,4 +159,5 @@ def test_a_missing_restrictions_file_is_said_to_be_unchecked(client, tmp_path, m
 
     monkeypatch.setattr(trade_rules, "load_restrictions", lambda: load_restrictions(tmp_path))
     without = client.post("/api/analyze", json=body).json()["trade_rules"]
-    assert "Player restrictions" in [c["rule"] for c in without["team_a"]]
+    assert without["status"] == "undecided"
+    assert ("Player restrictions", "undecided") in [(c["rule"], c["status"]) for c in without["team_a"]]

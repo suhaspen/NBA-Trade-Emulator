@@ -33,19 +33,12 @@ the same.
 
 ## What the test bank found
 
-A test of right behavior that the app does not have yet is marked as a known bug: `@known_bug` in Python, `test.fails`
-in `formInput.test.ts`, `knownBug` in the browser tests. When the bug is fixed the marked test fails, so the mark and
-the line here have to go with it.
+A test of right behavior that the app does not have yet is marked as a known bug: `test.fails` in
+`formInput.test.ts`, `knownBug` in the browser tests. When the bug is fixed the marked test fails, so the mark and
+the line here have to go with it. In Python, use `pytest.mark.xfail(strict=True)`.
 
 | Known bug | Test |
 |---|---|
-| Without `trade_restrictions.csv`, a trade that needs a player's consent is called allowed, and nothing says that vetoes were not checked. | `test_reliability.py` |
-| A typed name with no Latin letters, such as `李` or `!!!`, picks the first player on the team. | `test_api_bad_input.py` |
-| An unknown tier is read as below the first apron, and nothing says so. | `test_api_bad_input.py` |
-| `match_salary_mm` accepts negative and huge amounts. | `test_api_bad_input.py` |
-| Player search reads its text as a regular expression: `(` gives a 500 and `.` matches everyone. | `test_api_bad_input.py` |
-| `NaN` and infinity give a 500 instead of a reason. | `test_api_bad_input.py` |
-| The list of picks has no limit. | `test_performance.py` |
 | A decimal comma is dropped, so `1,5` in an amount means $15M. | `formInput.test.ts` |
 | The share buttons and cash rows are less than 44px high on a phone. | `browser-tests.mjs` |
 | A pressed button shrinks even with reduced motion. | `browser-tests.mjs` |

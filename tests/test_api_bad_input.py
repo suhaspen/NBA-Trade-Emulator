@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 from webapp import app, get_player_pool
 
-from tests.trade_builder import known_bug, real_pool, roster, side, simple_trade, trade
+from tests.trade_builder import real_pool, roster, side, simple_trade, trade
 
 OKC, DEN = roster("OKC"), roster("DEN")
 
@@ -85,13 +85,11 @@ def test_any_text_can_be_searched(client, q):
     assert client.get("/api/players", params={"q": q}).status_code == 200
 
 
-@known_bug("the search text is read as a regular expression, so these characters crash the request.")
 @pytest.mark.parametrize("q", ["(", "[a", "*", "\\", "+"])
 def test_symbols_can_be_searched(client, q):
     assert client.get("/api/players", params={"q": q}).status_code == 200
 
 
-@known_bug("the search text is read as a regular expression, so a dot matches every name.")
 def test_a_dot_matches_only_names_with_a_dot(client):
     players = client.get("/api/players", params={"q": "."}).json()["players"]
     assert all("." in p["player_name"] for p in players)
@@ -110,7 +108,6 @@ def test_a_name_that_matches_no_one_is_refused(client, query):
     assert_refused(analyze(client, with_okc(players=[{"query": query}])), 400)
 
 
-@known_bug("a name with no Latin letters is cut down to nothing, which matches the first player on the team.")
 @pytest.mark.parametrize("query", ["李", "!!!", "...", "(((", "\x00"])
 def test_a_name_with_no_latin_letters_does_not_pick_someone_else(client, query):
     assert_refused(analyze(client, with_okc(players=[{"query": query}])), 400)
@@ -152,7 +149,6 @@ def test_an_amount_out_of_range_or_not_a_number_is_refused(client, name, value):
     assert_refused(analyze(client, with_okc(**NUMBERS[name](value))), 422)
 
 
-@known_bug("NaN and infinity are refused, but building the refusal fails, so the answer is a 500 with no reason.")
 @pytest.mark.parametrize("name", NUMBERS)
 @pytest.mark.parametrize("value", ["NaN", "Infinity", "-Infinity", "1e400"])
 def test_a_number_that_is_not_finite_is_refused(client, name, value):
@@ -160,7 +156,6 @@ def test_a_number_that_is_not_finite_is_refused(client, name, value):
     assert_refused(analyze(client, text))
 
 
-@known_bug("a matching salary has no limits, so a negative one is used and lowers the other team's incoming salary.")
 @pytest.mark.parametrize("value", [-0.01, -50, 1e9, 1e308])
 def test_a_matching_salary_that_cannot_be_right_is_refused(client, value):
     assert_refused(analyze(client, with_okc(**NUMBERS["match_salary_mm"](value))))
@@ -179,7 +174,6 @@ def test_cash_must_be_above_zero(client, amount):
 # --- Choices ---
 
 
-@known_bug("an unknown tier is quietly read as below the first apron, the most generous one, and no assumption is shown.")
 @pytest.mark.parametrize("tier", ["", "AUTO", "second apron", "third_apron"])
 def test_an_unknown_tier_is_refused(client, tier):
     assert_refused(analyze(client, with_okc(salary_bracket=tier)))

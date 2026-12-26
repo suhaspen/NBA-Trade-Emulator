@@ -16,7 +16,7 @@ from cba_rules import CapException, check_side
 from trade_logic import load_player_pool
 from webapp import app, get_player_pool
 
-from tests.trade_builder import known_bug, real_pool, ring, roster, side, teams, trade
+from tests.trade_builder import real_pool, ring, roster, side, teams, trade
 
 
 @pytest.fixture(scope="module")
@@ -88,6 +88,5 @@ def test_the_hardest_puzzles_of_players_and_exceptions_stop_in_time():
     assert best_of_three(hardest) < 10
 
 
-@known_bug("the list of picks has no limit, unlike players, rights, cash and exceptions, so one request can hold thousands.")
 def test_thousands_of_picks_are_refused(client):
     post(client, trade(side("OKC", roster("OKC")[:1], picks=["2028_2nd"] * 5000), side("DEN", roster("DEN")[:1])), 422)
