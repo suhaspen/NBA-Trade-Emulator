@@ -20,6 +20,14 @@ const ICONS: Record<Status, string> = {
   not_allowed: "M6 6l12 12M18 6L6 18",
 };
 
+export function StatusIcon({ status }: { status: Status }) {
+  return (
+    <svg viewBox="0 0 24 24" className="size-6 shrink-0" fill="none" stroke="currentColor" strokeWidth="3.5" aria-hidden>
+      <path d={ICONS[status]} />
+    </svg>
+  );
+}
+
 /**
  * The answer in one line, on its status color. The color wipes in when the status changes and fades when
  * it only comes back, and stays gray for anything that is not a current verdict.
@@ -61,9 +69,7 @@ export function VerdictLine({ face, onReasons, children }: { face: Face; onReaso
             onClick={onReasons}
             className="flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2 text-left focus-visible:-outline-offset-4 focus-visible:outline-current"
           >
-            <svg viewBox="0 0 24 24" className="size-6 shrink-0" fill="none" stroke="currentColor" strokeWidth="3.5" aria-hidden>
-              <path d={ICONS[face.status]} />
-            </svg>
+            <StatusIcon status={face.status} />
             <span className="min-w-0">
               {face.muted && <span className="sr-only">Before your last change: </span>}
               <Headline text={face.text} />
