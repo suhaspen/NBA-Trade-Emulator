@@ -114,6 +114,8 @@ export type RosterPlayer = {
   no_trade_before?: string;
   /** Has a no-trade clause or another right to refuse a trade */
   can_veto?: boolean;
+  /** Set when the stats are from an earlier season because he has not played in this one */
+  stats_season?: string;
   /** Offline ML 0–100 (PIE regression); optional */
   ml_value_score?: number;
   ml_pie_predicted?: number;

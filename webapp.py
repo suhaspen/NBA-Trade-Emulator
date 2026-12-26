@@ -297,6 +297,8 @@ def api_players(
                 entry["can_veto"] = True
         if r.get("two_way"):
             entry["two_way"] = True
+        if isinstance(r.get("stats_season"), str):
+            entry["stats_season"] = r["stats_season"]
         if "player_id" in r.index and pd.notna(r["player_id"]):
             entry["player_id"] = int(r["player_id"])
         if "ml_value_score" in r.index and pd.notna(r["ml_value_score"]):

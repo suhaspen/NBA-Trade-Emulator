@@ -38,6 +38,7 @@ from ml.aging_model import (
     score,
 )
 from ml.pie_bridge import METRICS_JSON, estimated_history
+from value_stats import absent_players
 
 FORECASTS_CSV = ROOT / "data" / "player_forecasts.csv"
 CHECK_JSON = ROOT / "artifacts" / "current_forecast_check.json"
@@ -122,6 +123,10 @@ def main() -> None:
     by_horizon = {h: forecast(history, inputs, h, prior, model) for h in HORIZONS}
 
     out = inputs[(inputs["season"] == season) & inputs["nba_id"].isin(pool["player_id"])]
+    # Under contract but yet to play this season, so they start from last season.
+    absent = absent_players(pool, ROOT / "data" / "players.csv")["player_id"]
+    waiting = inputs[(inputs["season"] == season - 1) & inputs["nba_id"].isin(absent)]
+    out = pd.concat([out, waiting.assign(age=waiting["age"] + 1, mp=0.0)], ignore_index=True)
     out = out[["nba_id", "player_id", "player_name", "age", "mp"]].rename(columns={"mp": "minutes_this_season"})
     this_season = (out["minutes_this_season"] >= MIN_INPUT_MINUTES) & out["age"].notna()
 

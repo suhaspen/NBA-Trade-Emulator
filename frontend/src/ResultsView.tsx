@@ -148,7 +148,14 @@ export function ResultsView({
                     className={`border-b border-white/[0.04] transition hover:bg-white/[0.02] ${pick ? "text-accent" : ""}`}
                   >
                     <td className="px-3 py-2">{String(p.side)}</td>
-                    <td className="px-3 py-2">{String(p.player_name)}</td>
+                    <td className="px-3 py-2">
+                      {String(p.player_name)}
+                      {p.stats_season ? (
+                        <span className="block text-xs text-amber-300">
+                          Not played this season, uses {String(p.stats_season)} stats
+                        </span>
+                      ) : null}
+                    </td>
                     <td className="px-3 py-2">{p.team != null ? String(p.team) : ""}</td>
                     <td className="px-3 py-2">{fmt(p.age, 1)}</td>
                     <td className="px-3 py-2">
