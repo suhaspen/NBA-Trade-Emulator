@@ -156,9 +156,18 @@ def score(rows: pd.DataFrame, pred: np.ndarray) -> dict[str, float]:
     }
 
 
-def run_horizon(history: pd.DataFrame, prior: dict[str, float], horizon: int) -> dict:
+def run_horizon(
+    history: pd.DataFrame,
+    prior: dict[str, float],
+    horizon: int,
+    inputs: pd.DataFrame | None = None,
+) -> dict:
+    """Fit and test one horizon. ``inputs`` replaces the ratings the model sees, never the
+    ratings it is scored against."""
+    inputs = history if inputs is None else inputs
+
     def usable(prior_minutes: float) -> dict[str, pd.DataFrame]:
-        rows = add_target(build_features(history, prior, prior_minutes), history, horizon)
+        rows = add_target(build_features(inputs, prior, prior_minutes), history, horizon)
         # Same rows for every model, so a row without an age is left out of all of them.
         rows = rows[(rows["target_mp"] >= MIN_MINUTES) & rows["age"].notna()]
         return split(rows)

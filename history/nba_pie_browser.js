@@ -1,6 +1,6 @@
 // Fallback for history/nba_pie.py when NBA.com refuses the script. Read the terms note there.
 // Open https://www.nba.com, paste this into the browser console, and wait about two minutes.
-// It saves pie_seasons.json; then run: python -m history.nba_pie --import-json <that file>
+// Accept the save dialog for pie_seasons.json; then run: python -m history.nba_pie --import-json <that file>
 (async () => {
   const base = {
     "College": "",
