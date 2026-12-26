@@ -19,7 +19,7 @@ const ATL: TeamDraft = {
     hardCap: "first",
     capRoom: "0",
     rosterSize: "14",
-    exceptions: [{ kind: "trade_exception", amount: "4.2", prior_season: true }],
+    exceptions: [{ id: "x", kind: "trade_exception", amount: "4.2", prior_season: true }],
   },
 };
 const CHI: TeamDraft = { ...emptyTeam(1, "CHI"), pickIds: ["CHI_2028_1st"], to: { "pick:CHI_2028_1st": "ATL" } };

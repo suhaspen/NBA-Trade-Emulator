@@ -34,6 +34,7 @@ from dataclasses import dataclass, replace
 
 CUSHION_MM = 0.25
 _EPS = 1e-6
+_USES_ROOM = "This trade uses cap room, which gives up this exception."
 # Fitting players into exceptions is bin packing; stop with an error rather than hang.
 _MAX_DEAD_ENDS = 50_000
 
@@ -231,6 +232,8 @@ class SideCheck:
     routes: tuple[Route, ...] = ()
     # Entered cap room or exceptions this team cannot use, and why.
     notes: tuple[str, ...] = ()
+    # For each exception entered, in order: why this team cannot use it, or None.
+    exception_blocks: tuple[str | None, ...] = ()
 
 
 def get_band(key: str | None) -> SalaryBand:
@@ -270,7 +273,13 @@ def apply_hard_cap(
     room = first_apron_room_mm + (_apron_gap_mm(league_year) if hard_cap == "second" else 0.0)
     if added_mm <= max(room, 0.0) + _EPS:
         return check
-    return replace(check, ok=False, routes=(Route("hard_cap", tuple(range(incoming)), added_mm, max(room, 0.0)),))
+    return replace(
+        check,
+        ok=False,
+        routes=(Route("hard_cap", tuple(range(incoming)), added_mm, max(room, 0.0)),),
+        # The trade fails, so it uses no cap room.
+        exception_blocks=tuple(None if b == _USES_ROOM else b for b in check.exception_blocks),
+    )
 
 
 def make_exception(
@@ -377,10 +386,16 @@ def check_side(
 
     notes: list[str] = []
     usable: list[CapException] = []
+    blocks: list[str | None] = []
     for e in exceptions:
         if below_apron or e.rule == "trade_exception":
             usable.append(e)
+            blocks.append(None)
         else:
+            earlier = e.rule == "prior_trade_exception"
+            blocks.append(
+                f"{'Made in an earlier season, so not' if earlier else 'Not'} available over the first apron."
+            )
             notes.append(f"{RULES[e.rule].name}: not available over the first apron.")
     if cap_room_mm is not None and not below_apron:
         notes.append("Cap room: a team over an apron has none.")
@@ -391,7 +406,12 @@ def check_side(
     needs = [incoming[i] for i in todo]
 
     def result(ok: bool, routes: list[Route], blocked: bool = False) -> SideCheck:
-        return SideCheck(ok, limit, band, blocked, tuple(routes), tuple(dict.fromkeys(notes)))
+        uses_room = any(r.rule == "cap_room" for r in routes)
+        why = [
+            _USES_ROOM if uses_room and e.kind != "room_exception" else b
+            for e, b in zip(exceptions, blocks, strict=True)
+        ]
+        return SideCheck(ok, limit, band, blocked, tuple(routes), tuple(dict.fromkeys(notes)), tuple(why))
 
     def attempt(buckets: list[tuple[str, float]]) -> list[Route] | None:
         """Fit everyone into (rule, capacity) buckets; "match" is outgoing salary."""
