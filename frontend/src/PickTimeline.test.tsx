@@ -3,7 +3,7 @@ import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { PickTimeline } from "./PickTimeline";
-import type { PickCheck } from "./pickTimeline";
+import type { PickCheck } from "./timelinePicks";
 import { emptyTeam, type TeamDraft } from "./teamDraft";
 import { usePicks } from "./usePicks";
 

@@ -13,7 +13,7 @@ import {
   type PickSheet,
   type StepienLine,
   type TimelinePick,
-} from "./pickTimeline";
+} from "./timelinePicks";
 import { dayName } from "./rosterRows";
 import { SendButton } from "./SendButton";
 import { destination, pickKey, type ChangeTeam, type TeamDraft } from "./teamDraft";
