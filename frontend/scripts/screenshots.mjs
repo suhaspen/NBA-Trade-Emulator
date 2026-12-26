@@ -12,6 +12,11 @@ const rows = (page, team) => page.getByRole("list", { name: `${team} players`, i
 const row = (page, team, name) => rows(page, team).filter({ hasText: name });
 const sendButton = (page, team, name) =>
   row(page, team, name).getByRole("button", { name: new RegExp(`^Send( to [A-Z]+)? ?: ${name}$`) });
+const picks = (page) => page.getByRole("region", { name: "Draft picks" });
+/** One draft's picks, for every team. */
+const draft = (page, year) => picks(page).getByRole("region", { name: String(year), exact: true });
+const sendPick = (page, label) =>
+  picks(page).getByRole("button", { name: new RegExp(`^Send( to [A-Z]+)? ?: ${label}$`) }).click();
 const bar = (page) => page.getByRole("region", { name: "The deal" });
 // A fixed day, so that the trade deadline and signing dates never change the answer.
 const TRADE_DATE = "2026-12-26";
@@ -23,6 +28,8 @@ const BLOCKED = { OKC: "Alex Caruso", DEN: "Jamal Murray" };
 const ALLOWED = { OKC: "Aday Mara", DEN: "Kris Dunn" };
 /** Williams can veto a trade. */
 const CONDITIONAL = { OKC: "Kenrich Williams", DEN: "Kris Dunn" };
+/** DEN has no first in 2032, so it can't send this one. */
+const DEN_2031 = "DEN 2031 1st";
 const VETO = CONDITIONAL.OKC;
 
 /** Each state puts the page in place and returns what to bring into view, if the app has not done so. */
@@ -101,6 +108,36 @@ const STATES = {
     const found = await rows(page, "DEN").count();
     if (found !== 1) throw new Error(`Searching DEN for "jokic" leaves ${found} players, not 1.`);
     return box;
+  },
+  async picks(page) {
+    await setUp(page);
+    const cell = (year) => draft(page, year).locator("li").filter({ hasText: /^DEN/ }).first();
+    await expectText(cell(2031), "Own first");
+    await expectText(cell(2032), "No first");
+    await sendPick(page, DEN_2031);
+    await expectText(cell(2031), "Going to OKC");
+    await expectText(cell(2031), "No first left");
+    await expectText(cell(2032), "Breaks the back-to-back rule");
+    await expectText(draft(page, 2031), "DEN would have no first-round pick in 2031 and 2032.");
+    await expectText(draft(page, 2031).locator("li").first(), "DEN first");
+    await expectText(draft(page, 2031), "Coming from DEN");
+    return picks(page).getByRole("heading", { name: "2031" });
+  },
+  async generic(page) {
+    await setUp(page);
+    await picks(page).getByText("Second-rounders and swaps").click();
+    await sendPick(page, "2028 2nd round from OKC");
+    await expectText(picks(page), "1 in the trade");
+    await verdict(page, "");
+    await expectText(picks(page), "The picks OKC sends leave no new back-to-back gap.");
+    return picks(page).getByText("Second-rounders and swaps");
+  },
+  async nopicks(page) {
+    await page.route("**/api/picks?*team=OKC*", (route) => route.fulfill({ status: 500, json: { detail: "Down" } }));
+    await setUp(page);
+    const load = picks(page).getByRole("button", { name: "Load OKC picks" });
+    await load.waitFor();
+    return load;
   },
   async typed(page) {
     await ready(page);
@@ -233,10 +270,14 @@ function toTop(page) {
   return page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
 }
 
-/** Fills in a trade for TRADE_DATE. The app checks it by itself. */
-async function trade(page, players) {
+async function setUp(page) {
   await ready(page);
   await setDate(page);
+}
+
+/** Fills in a trade for TRADE_DATE. The app checks it by itself. */
+async function trade(page, players) {
+  await setUp(page);
   for (const [team, name] of Object.entries(players)) await choose(page, team, name);
   await toTop(page);
 }

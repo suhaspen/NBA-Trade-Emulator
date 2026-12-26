@@ -176,12 +176,13 @@ def _roster_checks(
     return out
 
 
-def _pick_checks(
+def _stepien_findings(
     label: str, sent: list[str], received: list[str], league_year: int, day: date
-) -> list[dict[str, str]]:
+) -> list[dict[str, Any]]:
+    """Each pair of drafts the picks sent may leave without a first. ``years`` is empty if there is no team to check."""
     problems = stepien_problem(label, sent, received, league_year=league_year, today=day)
     if problems is None:
-        return [_check("Back-to-back first-round picks", "unchecked", f"{label} is not an NBA team code.", _STEPIEN_SOURCE)]
+        return [{"status": "unchecked", "years": [], "detail": f"{label} is not an NBA team code."}]
     out = []
     for certain, year in problems:
         years = f"{year} and {year + 1}"
@@ -190,12 +191,11 @@ def _pick_checks(
         else:
             detail = f"{label} may be left without a first-round pick in {years}, which is not allowed. It depends on protections, swaps or a forfeited pick."
         out.append(
-            _check(
-                "Back-to-back first-round picks",
-                "fail" if certain else "undecided",
-                f"{detail} Pick ownership is as of {_day(OWNERSHIP_AS_OF)}.",
-                _STEPIEN_SOURCE,
-            )
+            {
+                "status": "fail" if certain else "undecided",
+                "years": [year, year + 1],
+                "detail": f"{detail} Pick ownership is as of {_day(OWNERSHIP_AS_OF)}.",
+            }
         )
     return out
 
@@ -317,12 +317,16 @@ def check_trade_rules(
     If it sends cash or draft rights: ``cash`` (pairs of $M and receiving label) and ``rights`` (pairs of
     draft year and receiving label). ``over_second_apron`` (after the trade), ``salary_known`` and
     ``hard_cap`` decide whether it may send cash.
+
+    ``stepien`` in the result has, by team key, what the back-to-back first-round pick rule found: the same
+    findings as in that team's checks, with the years. None if the team sends no picks, so the rule was not run.
     """
     day = trade_date or date.today()
     unset = {"cash": [], "rights": [], "over_second_apron": False, "salary_known": True, "hard_cap": None}
     sides = [{**unset, **s} for s in sides]
     sheet = load_restrictions()
     checks: list[list[dict[str, str]]] = []
+    stepien: list[list[dict[str, Any]] | None] = []
     for me in sides:
         label = me["label"]
         others = [s for s in sides if s is not me]
@@ -334,8 +338,11 @@ def check_trade_rules(
             detail = f"The list of who can veto a trade or signed too recently covers {season} only."
             mine.append(_check("Player restrictions", "unchecked", detail, _RULES_SOURCE))
         mine += _roster_checks(label, me["standard_players"], me["players"], got_players, day)
+        gaps = None
         if me["picks"]:
-            mine += _pick_checks(label, [pick_id for pick_id, _ in me["picks"]], got_picks, league_year, day)
+            gaps = _stepien_findings(label, [pick_id for pick_id, _ in me["picks"]], got_picks, league_year, day)
+            mine += [_check("Back-to-back first-round picks", g["status"], g["detail"], _STEPIEN_SOURCE) for g in gaps]
+        stepien.append(gaps)
         got_cash = sum(amount for s in others for amount, to in s["cash"] if to == label)
         mine += _cash_checks(me, got_cash, day)
         mine += _contact_checks(label, sides, day) if len(sides) > 2 else _gives_checks(me, day)
@@ -359,4 +366,5 @@ def check_trade_rules(
         "trade_date": day.isoformat(),
         "general": general,
         **{f"team_{letter}": mine for letter, mine in zip(ascii_lowercase, checks)},
+        "stepien": {f"team_{letter}": gaps for letter, gaps in zip(ascii_lowercase, stepien)},
     }
