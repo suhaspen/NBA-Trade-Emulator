@@ -97,6 +97,20 @@ fields start with its key: `team_a_ok`, `team_b_ok`, `team_c_ok` and so on.
   cash also count, but the app cannot add them, so it says what is missing instead of failing the trade.
 - **Trade value** shows what each team gets minus what it sends (`team_a_net`).
 
+### Sharing a trade
+
+Two buttons above each result:
+
+- **Copy link.** The whole trade is packed into the link after `#`, so nothing is stored on a server and the
+  server never sees it. Opening the link fills in the form, runs the analysis again and compares the answer
+  with the one from the day the link was made. A blank trade date becomes that day's date. The link opens only
+  where the app is running: a `localhost` link works on one computer until the app is hosted.
+- **Save as page.** One HTML file with the verdict, the rules behind it, salaries and trade value. It opens in any
+  browser without the app. Player statistics are left out, because NBA.com limits how they may be republished.
+
+The recorded answer is part of the link, so someone could edit it. The app always works the answer out again.
+The format is in `frontend/src/share.ts`; it starts with a version number, so change that if old links would break.
+
 ### Value stats
 
 The bundled data comes from NBA.com, which does not publish BPM, VORP or win shares.
@@ -530,7 +544,9 @@ uvicorn webapp:app --host 127.0.0.1 --port 8000   # http://127.0.0.1:8000
 pytest tests/ -q
 ```
 
-They cover salary-matching limits for each apron tier, cap room and exceptions, pick ownership, expiry and
+Links and saved pages have their own tests: `cd frontend && npm test`.
+
+The Python tests cover salary-matching limits for each apron tier, cap room and exceptions, pick ownership, expiry and
 decay, season rollover, player resolution including duplicate names and Unicode fallback,
 HTTP 400 paths, the ML CSV merge, and a full offline training run against
 `tests/fixtures/ml_training_tiny.csv` with schema assertions on the baselines, the
@@ -586,7 +602,7 @@ from a test failure.
 | Job | What it does |
 |---|---|
 | `backend` | Python 3.12, pip cache, `pytest tests/ -q`. |
-| `frontend` | Node 20, npm cache, `npm ci` and `npm run build`. |
+| `frontend` | Node 20, npm cache, `npm ci`, `npm run build` and `npm test`. |
 | `docker` | Builds the image via `docker/build-push-action` with buildx and GitHub Actions layer cache, starts the container, polls `/api/health` for up to 30s, then asserts `GET /` and `POST /api/analyze` both return 200 and that the analyze body is well formed. Container logs are printed on both success and failure. |
 
 The Docker smoke test reads two teams and two player IDs from the running API rather than
