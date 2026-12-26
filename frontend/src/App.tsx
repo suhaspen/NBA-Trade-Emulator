@@ -13,6 +13,7 @@ import { apronRoomId } from "./capTools";
 import { sentCash, type DealAsset } from "./dealAssets";
 import { DealBar, type DealTeam } from "./DealBar";
 import { EMPTY_FACE, nextFace, readForm, type Progress } from "./dealState";
+import { actionNames, addFix, planFix, removeFix, stillThere, type AppliedFix, type FixAction } from "./fixes";
 import type { WalletCheck } from "./ExceptionWallet";
 import type { PickSheet } from "./pickTimeline";
 import { PickTimeline } from "./PickTimeline";
@@ -89,6 +90,13 @@ export default function App({
   const [opened] = useState(() => ({ hash: window.location.hash, state: window.history.state as AddressState }));
   const saved = useSyncExternalStore(versions.subscribe, versions.get);
   const reasons = useRef<HTMLHeadingElement>(null);
+  /** What the suggestion buttons added, oldest first. */
+  const [applied, setApplied] = useState<AppliedFix[]>([]);
+  const nextFix = useRef(0);
+  // One that was taken out by hand must not come back if its assets do.
+  useEffect(() => {
+    setApplied((all) => (all.every((f) => stillThere(drafts, f)) ? all : all.filter((f) => stillThere(drafts, f))));
+  }, [drafts]);
 
   useEffect(() => {
     let stale = false;
@@ -231,6 +239,21 @@ export default function App({
     reasons.current?.focus({ preventScroll: true });
   };
 
+  const fixNames = (action: FixAction) =>
+    actionNames(action, (id) => picksOf(pickSheets[action.from]).find((p) => p.id === id)?.label);
+  const applyFix = (action: FixAction) => {
+    const names = fixNames(action);
+    const fix = planFix(drafts, action, nextFix.current++, `${action.from} now also sends ${names} to ${action.to}.`);
+    if (!fix) return;
+    change(fix.draftId, (t) => addFix(t, fix));
+    setApplied((all) => [...all, fix]);
+  };
+  const undoFix = (fix: AppliedFix) => {
+    change(fix.draftId, (t) => removeFix(t, fix));
+    setApplied((all) => all.filter((f) => f.id !== fix.id));
+    reasons.current?.focus({ preventScroll: true });
+  };
+
   /** The field is behind "Edit figures", and a small screen may hide the whole form. */
   const enterRoom = (draft: TeamDraft) => {
     flushSync(() => setShownId(draft.id));
@@ -370,6 +393,11 @@ export default function App({
                   onEnter: draft && (() => enterRoom(draft)),
                 };
               })}
+              fixes={{
+                names: fixNames,
+                onApply: applyFix,
+                applied: applied.map((f) => ({ id: f.id, text: f.what, onUndo: () => undoFix(f) })),
+              }}
               share={
                 <>
                   <SharePanel request={done.request} result={done.result} />
