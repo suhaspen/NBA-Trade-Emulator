@@ -1,0 +1,109 @@
+{
+  "target": "raptor_total, points per 100 possessions above average",
+  "n_train": 5457,
+  "n_val": 1408,
+  "n_test": 1790,
+  "chosen": {
+    "features": "pie_and_ratings",
+    "model": "ridge",
+    "val_mae": 1.2468
+  },
+  "validation_trials": [
+    {
+      "features": "pie_only",
+      "model": "ridge",
+      "val_mae": 1.7353
+    },
+    {
+      "features": "pie_only",
+      "model": "boosting",
+      "val_mae": 1.7283
+    },
+    {
+      "features": "pie_and_ratings",
+      "model": "ridge",
+      "val_mae": 1.2468
+    },
+    {
+      "features": "pie_and_ratings",
+      "model": "boosting",
+      "val_mae": 1.2597
+    }
+  ],
+  "test": {
+    "league_average": {
+      "mae": 2.2586,
+      "bias": -0.0356,
+      "r2": -0.0001
+    },
+    "straight_line_on_pie": {
+      "mae": 1.7175,
+      "bias": -0.0478,
+      "r2": 0.4569
+    },
+    "model": {
+      "mae": 1.2584,
+      "bias": -0.1442,
+      "r2": 0.7001
+    }
+  },
+  "forecast_test": [
+    {
+      "horizon_seasons": 1,
+      "n_test": 1427,
+      "from_real_ratings": {
+        "mae": 1.5458,
+        "bias": -0.1023,
+        "r2": 0.5368
+      },
+      "from_estimated_ratings": {
+        "mae": 1.7563,
+        "bias": -0.2412,
+        "r2": 0.4218
+      },
+      "three_season_average_of_estimates": {
+        "mae": 1.7992,
+        "bias": -0.2591,
+        "r2": 0.3843
+      }
+    },
+    {
+      "horizon_seasons": 2,
+      "n_test": 1215,
+      "from_real_ratings": {
+        "mae": 1.6444,
+        "bias": -0.1138,
+        "r2": 0.4761
+      },
+      "from_estimated_ratings": {
+        "mae": 1.7917,
+        "bias": -0.2646,
+        "r2": 0.3793
+      },
+      "three_season_average_of_estimates": {
+        "mae": 1.8975,
+        "bias": -0.2645,
+        "r2": 0.3052
+      }
+    },
+    {
+      "horizon_seasons": 3,
+      "n_test": 1050,
+      "from_real_ratings": {
+        "mae": 1.708,
+        "bias": -0.1631,
+        "r2": 0.4545
+      },
+      "from_estimated_ratings": {
+        "mae": 1.8683,
+        "bias": -0.3261,
+        "r2": 0.3547
+      },
+      "three_season_average_of_estimates": {
+        "mae": 2.0131,
+        "bias": -0.3142,
+        "r2": 0.2406
+      }
+    }
+  ]
+}

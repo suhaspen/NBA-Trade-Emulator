@@ -1,0 +1,81 @@
+{
+  "note": "These seasons were not used for fitting. The answers are estimates themselves, so this shows whether the model still works lately, not its true error.",
+  "chosen": {
+    "model": "ridge",
+    "prior_minutes": 1000
+  },
+  "players": 500,
+  "with_forecast": 344,
+  "seasons": [
+    {
+      "season": 2023,
+      "n": 288,
+      "model": {
+        "mae": 1.0994,
+        "bias": 0.0825,
+        "r2": 0.6325
+      },
+      "same_as_last_season": {
+        "mae": 1.2544,
+        "bias": 0.0363,
+        "r2": 0.5323
+      }
+    },
+    {
+      "season": 2024,
+      "n": 293,
+      "model": {
+        "mae": 1.1852,
+        "bias": 0.0923,
+        "r2": 0.6105
+      },
+      "same_as_last_season": {
+        "mae": 1.3043,
+        "bias": -0.0496,
+        "r2": 0.5193
+      }
+    },
+    {
+      "season": 2025,
+      "n": 288,
+      "model": {
+        "mae": 1.1389,
+        "bias": -0.0943,
+        "r2": 0.6134
+      },
+      "same_as_last_season": {
+        "mae": 1.3086,
+        "bias": -0.2394,
+        "r2": 0.5083
+      }
+    },
+    {
+      "season": 2026,
+      "n": 289,
+      "model": {
+        "mae": 1.3215,
+        "bias": -0.0979,
+        "r2": 0.5646
+      },
+      "same_as_last_season": {
+        "mae": 1.5116,
+        "bias": -0.2115,
+        "r2": 0.4374
+      }
+    },
+    {
+      "season": 2027,
+      "n": 177,
+      "model": {
+        "mae": 1.5417,
+        "bias": 0.0858,
+        "r2": 0.4758
+      },
+      "same_as_last_season": {
+        "mae": 1.5716,
+        "bias": 0.1467,
+        "r2": 0.4528
+      }
+    }
+  ]
+}
