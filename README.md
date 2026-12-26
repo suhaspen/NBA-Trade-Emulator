@@ -93,6 +93,8 @@ All of these are additions. A value that is not known is `null`, never 0 or a gu
 | `/api/analyze` | `team_a_apron_before_mm`, `team_a_apron_after_mm` in `salary` | No `first_apron_room_mm` was sent, or no published apron. After: also when a salary is unknown |
 | `/api/analyze` | `team_a_tier_assumed`: true if the tier was `auto` with no apron room to work from | |
 | `/api/analyze` | `exception_id` on each salary rule | It used no exception, or the exception was sent without its `id` |
+| `/api/analyze` | `stepien` in `trade_rules`, by team: the `years`, `status` and `detail` of each pair of drafts its picks may leave without a first; `[]` if none | `null`: the team sends no picks, so the rule was not run |
+| `/api/picks` | `drafts`: the drafts whose firsts are tracked for the team; `as_of`: the day ownership was checked | `drafts` is empty: ownership is not on file, which does not mean the team has no first |
 | `/api/picks` | `year`, `round`, `original_teams`, `holder`, `status`, `status_reason` | Generic picks have no holder or original team; swaps have no round |
 
 - The apron figures come from the calculation that sets the tier, so they leave out trade bonuses.
@@ -310,6 +312,11 @@ can hold up a trade: a veto, a recent signing or a salary that is not on file. S
 sorts by salary, trade value or name. "Send to DEN" puts a player in the trade; with three or more teams, "Send" opens
 a menu of them. He keeps his place in the list, marked "Going to DEN" with "Undo". Boxes for consent and for a two-year
 minimum contract appear under him when they apply. "Can't find a player?" takes typed names.
+
+**Draft pick timeline.** Under the rosters, each team is a row and each draft a column; on a phone the picks are grouped by
+year. A pick with conditions has a dashed outline and says why. A draft with no first left is outlined, and once a team sends
+a pick, its row shows what the API found on the back-to-back (Stepien) rule. Second-rounders and swaps are in a list marked
+"Generic", because the app does not track who holds them.
 
 **Live check.** The app checks the trade 150 ms after the last change and shows the verdict in a bar at the bottom of
 the page. A new change cancels any older check. The last verdict turns gray while it is out of date.

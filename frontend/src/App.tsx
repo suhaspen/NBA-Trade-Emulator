@@ -12,6 +12,8 @@ import { apronRoomId } from "./CapToolsInput";
 import { sentCash, type DealAsset } from "./dealAssets";
 import { DealBar, type DealTeam } from "./DealBar";
 import { EMPTY_FACE, nextFace, readForm, type Progress } from "./dealState";
+import type { PickSheet } from "./pickTimeline";
+import { PickTimeline } from "./PickTimeline";
 import { headline, teamResults } from "./results";
 import { ResultsView } from "./ResultsView";
 import { draftsFrom, shareHash, type SharedTrade } from "./share";
@@ -23,6 +25,7 @@ import { TeamSwitcher } from "./TeamSwitcher";
 import { currentTheme, setTheme } from "./theme";
 import { TradeSettings } from "./TradeSettings";
 import { assumedTeams, capState, stillMatches, waitingFor } from "./tradeState";
+import { usePicks } from "./usePicks";
 import { useTradeCheck } from "./useTradeCheck";
 
 /** The API takes at most this many. */
@@ -110,6 +113,8 @@ export default function App({ shared, linkError }: { shared: SharedTrade | null;
 
   const change = (id: number, c: Partial<TeamDraft> | ((t: TeamDraft) => Partial<TeamDraft>)) =>
     setDrafts((ds) => ds.map((d) => (d.id === id ? { ...d, ...(typeof c === "function" ? c(d) : c) } : d)));
+
+  const { sheets: pickSheets, reload: reloadPicks } = usePicks(drafts, leagueYear, change);
 
   const addTeam = () => {
     const code = unused[0];
@@ -259,6 +264,7 @@ export default function App({ shared, linkError }: { shared: SharedTrade | null;
                 colors={colors}
                 value={d}
                 shown={d.id === shown.id}
+                picks={picksOf(pickSheets[d.label])}
                 onChange={(c) => change(d.id, c)}
                 onAssets={(assets) => setSent((all) => ({ ...all, [d.id]: assets }))}
                 onTeam={(code) => {
@@ -275,6 +281,18 @@ export default function App({ shared, linkError }: { shared: SharedTrade | null;
             ))}
           </div>
         </section>
+
+        <PickTimeline
+          drafts={drafts}
+          sheets={pickSheets}
+          colors={colors}
+          check={{
+            state: settled ? "current" : progress.kind !== "checking" ? "none" : slow ? "checking" : "old",
+            findings: Object.fromEntries(done?.result.teams.map((t) => [t.label, done.result.trade_rules.stepien?.[t.key]]) ?? []),
+          }}
+          change={change}
+          onReload={reloadPicks}
+        />
 
         {done && (
           <div className="mt-12">
@@ -316,6 +334,8 @@ export default function App({ shared, linkError }: { shared: SharedTrade | null;
     </div>
   );
 }
+
+const picksOf = (sheet?: PickSheet) => (sheet?.state === "ready" ? sheet.picks : []);
 
 function listed(names: string[]): string {
   return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
