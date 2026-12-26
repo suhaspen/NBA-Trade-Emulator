@@ -29,7 +29,7 @@ from cba_rules import (
     tier_after,
 )
 from picks import OWNERSHIP_AS_OF, normalize_team, resolve_pick, suggest_picks
-from trade_rules import check_trade_rules
+from trade_rules import _day, check_trade_rules
 from trade_salary import BONUS_SOURCE, is_one_year_minimum, load_terms, trade_bonus_mm
 from value_stats import (
     MINIMUM_SALARY_MM,
@@ -578,26 +578,43 @@ def _added_mm(sent: list[dict[str, Any]], received: list[dict[str, Any]], with_b
     return got - gone + bonuses
 
 
-def _exception_ids(
-    check: SideCheck, exceptions: list[CapException], specs: list[dict[str, Any]]
-) -> list[str | None]:
+def _exceptions_used(check: SideCheck, exceptions: list[CapException]) -> list[int | None]:
     """
-    For each route, the id the caller gave the exception it used; None without one.
+    For each route, the position of the exception it used; None if it used none.
 
     A route's limit is its exception's amount, plus the cushion a trade exception gets below the
     first apron. Equal exceptions are used in the order given.
     """
-    left = list(zip(exceptions, specs, strict=True))
+    left = list(enumerate(exceptions))
 
-    def used(route: Route) -> str | None:
-        for i, (e, spec) in enumerate(left):
+    def used(route: Route) -> int | None:
+        for i, (position, e) in enumerate(left):
             cushion = CUSHION_MM if e.kind == "trade_exception" and check.band.expanded else 0.0
             if e.rule == route.rule and route.limit_mm == e.amount_mm + cushion:
                 del left[i]
-                return spec.get("id")
+                return position
         return None
 
     return [used(route) for route in check.routes]
+
+
+def _exception_state(spec: dict[str, Any], day: date, decided: bool, used: bool, block: str | None) -> dict[str, Any]:
+    """Whether the trade uses an exception the caller sent, could use it, or cannot and why."""
+    if _expired(spec, day):
+        state, reason = "blocked", f"Expires {_day(spec['expires'])}, before the trade on {_day(day)}."
+    elif not decided:
+        # The tier and the routes are not certain either.
+        state, reason = None, "Not decided, because a salary is not on file."
+    elif block:
+        state, reason = "blocked", block
+    else:
+        state, reason = "used" if used else "available", None
+    return {"id": spec.get("id"), "kind": spec["kind"], "state": state, "reason": reason}
+
+
+def _expired(spec: dict[str, Any], day: date) -> bool:
+    """An exception can still be used on the day it expires."""
+    return spec.get("expires") is not None and spec["expires"] < day
 
 
 def _check_team(
@@ -605,27 +622,31 @@ def _check_team(
     sent: list[dict[str, Any]],
     received: list[dict[str, Any]],
     league_year: int,
+    day: date,
     with_bonuses: bool = False,
-) -> tuple[SideCheck, list[dict[str, Any]]]:
+) -> tuple[SideCheck, list[dict[str, Any]], list[dict[str, Any]]]:
     """
-    Run the salary rules for one team, and describe each rule its verdict rests on.
+    Run the salary rules for one team on ``day``. Describe each rule its verdict rests on, and
+    the state of each exception sent.
 
     Players whose salary is unknown are left out, so the caller must treat the result as undecided.
     ``with_bonuses`` adds the trade bonuses of the players coming in.
     """
+    decided = not _unknown_salary_names(sent + received)
     sent = [r for r in sent if r["aggregation_salary_mm"] is not None]
     received = [r for r in received if r["aggregation_salary_mm"] is not None]
     specs = side.get("exceptions") or []
     exceptions = [
         make_exception(e["kind"], e.get("amount_mm"), league_year, bool(e.get("prior_season"))) for e in specs
     ]
+    live = [i for i, e in enumerate(specs) if not _expired(e, day)]
     check = check_side(
         [float(r["aggregation_salary_mm"]) for r in sent],
         [r["incoming_salary_mm"] + (r["trade_bonus_mm"] if with_bonuses else 0.0) for r in received],
         side.get("salary_bracket"),
         league_year,
         cap_room_mm=side.get("cap_room_mm"),
-        exceptions=exceptions,
+        exceptions=[exceptions[i] for i in live],
         minimum={i for i, r in enumerate(received) if r["minimum_contract"]},
     )
     if side.get("hard_cap") and side.get("first_apron_room_mm") is not None:
@@ -633,8 +654,12 @@ def _check_team(
         check = apply_hard_cap(
             check, len(received), added_mm, side["first_apron_room_mm"], side["hard_cap"], league_year
         )
+    # Positions in specs, which still has the expired ones.
+    used = [None if i is None else live[i] for i in _exceptions_used(check, [exceptions[i] for i in live])]
+    blocks = dict(zip(live, check.exception_blocks, strict=True))
+    states = [_exception_state(e, day, decided, i in used, blocks.get(i)) for i, e in enumerate(specs)]
     rules = []
-    for route, exception_id in zip(check.routes, _exception_ids(check, exceptions, specs), strict=True):
+    for route, position in zip(check.routes, used, strict=True):
         rule = RULES[route.rule]
         rules.append(
             {
@@ -646,10 +671,10 @@ def _check_team(
                 "players": [str(received[i]["player_name"]) for i in route.players],
                 "salary_mm": round(route.salary_mm, 3),
                 "limit_mm": None if route.limit_mm is None else round(route.limit_mm, 3),
-                "exception_id": exception_id,
+                "exception_id": None if position is None else specs[position].get("id"),
             }
         )
-    return check, rules
+    return check, rules, states
 
 
 def _rule_side(
@@ -699,6 +724,7 @@ class _Side:
     check: SideCheck | None = None
     ok: bool | None = None
     rules: list[dict[str, Any]] = field(default_factory=list)
+    exceptions: list[dict[str, Any]] = field(default_factory=list)
     tier_note: str | None = None
     tier_assumed: bool = False
     # Salary counted against the aprons. None when not known.
@@ -864,7 +890,7 @@ def _add_extras(sides: list[_Side]) -> None:
             to.got_extras.append(row)
 
 
-def _bonus_check(side: _Side, league_year: int) -> dict[str, str] | None:
+def _bonus_check(side: _Side, league_year: int, day: date) -> dict[str, str] | None:
     """A condition if the team can match salary only when trade bonuses are given up."""
     paid = [r for r in side.got_players if r["trade_bonus_mm"] >= 0.005]
     if not paid or _unknown_salary_names(side.players + side.got_players):
@@ -873,7 +899,7 @@ def _bonus_check(side: _Side, league_year: int) -> dict[str, str] | None:
     def fits(with_bonuses: bool) -> bool:
         added = _added_mm(side.players, side.got_players, with_bonuses)
         spec = {**side.spec, "salary_bracket": _tier(side.spec, added, league_year)[0]}
-        return _check_team(spec, side.players, side.got_players, league_year, with_bonuses)[0].ok
+        return _check_team(spec, side.players, side.got_players, league_year, day, with_bonuses)[0].ok
 
     if fits(True) or not fits(False):
         return None
@@ -887,15 +913,17 @@ def _bonus_check(side: _Side, league_year: int) -> dict[str, str] | None:
     }
 
 
-def _check_salaries(sides: list[_Side], league_year: int) -> bool | None:
+def _check_salaries(sides: list[_Side], league_year: int, day: date) -> bool | None:
     """Run every team's salary rules. None if any team is undecided and none fails."""
     for side in sides:
         added = _added_mm(side.players, side.got_players)
         bracket, side.tier_note, side.tier_assumed = _tier(side.spec, added, league_year)
         side.apron_before_mm = _apron_salary_mm(side.spec, 0.0, league_year)
-        side.bonus_check = _bonus_check(side, league_year)
+        side.bonus_check = _bonus_check(side, league_year, day)
         side.spec = {**side.spec, "salary_bracket": bracket}
-        side.check, side.rules = _check_team(side.spec, side.players, side.got_players, league_year)
+        side.check, side.rules, side.exceptions = _check_team(
+            side.spec, side.players, side.got_players, league_year, day
+        )
         side.ok = side.check.ok
         side.apron_after_mm = _apron_salary_mm(side.spec, added, league_year)
         if _unknown_salary_names(side.players + side.got_players):
@@ -1116,6 +1144,7 @@ def _salary_fields(side: _Side) -> dict[str, Any]:
         f"{k}_tier_assumed": side.tier_assumed,
         f"{k}_ok": side.ok,
         f"{k}_rules": side.rules,
+        f"{k}_exceptions": side.exceptions,
         f"{k}_notes": [*filter(None, [side.tier_note]), *side.check.notes],
     }
 
@@ -1147,7 +1176,8 @@ def analyze_trade(
     more_teams: Sequence[dict[str, Any]] = (),
 ) -> dict[str, Any]:
     """
-    ``trade_date`` (today if omitted) decides which signing, consent and deadline rules apply.
+    ``trade_date`` (today if omitted) decides which signing, consent and deadline rules apply, and
+    which exceptions have expired.
     ``more_teams`` holds the third team onward. The result names teams team_a, team_b, team_c and
     so on, and lists them under ``teams``.
 
@@ -1157,17 +1187,19 @@ def analyze_trade(
     who can veto it), picks (pick ids, or dicts with id and to?), cash (amount_mm, to?),
     draft_rights (id from cash_rights.py, to?), standard_players? (roster size
     before the trade), first_apron_room_mm? and hard_cap? (first|second), cap_room_mm? (all before
-    the trade), exceptions? (kind, amount_mm?, prior_season?, id?).
+    the trade), exceptions? (kind, amount_mm?, prior_season?, id?,
+    expires? as a date).
 
     ``to`` is the label of the team that gets the asset. It is required with three or more teams.
     """
     teams = [team_a, team_b, *more_teams]
     ly = int(league_year or next((t["league_year"] for t in teams if t.get("league_year")), 2025))
+    day = trade_date or date.today()
     # A trade set in the future cannot use picks from drafts held before it.
     pick_day = trade_date if trade_date and trade_date > date.today() else None
 
     sides = _build_sides(teams)
-    _add_players(sides, pool, ly, trade_date or date.today())
+    _add_players(sides, pool, ly, day)
     _add_picks(sides, ly, pick_day)
     _add_extras(sides)
     if len(sides) > 2:
@@ -1175,7 +1207,7 @@ def analyze_trade(
             if not (s.players or s.picks or s.extras or s.got_players or s.got_picks or s.got_extras):
                 raise ValueError(f"{s.label} neither sends nor gets anything. Add an asset or remove the team.")
 
-    trade_legal = _check_salaries(sides, ly)
+    trade_legal = _check_salaries(sides, ly, day)
     trade_rules = check_trade_rules(
         [
             {
