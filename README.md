@@ -8,7 +8,7 @@ Educational only. The salary rules are a simplified version of the CBA, and the 
 is a within-season regression, not a forecasting system. See [Limitations](#limitations).
 
 - **Backend:** FastAPI + Pydantic, pandas, 10 routes, CSV player pool with an mtime-keyed cache.
-- **Frontend:** React 18, TypeScript, Vite, Tailwind, Chart.js.
+- **Frontend:** React 18, TypeScript, Vite, Tailwind. Light by default, with a dark theme.
 - **ML:** scikit-learn, trained offline; the API does no inference per request.
 
 ## Project layout

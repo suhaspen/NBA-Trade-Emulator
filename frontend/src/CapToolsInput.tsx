@@ -70,7 +70,7 @@ export function CapToolsInput({
   leagueYear: number;
 }) {
   const field =
-    "rounded-xl border border-line bg-elevated px-3 py-2 text-sm text-ink shadow-inset outline-none ring-accent/15 transition focus:border-accent/35 focus:ring-2";
+    "rounded-md border border-line bg-field px-3 py-2 text-sm text-ink outline-none ring-accent/15 transition focus:border-accent/35 focus:ring-2";
   const seasonAmount = (kind: string) => {
     const amount = types.find((t) => t.id === kind)?.season_amounts_mm[String(leagueYear)];
     return amount != null ? String(amount) : "";
@@ -89,7 +89,7 @@ export function CapToolsInput({
           </a>{" "}
           ({value.sheet.credit?.license}), as of {value.sheet.as_of}. Edit anything that has changed.
           {(value.sheet.doubts ?? []).map((d) => (
-            <span key={d} className="mt-1 block text-amber-300">
+            <span key={d} className="mt-1 block text-wait">
               Check: {d}.
             </span>
           ))}
@@ -107,7 +107,7 @@ export function CapToolsInput({
           value={value.apronRoom}
           onChange={(e) => onChange({ ...value, apronRoom: e.target.value })}
           placeholder="unknown"
-          className={`${field} w-24 font-mono`}
+          className={`${field} w-24`}
         />
       </label>
       <label className="mt-2 flex items-center gap-3 text-sm text-ink2">
@@ -129,7 +129,7 @@ export function CapToolsInput({
           value={value.capRoom}
           onChange={(e) => onChange({ ...value, capRoom: e.target.value })}
           placeholder="none"
-          className={`${field} w-24 font-mono`}
+          className={`${field} w-24`}
         />
       </label>
       <label className="mt-2 flex items-center gap-3 text-sm text-ink2">
@@ -139,7 +139,7 @@ export function CapToolsInput({
           value={value.rosterSize}
           onChange={(e) => onChange({ ...value, rosterSize: e.target.value })}
           placeholder="unknown"
-          className={`${field} w-24 font-mono`}
+          className={`${field} w-24`}
         />
       </label>
       {value.exceptions.map((e, i) => (
@@ -164,7 +164,7 @@ export function CapToolsInput({
             value={e.amount}
             onChange={(ev) => setRow(i, { amount: ev.target.value })}
             placeholder="$M left"
-            className={`${field} w-24 font-mono`}
+            className={`${field} w-24`}
           />
           <button
             type="button"

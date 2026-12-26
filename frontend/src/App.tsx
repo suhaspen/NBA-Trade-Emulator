@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import {
   analyzeTrade,
   getBrackets,
-  getMlMetrics,
   getSeasonConfig,
   getTeams,
   reloadPool,
@@ -12,6 +11,8 @@ import {
 import { ResultsView } from "./ResultsView";
 import { draftsFrom, shareHash, type LinkedTrade, type Seen, type SharedTrade, type TradeRequest } from "./share";
 import { SeenThen, SharePanel } from "./SharePanel";
+import { currentTheme, setTheme } from "./theme";
+import { teamColors } from "./teamColors";
 import { emptyTeam, teamBody, TeamPanel, type TeamDraft } from "./TeamPanel";
 
 /** The API takes at most this many. */
@@ -37,14 +38,8 @@ export default function App({ shared, linkError }: { shared: SharedTrade | null;
   const [error, setError] = useState(linkError);
   /** The last analysis, with the request it answers: the form may have changed since. */
   const [done, setDone] = useState<{ request: TradeRequest | LinkedTrade; result: AnalysisResult } | null>(null);
+  const results = useRef<HTMLDivElement>(null);
   const [seen, setSeen] = useState<Seen | null>(shared?.seen ?? null);
-  const [mlMetricsAvailable, setMlMetricsAvailable] = useState(false);
-
-  useEffect(() => {
-    getMlMetrics()
-      .then((m) => setMlMetricsAvailable(m.available === true))
-      .catch(() => setMlMetricsAvailable(false));
-  }, []);
 
   useEffect(() => {
     getSeasonConfig()
@@ -95,7 +90,13 @@ export default function App({ shared, linkError }: { shared: SharedTrade | null;
     };
   }, [shared]);
 
+  // The form is long, so bring the answer into view. A shared link has its own note to read first.
+  useEffect(() => {
+    if (done && !seen) results.current?.scrollIntoView();
+  }, [done]);
+
   const labels = drafts.map((d) => d.label);
+  const colors = teamColors(labels);
   const unused = teams.filter((t) => !labels.includes(t));
 
   const change = (id: number, c: Partial<TeamDraft> | ((t: TeamDraft) => Partial<TeamDraft>)) =>
@@ -162,64 +163,27 @@ export default function App({ shared, linkError }: { shared: SharedTrade | null;
   };
 
   return (
-    <div className="min-h-screen bg-app-gradient">
-      <header className="relative overflow-hidden border-b border-white/[0.07] bg-gradient-to-b from-surface via-[#0c0e14] to-canvas">
-        <div
-          className="pointer-events-none absolute inset-0 bg-hero-shine opacity-90"
-          aria-hidden
-        />
-        <div className="pointer-events-none absolute inset-0 bg-[url('data:image/svg+xml,%3Csvg width=\'72\' height=\'72\' viewBox=\'0 0 72 72\' xmlns=\'http://www.w3.org/2000/svg\'%3E%3Cg fill=\'none\' fill-rule=\'evenodd\'%3E%3Cg fill=\'%23ffffff\' fill-opacity=\'0.025\'%3E%3Cpath d=\'M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z\'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E')]" />
-        <div className="relative mx-auto max-w-6xl px-4 py-12 sm:px-6">
-          <div className="flex flex-wrap items-start justify-between gap-8">
-            <div className="max-w-xl">
-              <div className="flex items-center gap-3">
-                <span className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/10 bg-gradient-to-br from-accent/20 to-sideb/15 shadow-[0_0_24px_-4px_rgba(56,189,248,0.4)]">
-                  <span className="text-lg font-bold text-gradient-brand" aria-hidden>
-                    T
-                  </span>
-                </span>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-accent">
-                  NBA · trade desk
-                </p>
-              </div>
-              <h1 className="mt-4 text-3xl font-bold tracking-tight text-ink sm:text-4xl sm:leading-tight">
-                Professional <span className="text-gradient-brand">Trade Analyzer</span>
-              </h1>
-              <p className="mt-3 text-sm leading-relaxed text-muted">
-                Salary-matching checks, pick trade value, roster-aware packaging, and balance notes—modeled on your player
-                pool.
-                {mlMetricsAvailable && (
-                  <span className="mt-2 block text-accentdim">
-                    Offline ML scores (PIE regression) are merged into the pool—compare heuristic vs ML columns in
-                    results.
-                  </span>
-                )}
-              </p>
-            </div>
-            <div className="w-full max-w-sm rounded-2xl border border-white/[0.08] bg-surface2/80 px-5 py-4 text-xs shadow-card backdrop-blur-md sm:w-auto">
-              <p className="font-semibold uppercase tracking-wide text-ink2">Local stack</p>
-              <p className="mt-2 font-mono text-[11px] leading-relaxed text-muted">
-                <span className="text-accentdim">api</span> uvicorn webapp:app —port 8000
-                <br />
-                <span className="text-sideb">ui</span> npm run dev → :5173
-              </p>
-            </div>
-          </div>
+    <div className="min-h-screen">
+      <header className="border-b border-line">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-1 px-4 py-3 sm:px-8">
+          <h1 className="font-display text-3xl font-extrabold leading-none">Trade Emulator</h1>
+          <p className="mr-auto text-sm text-muted">Check a mock trade against the salary rules and see who it favors.</p>
+          <ThemeButton />
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
-        <section className="rounded-2xl border border-white/[0.06] bg-surface/75 p-6 shadow-lift backdrop-blur-xl sm:p-8">
+      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-8">
+        <section>
           <div className="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-6">
             <div>
-              <h2 className="text-lg font-semibold tracking-tight text-ink">Build trade</h2>
+              <h2 className="heading">Build a trade</h2>
               <p className="mt-1.5 text-sm text-muted">
                 Roster multi-select or manual lines:{" "}
-                <code className="rounded-md border border-white/10 bg-elevated px-1.5 py-0.5 font-mono text-[11px] text-accent">
+                <code className="rounded-md border border-line bg-field px-1.5 py-0.5 text-[11px] text-accent">
                   Name|TEAM
                 </code>{" "}
                 ·{" "}
-                <code className="rounded-md border border-white/10 bg-elevated px-1.5 py-0.5 font-mono text-[11px] text-accent">
+                <code className="rounded-md border border-line bg-field px-1.5 py-0.5 text-[11px] text-accent">
                   id:2544
                 </code>
               </p>
@@ -228,7 +192,7 @@ export default function App({ shared, linkError }: { shared: SharedTrade | null;
                 only.
               </p>
               {dataNote && (
-                <p className="mt-2 text-xs text-amber-300" role="status">
+                <p className="mt-2 text-xs text-wait" role="status">
                   {dataNote}
                 </p>
               )}
@@ -239,7 +203,7 @@ export default function App({ shared, linkError }: { shared: SharedTrade | null;
                 type="date"
                 value={tradeDate}
                 onChange={(e) => setTradeDate(e.target.value)}
-                className="rounded-xl border border-line bg-elevated px-3 py-2.5 font-mono text-sm text-ink shadow-inset outline-none ring-accent/20 transition [color-scheme:dark] focus:border-accent/40 focus:ring-2"
+                className="rounded-md border border-line bg-field px-3 py-2.5 text-sm text-ink outline-none ring-accent/20 transition focus:border-accent/40 focus:ring-2"
               />
             </label>
             <label className="flex flex-col gap-1.5 text-sm">
@@ -248,16 +212,16 @@ export default function App({ shared, linkError }: { shared: SharedTrade | null;
                 type="number"
                 value={leagueYear}
                 onChange={(e) => setLeagueYear(parseInt(e.target.value, 10) || 2025)}
-                className="w-28 rounded-xl border border-line bg-elevated px-3 py-2.5 font-mono text-sm text-ink shadow-inset outline-none ring-accent/20 transition focus:border-accent/40 focus:ring-2"
+                className="w-28 rounded-md border border-line bg-field px-3 py-2.5 text-sm text-ink outline-none ring-accent/20 transition focus:border-accent/40 focus:ring-2"
               />
             </label>
           </div>
 
           <div className="mt-8 grid gap-8 lg:grid-cols-2">
-            {drafts.map((d, i) => (
+            {drafts.map((d) => (
               <TeamPanel
                 key={d.id}
-                index={i}
+                color={colors[d.label]!}
                 value={d}
                 onChange={(c) => change(d.id, c)}
                 onTeam={(code) => {
@@ -277,7 +241,7 @@ export default function App({ shared, linkError }: { shared: SharedTrade | null;
             <button
               type="button"
               onClick={addTeam}
-              className="mt-6 w-full rounded-2xl border border-dashed border-white/15 px-5 py-4 text-sm font-medium text-accent transition hover:border-accent/40 hover:bg-white/[0.02]"
+              className="mt-6 w-full rounded-md border border-dashed border-line px-5 py-4 text-sm font-medium text-accent transition hover:border-accent/40 hover:bg-panel"
             >
               + Add another team
             </button>
@@ -288,20 +252,20 @@ export default function App({ shared, linkError }: { shared: SharedTrade | null;
               type="button"
               disabled={teams.length < 2 || teamsLoading}
               onClick={() => void run()}
-              className="rounded-xl bg-gradient-to-r from-sky-500 to-cyan-500 px-6 py-3 text-sm font-semibold text-slate-950 shadow-[0_0_20px_-4px_rgba(56,189,248,0.55)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
+              className="rounded-md bg-action px-6 py-3 text-base font-semibold text-onaction transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
             >
               Run analysis
             </button>
             <button
               type="button"
               onClick={() => void onReload()}
-              className="rounded-xl border border-white/10 bg-elevated px-5 py-3 text-sm font-medium text-ink2 shadow-inset transition hover:border-white/15 hover:bg-surface2"
+              className="rounded-md border border-line bg-field px-5 py-3 text-sm font-medium text-ink2 transition hover:border-muted hover:bg-panel"
             >
               Reload data
             </button>
             {status && <span className="text-sm text-muted">{status}</span>}
             {error && (
-              <span className="text-sm text-red-400" role="alert">
+              <span className="text-sm text-bad" role="alert">
                 {error}
               </span>
             )}
@@ -311,24 +275,36 @@ export default function App({ shared, linkError }: { shared: SharedTrade | null;
         {seen && <SeenThen seen={seen} result={done?.result ?? null} />}
 
         {done && (
-          <div className="mt-12">
-            <div className="mb-6 flex items-center gap-3">
-              <span className="h-px flex-1 bg-gradient-to-r from-transparent via-line to-transparent" />
-              <h2 className="text-xs font-semibold uppercase tracking-[0.2em] text-muted">Analysis</h2>
-              <span className="h-px flex-1 bg-gradient-to-r from-transparent via-line to-transparent" />
-            </div>
-            <SharePanel request={done.request} result={done.result} />
-            <div className="mt-6">
-              <ResultsView data={done.result} />
-            </div>
+          <div ref={results} className="mt-12 scroll-mt-4">
+            <ResultsView
+              data={done.result}
+              share={<SharePanel request={done.request} result={done.result} />}
+            />
           </div>
         )}
 
-        <footer className="mt-16 border-t border-white/[0.05] pt-8 text-center text-[11px] text-muted">
+        <footer className="mt-16 border-t border-line pt-8 text-center text-[11px] text-muted">
           Illustrative analytics only. Not legal or financial advice.
         </footer>
       </main>
     </div>
+  );
+}
+
+function ThemeButton() {
+  const [theme, show] = useState(currentTheme);
+  const other = theme === "dark" ? "light" : "dark";
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        setTheme(other);
+        show(other);
+      }}
+      className="min-h-11 rounded-md px-3 text-sm font-semibold text-accent hover:bg-panel"
+    >
+      {other === "dark" ? "Dark theme" : "Light theme"}
+    </button>
   );
 }
 

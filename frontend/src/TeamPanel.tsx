@@ -86,32 +86,8 @@ export function teamBody(t: TeamDraft, others: string[], types: ExceptionType[])
   };
 }
 
-/** One look per team, repeating after the fourth. */
-const LOOKS = [
-  {
-    bar: "from-sky-400 via-cyan-400 to-sky-500",
-    soft: "border-sky-400/20 bg-gradient-to-br from-accentsoft/40 to-surface2/90",
-    badge: "border-sky-400/30 bg-accentsoft text-accent ring-sky-400/25",
-  },
-  {
-    bar: "from-violet-400 via-indigo-400 to-violet-500",
-    soft: "border-sideb/25 bg-gradient-to-br from-sidebsoft/35 to-surface2/90",
-    badge: "border-sideb/30 bg-sidebsoft text-sideb ring-sideb/25",
-  },
-  {
-    bar: "from-amber-400 via-orange-400 to-amber-500",
-    soft: "border-amber-400/20 bg-gradient-to-br from-amber-500/10 to-surface2/90",
-    badge: "border-amber-400/30 bg-amber-500/10 text-amber-300 ring-amber-400/25",
-  },
-  {
-    bar: "from-emerald-400 via-teal-400 to-emerald-500",
-    soft: "border-emerald-400/20 bg-gradient-to-br from-emerald-500/10 to-surface2/90",
-    badge: "border-emerald-400/30 bg-emerald-500/10 text-emerald-300 ring-emerald-400/25",
-  },
-];
-
 export function TeamPanel({
-  index,
+  color,
   value,
   onChange,
   onTeam,
@@ -123,7 +99,8 @@ export function TeamPanel({
   exceptionTypes,
   leagueYear,
 }: {
-  index: number;
+  /** The team's color in this trade. */
+  color: string;
   value: TeamDraft;
   onChange: (change: Partial<TeamDraft> | ((t: TeamDraft) => Partial<TeamDraft>)) => void;
   onTeam: (code: string) => void;
@@ -137,8 +114,6 @@ export function TeamPanel({
   exceptionTypes: ExceptionType[];
   leagueYear: number;
 }) {
-  const { bar, soft, badge } = LOOKS[index % LOOKS.length]!;
-  const letter = String.fromCharCode(65 + index);
   const [roster, setRoster] = useState<RosterPlayer[]>([]);
   const [rosterLoading, setRosterLoading] = useState(false);
   const [picks, setPicks] = useState<PickOption[]>([]);
@@ -242,22 +217,17 @@ export function TeamPanel({
   ];
 
   return (
-    <div className={`relative overflow-hidden rounded-2xl border ${soft} p-6 shadow-card`}>
-      <div className={`absolute left-0 top-0 h-full w-1 bg-gradient-to-b ${bar}`} aria-hidden />
-      <div className="pointer-events-none absolute -right-16 -top-16 h-40 w-40 rounded-full bg-gradient-to-br from-white/[0.04] to-transparent blur-2xl" />
-      <div className="relative">
+    <div className="overflow-hidden rounded-md border border-line">
+      <div className="h-2" style={{ backgroundColor: color }} aria-hidden />
+      <div className="p-5 sm:p-6">
         <div className="mb-5 flex flex-wrap items-center gap-3">
-          <span
-            className={`inline-flex items-center rounded-full border px-3 py-1 text-[11px] font-bold uppercase tracking-wider ring-1 ${badge}`}
-          >
-            Team {letter} · Sending
-          </span>
+          <h3 className="font-display text-3xl font-extrabold leading-none">{value.label} sends</h3>
           {teamsLoading && <span className="text-xs text-muted">Loading teams…</span>}
           {onRemove && (
             <button
               type="button"
               onClick={onRemove}
-              className="ml-auto rounded-lg border border-white/10 px-3 py-1 text-xs font-medium text-ink2 transition hover:border-white/20 hover:text-ink"
+              className="ml-auto rounded-lg border border-line px-3 py-1 text-xs font-medium text-ink2 transition hover:border-muted hover:text-ink"
             >
               Remove {value.label}
             </button>
@@ -267,7 +237,7 @@ export function TeamPanel({
         <label className="block text-sm font-medium text-ink2">
           Franchise
           <select
-            className="team-select mt-2 w-full appearance-none rounded-xl border border-line bg-elevated px-3 py-3 text-sm font-semibold text-ink shadow-inset outline-none ring-accent/15 transition focus:border-accent/35 focus:ring-2 disabled:opacity-50"
+            className="team-select mt-2 w-full appearance-none rounded-md border border-line bg-field px-3 py-3 text-sm font-semibold text-ink outline-none ring-accent/15 transition focus:border-accent/35 focus:ring-2 disabled:opacity-50"
             value={value.label}
             disabled={teamsLoading || teamOptions.length === 0}
             onChange={(e) => onTeam(e.target.value)}
@@ -288,7 +258,7 @@ export function TeamPanel({
           <select
             value={value.bracket}
             onChange={(e) => onChange({ bracket: e.target.value })}
-            className="team-select mt-2 w-full appearance-none rounded-xl border border-line bg-elevated px-3 py-3 text-sm text-ink2 shadow-inset outline-none ring-accent/15 transition focus:border-accent/35 focus:ring-2"
+            className="team-select mt-2 w-full appearance-none rounded-md border border-line bg-field px-3 py-3 text-sm text-ink2 outline-none ring-accent/15 transition focus:border-accent/35 focus:ring-2"
           >
             <option value="auto">Work it out from the apron room below</option>
             {brackets.map((b) => (
@@ -309,7 +279,7 @@ export function TeamPanel({
             onChange={(e) =>
               onChange({ rosterIds: Array.from(e.target.selectedOptions).map((o) => parseInt(o.value, 10)) })
             }
-            className="mt-2 w-full rounded-xl border border-line bg-[#0d1018] px-2 py-2 font-mono text-xs text-ink shadow-inset outline-none ring-accent/15 transition focus:border-accent/35 focus:ring-2 disabled:opacity-50 sm:text-sm"
+            className="mt-2 w-full rounded-md border border-line bg-field px-2 py-2 text-xs text-ink outline-none ring-accent/15 transition focus:border-accent/35 focus:ring-2 disabled:opacity-50 sm:text-sm"
           >
             {rosterWithIds.map((p) => (
               <option key={p.player_id} value={String(p.player_id)}>
@@ -324,7 +294,7 @@ export function TeamPanel({
         </label>
         {rosterLoading && <p className="mt-1 text-xs text-muted">Loading roster…</p>}
         {!rosterLoading && rosterWithIds.length === 0 && (
-          <p className="mt-1 text-xs text-amber-400/90">No roster rows with player IDs for this team—use manual lines.</p>
+          <p className="mt-1 text-xs text-wait">No roster rows with player IDs for this team—use manual lines.</p>
         )}
         {!rosterLoading && rosterWithIds.length > 0 && (
           <p className="mt-1 text-xs text-muted">{value.rosterIds.length} selected from roster</p>
@@ -380,16 +350,16 @@ export function TeamPanel({
             onChange={(e) => onChange({ manualText: e.target.value })}
             rows={3}
             placeholder="e.g. Gilgeous-Alexander or id:1628983"
-            className="mt-2 w-full rounded-xl border border-line bg-elevated px-3 py-3 font-mono text-sm text-ink placeholder:text-muted/60 shadow-inset outline-none ring-accent/15 transition focus:border-accent/35 focus:ring-2"
+            className="mt-2 w-full rounded-md border border-line bg-field px-3 py-3 text-sm text-ink placeholder:text-muted/60 outline-none ring-accent/15 transition focus:border-accent/35 focus:ring-2"
           />
         </label>
 
         <label className="mt-5 block text-sm font-medium text-ink2">
           Draft picks (multi-select)
           {picks.length === 0 ? (
-            <p className="mt-2 rounded-xl border border-amber-500/25 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-200/95">
+            <p className="mt-2 rounded-md border border-line bg-panel px-3 py-2.5 text-xs text-wait">
               No picks left for this season year in the catalog. Try a lower year or add picks in{" "}
-              <code className="font-mono text-amber-300">picks.py</code>.
+              <code className=" text-wait">picks.py</code>.
             </p>
           ) : (
             <select
@@ -397,7 +367,7 @@ export function TeamPanel({
               size={7}
               value={value.pickIds}
               onChange={(e) => onChange({ pickIds: Array.from(e.target.selectedOptions).map((o) => o.value) })}
-              className="mt-2 w-full rounded-xl border border-line bg-[#0d1018] px-2 py-2 text-sm text-ink2 shadow-inset outline-none ring-accent/15 transition focus:border-accent/35 focus:ring-2"
+              className="mt-2 w-full rounded-md border border-line bg-field px-2 py-2 text-sm text-ink2 outline-none ring-accent/15 transition focus:border-accent/35 focus:ring-2"
             >
               {picks.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -416,7 +386,7 @@ export function TeamPanel({
               size={Math.min(5, Math.max(2, extras.draft_rights.length))}
               value={value.rightsIds}
               onChange={(e) => onChange({ rightsIds: Array.from(e.target.selectedOptions).map((o) => o.value) })}
-              className="mt-2 w-full rounded-xl border border-line bg-[#0d1018] px-2 py-2 text-sm text-ink2 shadow-inset outline-none ring-accent/15 transition focus:border-accent/35 focus:ring-2"
+              className="mt-2 w-full rounded-md border border-line bg-field px-2 py-2 text-sm text-ink2 outline-none ring-accent/15 transition focus:border-accent/35 focus:ring-2"
             >
               {extras.draft_rights.map((r) => (
                 <option key={r.id} value={r.id}>
@@ -438,7 +408,7 @@ export function TeamPanel({
                 value={value.cash[code] ?? ""}
                 onChange={(e) => onChange({ cash: { ...value.cash, [code]: e.target.value } })}
                 placeholder="none"
-                className="w-24 rounded-xl border border-line bg-elevated px-3 py-2 font-mono text-sm text-ink shadow-inset outline-none ring-accent/15 transition focus:border-accent/35 focus:ring-2"
+                className="w-24 rounded-md border border-line bg-field px-3 py-2 text-sm text-ink outline-none ring-accent/15 transition focus:border-accent/35 focus:ring-2"
               />
             </label>
           ))}
@@ -460,7 +430,7 @@ export function TeamPanel({
                   aria-label={`Team that gets ${name}`}
                   value={destination(value, key, others)}
                   onChange={(e) => onChange({ to: { ...value.to, [key]: e.target.value } })}
-                  className="shrink-0 rounded-xl border border-line bg-elevated px-3 py-2 text-sm text-ink shadow-inset outline-none ring-accent/15 transition focus:border-accent/35 focus:ring-2"
+                  className="shrink-0 rounded-md border border-line bg-field px-3 py-2 text-sm text-ink outline-none ring-accent/15 transition focus:border-accent/35 focus:ring-2"
                 >
                   {others.map((code) => (
                     <option key={code} value={code}>
