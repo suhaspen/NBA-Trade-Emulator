@@ -1,7 +1,7 @@
 """
 Team cap sheet: what each team can use in a trade besides matching salary.
 
-Two files, kept by hand. Update them after a trade or signing, and change ``as_of``:
+Two files, updated by ``python -m data_update``:
 
 - data/team_caps.csv: one row per team, with apron salary, hard cap, exceptions and roster size
 - data/trade_exceptions.csv: one row per trade exception
@@ -14,6 +14,7 @@ estimates, not league accounting, so the app fills them into the form for the us
 from __future__ import annotations
 
 import csv
+import os
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -21,7 +22,8 @@ from typing import Any
 from cba_rules import first_apron_mm
 from picks import normalize_team
 
-DATA = Path(__file__).resolve().parent / "data"
+# The tests point this at a fixed copy, so that updating the data cannot break them.
+DATA = Path(os.environ.get("TRADE_EMULATOR_DATA_DIR") or Path(__file__).resolve().parent / "data").resolve()
 CREDIT = {"name": "jjnba.com", "url": "https://jjnba.com/", "license": "CC BY 4.0"}
 
 

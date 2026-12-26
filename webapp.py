@@ -24,7 +24,7 @@ from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from cap_sheet import team_cap_inputs
+from cap_sheet import DATA, team_cap_inputs
 from cash_rights import cash_used, rights_held
 from cba_rules import BRACKETS, EXCEPTION_MM, RULES
 from picks import list_pick_options
@@ -42,7 +42,7 @@ _pool_cache: dict[str, tuple[float, Any]] = {}
 
 def _pool_path() -> Path:
     env_path = os.environ.get("TRADE_EMULATOR_DATA")
-    return Path(env_path).resolve() if env_path else (BASE_DIR / "data" / "players.csv").resolve()
+    return Path(env_path).resolve() if env_path else DATA / "players.csv"
 
 
 def data_seasons() -> dict[str, str]:
