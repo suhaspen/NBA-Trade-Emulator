@@ -39,6 +39,9 @@ IMPACT_CSV = ROOT / "data" / "player_impact.csv"
 TEST_JSON = ROOT / "artifacts" / "player_impact_test.json"
 PLAYERS_CSV = ROOT / "data" / "players.csv"
 DECAY = 0.3
+# While a season is under way it says less, so earlier seasons count more. See part_season_test.
+PART_SEASON_DECAY = 0.5
+PART_SEASON_GAMES = 60
 PRIOR_MINUTES = 600.0
 TRIALS = [(a, k) for a in (0.0, 0.3, 0.5, 0.7) for k in (100.0, 300.0, 600.0)]
 
@@ -143,6 +146,27 @@ def minutes_test(pie: pd.DataFrame, impact: pd.Series, raptor: pd.DataFrame, fir
     }
 
 
+def part_season_test(est: pd.DataFrame, mpg: pd.Series, level: float) -> dict:
+    """How far past seasons should count when a regular has played only part of this one.
+
+    No past files stop mid-season, so this uses regulars (27+ minutes a game) held to 500 to 1,300
+    minutes, mostly by injury, after a season of 1,500 or more. The target is the estimated rating
+    of their next season with 1,000 or more minutes. Few players qualify, so read it as a rough guide.
+    """
+    est = est.assign(mpg=mpg)
+    past = est[["nba_id", "season", "mp"]].rename(columns={"mp": "past_mp"}).assign(season=lambda d: d["season"] + 1)
+    after = est.loc[est["mp"] >= 1000, ["nba_id", "season", "raptor_total"]].rename(columns={"raptor_total": "next"})
+    after["season"] -= 1
+    ratings = {f"decay_{a}": weighted_impact(est, level, a, PRIOR_MINUTES) for a in (DECAY, PART_SEASON_DECAY, 0.7)}
+    rows = est.assign(**ratings).merge(past, on=["nba_id", "season"]).merge(after, on=["nba_id", "season"])
+    rows = rows[(rows["mpg"] >= 27) & rows["mp"].between(500, 1300) & (rows["past_mp"] >= 1500)]
+    early = rows["season"] < LAST_VAL_SEASON
+    return {
+        name: {"n_players": len(g), **{c: round(float(g[c].corr(g["next"])), 3) for c in ratings}}
+        for name, g in (("through_2015_16", rows[early]), ("since_2016_17", rows[~early]))
+    }
+
+
 def _z_by_season(rating: pd.Series, season: pd.Series) -> pd.Series:
     return rating.groupby(season).transform(_z)
 
@@ -168,6 +192,7 @@ def run_test(pie: pd.DataFrame, raptor: pd.DataFrame, ids: pd.DataFrame, chosen:
             "old_score_without_points": next_season_test(rows, old_score(rows), raptor, *test),
             "impact": next_season_test(rows, impact, raptor, *test),
         },
+        "part_season": part_season_test(rows, rows["min_per_game"], level),
         "counting_minutes": {
             "validation": minutes_test(rows, impact, raptor, *val),
             "test": minutes_test(rows, impact, raptor, *test),
@@ -189,7 +214,8 @@ def main() -> None:
     absent = absent_players(pool, PLAYERS_CSV)["player_id"]
     waiting = est[(est["season"] == season - 1) & est["nba_id"].isin(absent)].assign(season=season, mp=0.0)
     est = pd.concat([est, waiting], ignore_index=True)
-    est["impact"] = weighted_impact(est, low_minutes_level(est), DECAY, PRIOR_MINUTES)
+    decay = PART_SEASON_DECAY if pool["games_played"].max() < PART_SEASON_GAMES else DECAY
+    est["impact"] = weighted_impact(est, low_minutes_level(est), decay, PRIOR_MINUTES)
     out = est.loc[est["season"] == season, ["nba_id", "impact"]].rename(columns={"nba_id": "player_id"})
     out.sort_values("player_id").round(3).to_csv(IMPACT_CSV, index=False)
     TEST_JSON.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")

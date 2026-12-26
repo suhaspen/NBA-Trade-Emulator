@@ -17,7 +17,7 @@ from itertools import combinations
 from season_utils import next_draft_year
 
 # Applied to every value below. Chosen on real trades, see backtest/values.py.
-PICK_SCALE = 0.5
+PICK_SCALE = 0.35
 PICK_FUTURE_DECAY = float(os.environ.get("PICK_FUTURE_DECAY", "0.94"))
 
 # --- Generic presets -------------------------------------------------------------------
