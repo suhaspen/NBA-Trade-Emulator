@@ -7,11 +7,11 @@
 | The running app in a browser | `frontend/scripts/browser-tests.mjs` | see below |
 | What each state of the app shows | `frontend/scripts/screenshots.mjs` | `node scripts/screenshots.mjs` in `frontend/` |
 
-CI runs the first two. The last two need the app running and Playwright, which is not a project dependency:
+CI runs the first three. The last two need the app running and Playwright, which is not a project dependency:
 
 ```bash
 cd frontend && npm ci && npm run build && npm run build:viewer && cd ..
-uvicorn webapp:app --port 8000 &
+TRADE_EMULATOR_DATA_DIR=tests/fixtures/data uvicorn webapp:app --port 8000 &
 cd frontend && node --test scripts/browser-tests.mjs    # APP_URL sets another address
 ```
 

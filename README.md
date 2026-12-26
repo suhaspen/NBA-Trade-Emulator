@@ -777,7 +777,7 @@ Known gaps, stated rather than papered over:
 
 ## CI
 
-`.github/workflows/ci.yml` runs three independent jobs on every push to `main`/`master`
+`.github/workflows/ci.yml` runs four independent jobs on every push to `main`/`master`
 and on every pull request. They are separate jobs so a Docker failure is distinguishable
 from a test failure.
 
@@ -785,6 +785,7 @@ from a test failure.
 |---|---|
 | `backend` | Python 3.12, pip cache, `pytest tests/ -q`. |
 | `frontend` | Node 20, npm cache, `npm ci`, `npm run build`, `npm run build:viewer` and `npm test`. |
+| `browser` | Builds both pages, starts the app on `tests/fixtures/data`, and runs `scripts/browser-tests.mjs` in Chromium. |
 | `docker` | Builds the image via `docker/build-push-action` with buildx and GitHub Actions layer cache, starts the container, polls `/api/health` for up to 30s, then asserts `GET /` and `POST /api/analyze` both return 200 and that the analyze body is well formed. Container logs are printed on both success and failure. |
 
 The Docker smoke test reads two teams and two player IDs from the running API rather than
