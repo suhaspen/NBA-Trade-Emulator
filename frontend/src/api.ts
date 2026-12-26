@@ -198,6 +198,16 @@ type ApronFields = {
 } & {
   /** True when the team was placed below the first apron only because no apron room was sent */
   [K in `${TeamKey}_tier_assumed`]?: boolean;
+} & {
+  /** True when the request picked the tier itself, so it can disagree with the amounts */
+  [K in `${TeamKey}_tier_chosen`]?: boolean;
+} & {
+  /** The hard cap sent, and the strictest one if the trade happens. null when there is none */
+  [K in `${TeamKey}_hard_cap_before` | `${TeamKey}_hard_cap_after`]?: "first" | "second" | null;
+} & {
+  /** null for a season whose aprons are not published */
+  first_apron_mm?: number | null;
+  second_apron_mm?: number | null;
 };
 
 export type BalanceSuggestion = {

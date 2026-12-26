@@ -159,6 +159,25 @@ const STATES = {
     await page.getByRole("combobox", { name: /^Season/ }).waitFor();
     await expectText(page, `dated ${TRADE_DATE}`);
   },
+  async ladder(page) {
+    await STATES.blocked(page);
+    await expectText(page, "OKC's apron salary goes up $30.6M, from $217.6M to $248.2M, over the second apron.");
+    return ladder(page);
+  },
+  async ladderAssumed(page) {
+    await STATES.assumed(page);
+    await expectText(page, "The check assumes OKC is below the first apron.");
+    return ladder(page);
+  },
+  async ladderUnknown(page) {
+    await STATES.undecided(page);
+    await expectText(page, "Where it ends is unknown, because there is no salary on file for Alex Caruso.");
+    return ladder(page);
+  },
+  async ladderEight(page) {
+    await tradeAround(page, 8);
+    return ladder(page);
+  },
   three: (page) => tradeAround(page, 3),
   eight: (page) => tradeAround(page, 8),
 };
@@ -213,6 +232,27 @@ async function shoot([width, height], theme) {
     await page.close();
   }
   await context.close();
+}
+
+/** The chart of every team against the aprons. None of its amounts may be cut off or run into another. */
+async function ladder(page) {
+  const chart = page.locator("[data-apron-ladder]");
+  const problem = await chart.evaluate((el) => {
+    const boxes = [...el.querySelectorAll("[data-amount]")].map((a) => ({
+      text: a.textContent, box: a.getBoundingClientRect(), column: a.closest("[data-column]").getBoundingClientRect(),
+    }));
+    const cut = boxes.find(({ box, column }) => box.right > column.right + 1 || box.top < column.top || box.bottom > column.bottom);
+    if (cut) return `${cut.text} is cut off`;
+    for (const [i, a] of boxes.entries()) {
+      const b = boxes.slice(i + 1).find(
+        ({ box }) => box.left < a.box.right && a.box.left < box.right && box.top < a.box.bottom - 6 && a.box.top < box.bottom - 6,
+      );
+      if (b) return `${a.text} runs into ${b.text}`;
+    }
+    return "";
+  });
+  if (problem) throw new Error(`In the apron ladder, ${problem}.`);
+  return chart;
 }
 
 /** Opens the app and waits until the rosters and cap figures are in. */
@@ -388,6 +428,7 @@ function withoutSalary(data, name) {
   Object.assign(data.salary, {
     trade_legal: null, team_a_ok: null, team_a_rules: [], team_b_ok: null, team_b_rules: [],
     team_a_outgoing_mm: 0, team_b_incoming_mm: 0, team_a_max_incoming_mm: null, team_a_unknown_salaries: [name],
+    team_a_apron_after_mm: null, team_b_apron_after_mm: null,
   });
   data.trade_rules.status = "undecided";
   data.balance_suggestions = [{ title: "Salary check not possible", detail: `No salary on file for ${name}.` }];

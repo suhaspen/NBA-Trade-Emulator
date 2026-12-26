@@ -29,7 +29,7 @@ from cba_rules import (
     tier_after,
 )
 from picks import OWNERSHIP_AS_OF, normalize_team, resolve_pick, suggest_picks
-from trade_rules import check_trade_rules
+from trade_rules import cash_hard_caps, check_trade_rules
 from trade_salary import BONUS_SOURCE, is_one_year_minimum, load_terms, trade_bonus_mm
 from value_stats import (
     MINIMUM_SALARY_MM,
@@ -701,6 +701,7 @@ class _Side:
     rules: list[dict[str, Any]] = field(default_factory=list)
     tier_note: str | None = None
     tier_assumed: bool = False
+    tier_chosen: bool = False
     # Salary counted against the aprons. None when not known.
     apron_before_mm: float | None = None
     apron_after_mm: float | None = None
@@ -720,6 +721,16 @@ class _Side:
     @property
     def unknown_salaries(self) -> list[str]:
         return _unknown_salary_names(self.players)
+
+    @property
+    def hard_cap_after(self) -> str | None:
+        """The strictest hard cap the team is under if the trade happens, as far as is known."""
+        caps = {self.spec.get("hard_cap"), *(r["hard_cap"] for r in self.rules)}
+        cash_mm = sum(r["amount_mm"] for r in self.extras if r["asset_type"] == "cash")
+        if cash_hard_caps(cash_mm, self.spec["salary_bracket"] == "second_apron"):
+            caps.add("second")
+        # Rules name the apron in full ("first apron"); requests send only "first".
+        return next((cap for cap in ("first", "second") if caps & {cap, f"{cap} apron"}), None)
 
 
 def _build_sides(teams: list[dict[str, Any]]) -> list[_Side]:
@@ -892,6 +903,8 @@ def _check_salaries(sides: list[_Side], league_year: int) -> bool | None:
     for side in sides:
         added = _added_mm(side.players, side.got_players)
         bracket, side.tier_note, side.tier_assumed = _tier(side.spec, added, league_year)
+        # Read before the tier replaces "auto". A tier left out counts as chosen, as _tier uses its default.
+        side.tier_chosen = side.spec.get("salary_bracket") != "auto"
         side.apron_before_mm = _apron_salary_mm(side.spec, 0.0, league_year)
         side.bonus_check = _bonus_check(side, league_year)
         side.spec = {**side.spec, "salary_bracket": bracket}
@@ -1114,6 +1127,9 @@ def _salary_fields(side: _Side) -> dict[str, Any]:
         f"{k}_apron_before_mm": side.apron_before_mm,
         f"{k}_apron_after_mm": side.apron_after_mm,
         f"{k}_tier_assumed": side.tier_assumed,
+        f"{k}_tier_chosen": side.tier_chosen,
+        f"{k}_hard_cap_before": side.spec.get("hard_cap"),
+        f"{k}_hard_cap_after": side.hard_cap_after,
         f"{k}_ok": side.ok,
         f"{k}_rules": side.rules,
         f"{k}_notes": [*filter(None, [side.tier_note]), *side.check.notes],
@@ -1203,6 +1219,7 @@ def analyze_trade(
         if ml_scores_loaded:
             values["surplus_for_team_a_ml"] = -values["team_a_net_ml"]
     forecasts = load_forecasts()
+    first_apron, second_apron = APRONS_MM.get(ly, (None, None))
 
     return {
         "teams": [{"key": s.key, "label": s.label} for s in sides],
@@ -1255,6 +1272,8 @@ def analyze_trade(
         ],
         "salary": {
             "league_year": ly,
+            "first_apron_mm": first_apron,
+            "second_apron_mm": second_apron,
             **{name: v for s in sides for name, v in _salary_fields(s).items()},
             "trade_legal": trade_legal,
             "disclaimer": (
