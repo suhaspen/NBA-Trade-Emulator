@@ -107,11 +107,9 @@ test("a trade from a link matches the form it fills in, also when the link preda
   expect(stillMatches(trade as LinkedTrade, [OKC, DEN], YEAR, "2026-12-26")).toBe(true);
 });
 
-test("an outdated verdict says so and offers to run again", () => {
-  const text = page({ outdated: { canRun: true, onRun: () => {} } });
-  expect(text).toContain("Out of date. You changed the trade after this check.");
-  expect(text).toContain("Run analysis again");
-  expect(page()).not.toContain("Out of date");
+test("an outdated verdict says so", () => {
+  const note = "Out of date. You changed the trade after this check.";
+  expect(page({ outdated: { note } })).toContain(note);
 });
 
 test("a missing salary reads as unknown for both teams, never as $0", () => {

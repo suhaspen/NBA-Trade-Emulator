@@ -114,21 +114,23 @@ export async function getCashAndRights(leagueYear: number, team: string) {
   );
 }
 
-export async function analyzeTrade(body: object) {
+/** The API read the request and will not check it as it is. The message says what to change. */
+export class RejectedError extends Error {}
+
+export async function analyzeTrade(body: object, signal?: AbortSignal) {
   const r = await fetch("/api/analyze", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
+    signal,
   });
-  if (!r.ok) {
-    const body = await r.json().catch(() => null);
-    throw new Error(typeof body?.detail === "string" ? body.detail : JSON.stringify(body?.detail) ?? r.statusText);
+  if (r.status === 400 || r.status === 422) {
+    const detail: unknown = (await r.json().catch(() => null))?.detail;
+    if (typeof detail === "string") throw new RejectedError(detail);
+    const first: unknown = Array.isArray(detail) ? detail[0]?.msg : undefined;
+    throw new RejectedError(typeof first === "string" ? first : "The server could not read this trade.");
   }
-  return r.json() as Promise<AnalysisResult>;
-}
-
-export async function reloadPool() {
-  return json<{ ok: boolean }>(await fetch("/api/reload-pool", { method: "POST" }));
+  return json<AnalysisResult>(r);
 }
 
 export async function getTeams() {

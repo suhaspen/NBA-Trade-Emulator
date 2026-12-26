@@ -2,7 +2,7 @@ import type { AnalysisResult, RuleCheck, TradeRules } from "./api";
 
 export const VERDICTS: Record<TradeRules["status"], string> = {
   allowed: "Allowed under the rules checked",
-  conditional: "Allowed only if the steps below happen",
+  conditional: "Allowed only if certain steps happen",
   undecided: "Not decided",
   not_allowed: "Not allowed",
 };
