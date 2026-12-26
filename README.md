@@ -713,6 +713,8 @@ uvicorn webapp:app --host 127.0.0.1 --port 8000   # http://127.0.0.1:8000
 pytest tests/ -q
 ```
 
+[tests/README.md](tests/README.md) says which file tests what and lists the known bugs the tests found.
+
 Tests that name real players use a fixed copy of the data in `tests/fixtures/data`, so updating `data/` cannot
 break them. `tests/test_data_files.py` checks the real files instead.
 
@@ -722,6 +724,9 @@ checks that a slow, failed or missing cap sheet never leads to a wrong verdict w
 With the app running, `node scripts/screenshots.mjs` in `frontend/` saves its main states at 1440x900 and 390x844 in
 both themes, and fails if one does not show what it should. It needs Playwright, which is not a project dependency:
 `npm install --no-save playwright && npx playwright install chromium`.
+
+`node --test scripts/browser-tests.mjs` there uses the running app and the read-only page like a person does: keyboard,
+phone, both themes, old and hostile links, and failed answers. It needs both builds, and Playwright too.
 
 The Python tests cover salary-matching limits for each apron tier, cap room and exceptions, pick ownership, expiry and
 decay, season rollover, player resolution including duplicate names and Unicode fallback,
@@ -744,26 +749,25 @@ pytest tests/ -q --cov=. --cov-report=term-missing --cov-config=.coveragerc
 
 | Module | Coverage |
 |---|---|
-| `cba_rules.py` | 97% |
+| `cba_rules.py` | 99% |
 | `season_utils.py` | 100% |
-| `picks.py` | 100% |
+| `picks.py` | 99% |
 | `value_stats.py` | 100% |
-| `trade_logic.py` | 90% |
-| `ml/train_predict_pie.py` | 80% |
+| `trade_logic.py` | 96% |
+| `ml/train_predict_pie.py` | 78% |
 | `salary_data.py` | 85% |
 | `fetch_nba_league_stats.py` | 72% |
-| `webapp.py` | 73% |
-| `merge_bref_salaries.py` | 0% |
-| **Repo total** | **86%** |
+| `webapp.py` | 99% |
+| `merge_bref_salaries.py` | 100% |
+| `data_update/` | 89% |
+| **Repo total** | **82%** |
 
 Contract parsing and name matching are tested on synthetic pages, and the stats fetch with
 canned responses. Neither is tested against the live sites.
 
 Known gaps, stated rather than papered over:
 
-- `webapp.py` is lowest because API tests override `get_player_pool`, which is what makes
-  them fast and data-free — but it means the real `get_pool()` path, including the
-  mtime-keyed cache, is never exercised. `api_players()` is also untested.
+- `backtest/` and the offline model scripts in `ml/` are the least covered, at 27% to 81%. The app does not run them.
 - Draft-pick valuation is covered end-to-end by `tests/test_pick_valuation.py`, including
   the expiry boundary: `draft_year == league_year` is valid at full value, anything earlier
   (or any draft that is over by today's date) raises `ValueError` and surfaces as a 400.
