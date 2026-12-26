@@ -35,6 +35,8 @@ ml/forecast_current.py       Offline experiment: forecasts for current players
 ml/train_predict_pie.py      Offline training; writes scores CSV, metrics JSON, joblib
 tests/                       pytest suite
 frontend/                    React + Vite UI (built to frontend/dist)
+frontend/scripts/            Screenshots of the running app
+CLAUDE.md                    Check commands and rules for Claude Code
 data/                        players.csv, unknown_salaries.csv, season.json, ml_player_scores.csv,
                              player_forecasts.csv, player_impact.csv, absent_players.csv, team_caps.csv, trade_exceptions.csv,
                              trade_restrictions.csv, trade_salary_terms.csv, team_cash.csv, draft_rights.csv,
@@ -144,7 +146,8 @@ Above each result:
   the app is running, so a `localhost` link works on one computer.
 - **Save as page** writes the read-only page as one HTML file, which opens in any browser.
 
-The read-only page leaves out player statistics, because NBA.com limits how they may be republished. Anyone can edit
+The read-only page says when a salary is unknown and which team's apron position was assumed.
+It leaves out player statistics, because NBA.com limits how they may be republished. Anyone can edit
 a link, and the page says so. It shows edited text as plain text, and links only to the sites listed in `CITED`.
 
 The page is in `frontend/viewer` (`npm run build:viewer`), and `.github/workflows/pages.yml` publishes it after each
@@ -639,7 +642,12 @@ pytest tests/ -q
 Tests that name real players use a fixed copy of the data in `tests/fixtures/data`, so updating `data/` cannot
 break them. `tests/test_data_files.py` checks the real files instead.
 
-Links and saved pages have their own tests: `cd frontend && npm test`.
+The frontend has its own tests: `cd frontend && npm test`. `App.test.tsx` runs the whole app on a mocked API and
+checks that a slow, failed or missing cap sheet never leads to a wrong verdict without a warning.
+
+With the app running, `node scripts/screenshots.mjs` in `frontend/` saves its main states at 1440x900 and 390x844 in
+both themes, and fails if one does not show what it should. It needs Playwright, which is not a project dependency:
+`npm install --no-save playwright && npx playwright install chromium`.
 
 The Python tests cover salary-matching limits for each apron tier, cap room and exceptions, pick ownership, expiry and
 decay, season rollover, player resolution including duplicate names and Unicode fallback,

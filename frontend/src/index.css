@@ -24,6 +24,14 @@
   --goodfill: 10 107 67;
   --waitfill: 125 82 0;
   --badfill: 179 33 26;
+  /* Motion. motion.ts reads these, so change them only here. */
+  --motion-press: 120ms;
+  --motion-swap: 160ms;
+  --motion-move: 240ms;
+  --motion-enter: 280ms;
+  --motion-leave: 200ms;
+  --ease-enter-leave: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-move: cubic-bezier(0.77, 0, 0.175, 1);
 }
 
 :root[data-theme="dark"] {
