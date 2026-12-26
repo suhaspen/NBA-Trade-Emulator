@@ -131,18 +131,21 @@ constant. Scores use the adjusted values; the API returns the raw `net_rating` a
 
 ### Trade value
 
-`trade_value_score` is talent × age × contract, scaled so that the best player is 100.
+`trade_value_score` is (talent × age)^2.5 × contract, scaled so that the best player is 100. The power
+makes value rise faster than talent: teams pay far more for one star than for several role players. Bench
+players keep a small value.
 
 - **Talent** is the player's impact: estimated RAPTOR (see [Aging model](#aging-model-experiment))
-  over this season and the two before it. Each earlier season counts 0.3 times as much per minute
+  over this season and the two before it. Each earlier season counts 0.5 times as much per minute
   as the next, and 600 minutes of low-minutes play are mixed in. `ml/player_impact.py` writes the ratings
-  to `data/player_impact.csv`. A player missing from that file gets a rough rating from PIE and net rating.
+  to `data/player_impact.csv`. Once a season is complete the 0.5 becomes 0.3.
+  A player missing from that file gets a rough rating from PIE and net rating.
   Minutes per game count too: a player short of 36 is rated as if a minimum-contract player filled the rest.
 - **Age** runs from +15% at 22 or younger down to about -19% at 41.
-- **Contract** adds up to 15% or takes off up to 50%. It rests on surplus: what the player's production
+- **Contract** adds up to 15% or takes off up to 25%. It rests on surplus: what the player's production
   is worth minus his salary, in $M, counted up to $50M either way. Worth is priced so that all production
   above a minimum-contract player costs what teams pay above the minimum. Pay below $2.3M counts as
-  $2.3M. `contract_value_score` is 50 for a fair deal, plus or minus the surplus. Contract length is not used.
+  $2.3M. `contract_value_score` is 50 for a fair deal, plus or minus the surplus. Contract length is not used: it made no measurable difference on real trades.
 
 A contract only scales talent, so a cheap deal cannot make a role player outrank a star.
 
@@ -155,10 +158,18 @@ came next like this (`artifacts/player_impact_test.json`):
 | Team's net rating, ratings weighted by minutes | 0.76 | 0.80 |
 
 The old score also used points, which the past-season files do not have. The dollar pricing, the
-age scale and the contract limits are judgement calls, not tested against real trades. Counting minutes
+age scale and the contract limits are judgement calls. Counting minutes
 raised the rank correlation with next-season production slightly (`counting_minutes` in
 `artifacts/player_impact_test.json`). Role players on strong teams can still look too good, and defense
 is still weakly measured.
+
+**Check against real trades.** Both sides of an agreed trade should score about the same.
+`python -m backtest.values` values the 57 two-team trades in `backtest/trades.json`, picks included, and
+divides the average gap by the gap between random sides (0 is even, 1 is no better than chance). The power
+and the pick values (35% of the numbers in `picks.py`) were chosen on these trades. In cross-validation they
+moved the gap from 0.66 to 0.51, or from 0.76 to 0.59 on square roots, which stop star trades from
+dominating. The smaller contract penalty also fit slightly better. Values still explain only part of what
+teams pay. The model score (`ml_value_score`) is not curved.
 
 ### Salary matching
 

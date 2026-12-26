@@ -116,6 +116,20 @@
       "n_teams": 270
     }
   },
+  "part_season": {
+    "through_2015_16": {
+      "n_players": 74,
+      "decay_0.3": 0.644,
+      "decay_0.5": 0.649,
+      "decay_0.7": 0.638
+    },
+    "since_2016_17": {
+      "n_players": 54,
+      "decay_0.3": 0.713,
+      "decay_0.5": 0.726,
+      "decay_0.7": 0.723
+    }
+  },
   "counting_minutes": {
     "validation": {
       "n_players": 1139,
