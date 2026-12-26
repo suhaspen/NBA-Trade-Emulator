@@ -4,8 +4,8 @@
     "model": "ridge",
     "prior_minutes": 1000
   },
-  "players": 500,
-  "with_forecast": 419,
+  "players": 514,
+  "with_forecast": 433,
   "seasons": [
     {
       "season": 2023,
