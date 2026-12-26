@@ -29,7 +29,11 @@ function kindOf(key: string): AssetKind {
   return key.startsWith("pick:") || key.startsWith("rights:") ? "pick" : "player";
 }
 
-const hasCash = (t: TeamDraft, to: string) => Boolean(t.cash[to]?.trim());
+/** Text that is not an amount counts, so that nothing half typed is overwritten. A zero sends nothing. */
+function hasCash(t: TeamDraft, to: string): boolean {
+  const text = t.cash[to]?.trim();
+  return Boolean(text) && Number(text!.replace(/[$,\s]/g, "")) !== 0;
+}
 
 /** Everything in the trade. `sent` has the names, by draft id; where each one goes comes from the form itself. */
 export function mapAssets(drafts: TeamDraft[], sent: Record<number, DealAsset[]>): MapAsset[] {
