@@ -8,6 +8,7 @@ import pytest
 
 from history import nba_pie, sources
 from ml import pie_bridge
+from ml.aging_model import LAST_TRAIN_SEASON, load_history
 
 
 def _reply(rows):
@@ -78,6 +79,19 @@ def test_check_reports_full_match_and_agreeing_minutes(made_up):
     assert len(out) == 26
     assert (out["matched"] == out["nba_players"]).all()
     assert out["minutes_disagree"].sum() == 0
+
+
+def test_estimates_do_not_use_ratings_after_the_training_seasons(made_up):
+    """Changing later RAPTOR must not change any estimate the forecast test relies on."""
+    pie, raptor, ids = made_up
+    changed = raptor.copy()
+    changed.loc[changed["season"] > LAST_TRAIN_SEASON, "raptor_total"] += 50
+    chosen = {"model": "ridge", "features": "pie_only"}
+    history = load_history()
+    before, after = (
+        pie_bridge.estimated_history(history, pie, r, ids, chosen) for r in (raptor, changed)
+    )
+    pd.testing.assert_frame_equal(before, after)
 
 
 def test_bridge_recovers_a_known_relation(made_up):

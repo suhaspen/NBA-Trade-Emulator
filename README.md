@@ -277,15 +277,32 @@ each distance. Most of it comes from using the inputs better; age adds 1% to 3%.
 with 500+ minutes in both seasons are scored. `data/history/aging_curve.csv` has the average
 yearly change by age: players improve until about 24 and decline from about 26.
 
-RAPTOR stops in 2021-22 and the app rates players on PIE, so this cannot score today's
-players yet. See [DATA_GAPS.md](DATA_GAPS.md).
+### Estimating RAPTOR for today's players
 
-`ml/pie_bridge.py` is meant to close that gap by estimating RAPTOR from PIE. It is written but
-not yet run on real data, because it needs past seasons from NBA.com:
+RAPTOR stops in 2021-22. `ml/pie_bridge.py` learns to estimate it from stats the app already
+has (PIE, offensive and defensive rating, true shooting and minutes), using the 26 seasons
+that have both. On 2017-18 to 2021-22, which it did not train on:
+
+| Estimate | Test error | R² |
+|---|---|---|
+| League average for everyone | 2.26 | 0.00 |
+| PIE alone | 1.72 | 0.46 |
+| **PIE, ratings, shooting and minutes** | **1.26** | **0.70** |
+
+Feeding estimates instead of real ratings into the aging model costs accuracy:
+
+| Seasons ahead | From real RAPTOR | From estimates | Three-season average of estimates |
+|---|---|---|---|
+| 1 | 1.55 | 1.76 | 1.80 |
+| 2 | 1.64 | 1.79 | 1.90 |
+| 3 | 1.71 | 1.87 | 2.01 |
+
+The estimates lean on on-court ratings, so they favour players on strong teams. The app does
+not use them. Known problems are in [DATA_GAPS.md](DATA_GAPS.md).
 
 ```bash
 python -m history.nba_pie     # from a home computer; NBA.com ignores cloud servers
-python -m ml.pie_bridge
+python -m ml.pie_bridge       # writes artifacts/pie_bridge_metrics.json
 ```
 
 NBA.com limits its stats to news or private, non-commercial use, so the downloads go to
