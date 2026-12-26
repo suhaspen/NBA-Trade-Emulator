@@ -1,15 +1,14 @@
 import { useEffect } from "react";
 import type { ExceptionType } from "./api";
-import { CapToolsInput, useCapFigures } from "./CapToolsInput";
 import { sentAssets, type DealAsset } from "./dealAssets";
+import { ExceptionWallet, useCapFigures, type WalletCheck } from "./ExceptionWallet";
 import { TeamCash } from "./TeamCash";
 import { TeamDestinations } from "./TeamDestinations";
-import { reloadCap, type TeamPartProps } from "./teamDraft";
+import type { TeamPartProps } from "./teamDraft";
 import { teamOptionLabel } from "./teamMeta";
 import { TeamPicks, usePicks } from "./TeamPicks";
 import { TeamRights, useCashAndRights } from "./TeamRights";
 import { ManualPlayers, TeamRoster, useRoster } from "./TeamRoster";
-import { capState } from "./tradeState";
 
 export function TeamPanel({
   colors,
@@ -25,6 +24,7 @@ export function TeamPanel({
   brackets,
   exceptionTypes,
   leagueYear,
+  walletCheck,
 }: TeamPartProps & {
   /** Each team's color in this trade. */
   colors: Record<string, string>;
@@ -42,6 +42,8 @@ export function TeamPanel({
   brackets: Array<{ id: string; short_label: string; rule: string }>;
   exceptionTypes: ExceptionType[];
   leagueYear: number;
+  /** What the last check says about the team's exceptions; absent when it says nothing about this trade. */
+  walletCheck?: WalletCheck;
 }) {
   const roster = useRoster(value.label, onChange);
   const picks = usePicks(leagueYear, value.label, onChange);
@@ -94,7 +96,7 @@ export function TeamPanel({
             onChange={(e) => onChange({ bracket: e.target.value })}
             className="team-select mt-2 w-full appearance-none rounded-md border border-line bg-field px-3 py-3 text-sm text-ink2 outline-none ring-accent/15 transition focus:border-accent/35 focus:ring-2"
           >
-            <option value="auto">Work it out from the apron room below</option>
+            <option value="auto">Work it out from the first apron figure below</option>
             {brackets.map((b) => (
               <option key={b.id} value={b.id}>
                 {b.short_label} ({b.rule})
@@ -103,14 +105,13 @@ export function TeamPanel({
           </select>
         </label>
 
-        <CapToolsInput
-          team={value.label}
-          state={capState(value, leagueYear)}
-          onReload={() => onChange(reloadCap)}
-          value={value.capTools}
-          onChange={(capTools) => onChange({ capTools })}
+        <ExceptionWallet
+          value={value}
+          onChange={onChange}
           types={exceptionTypes}
           leagueYear={leagueYear}
+          color={colors[value.label]!}
+          check={walletCheck}
         />
 
         <TeamPicks value={value} onChange={onChange} picks={picks} />
