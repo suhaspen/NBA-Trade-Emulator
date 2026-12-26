@@ -18,13 +18,17 @@ from cba_rules import RULES, SideCheck, apply_hard_cap, check_side, make_excepti
 from picks import OWNERSHIP_AS_OF, normalize_team, resolve_pick, suggest_picks
 from trade_rules import check_trade_rules
 from value_stats import (
+    MINIMUM_SALARY_MM,
     NET_RATING_PRIOR_MINUTES,
+    ROUGH_IMPACT,
     absent_players,
     adjusted_net_rating,
     adjusted_pie,
+    impact_for_minutes,
     require_value_columns,
     shrink_to_replacement,
     total_minutes,
+    worth_mm,
 )
 
 # Distinct series colors for charts (high contrast, color-blind friendly lean).
@@ -42,9 +46,13 @@ MAX_TEAMS = len(PACKAGE_COLORS)
 # A gap in trade value smaller than this is treated as even.
 EVEN_MARGIN = 5.0
 
-# About the 2025-26 veteran-minimum cap charge. Salaries below it are two-way or
-# part-season deals, so dividing by them overstates how good the contract is.
-MIN_SALARY_FOR_EFFICIENCY_MM = 2.3
+# Contract surplus counts up to this much either way, so one extreme deal does not squeeze
+# everyone else's contract score together.
+MAX_SURPLUS_MM = 50.0
+# The most a contract can add to or take off a player's value. Overpaying hurts more because it
+# uses up cap room, while a bargain still needs minutes to matter. Both are judgement calls.
+MAX_CONTRACT_BONUS = 0.15
+MAX_CONTRACT_PENALTY = 0.50
 
 RADAR_LABELS = [
     "Scoring",
@@ -94,6 +102,15 @@ def load_ml_score_lookup() -> pd.DataFrame | None:
     return m[keep]
 
 
+def _impact_by_player(df: pd.DataFrame) -> pd.Series:
+    """Ratings from ml/player_impact.py, NaN for anyone not in the file."""
+    path = Path(__file__).resolve().parent / "data" / "player_impact.csv"
+    if "player_id" not in df.columns or not path.is_file():
+        return pd.Series(np.nan, index=df.index)
+    ratings = pd.read_csv(path).set_index("player_id")["impact"]
+    return pd.to_numeric(df["player_id"], errors="coerce").map(ratings)
+
+
 def load_forecasts() -> pd.DataFrame | None:
     """Experimental forecasts from ml/forecast_current.py, by player_id; None if missing.
 
@@ -129,7 +146,7 @@ def _forecast(forecasts: pd.DataFrame | None, player_id: Any) -> dict[str, Any] 
 
 def enrich_player_pool(raw: pd.DataFrame) -> pd.DataFrame:
     """
-    Add salary_mm, health, age curve, contract_efficiency, trade_value_score.
+    Add salary_mm, health, age curve, impact, contract_surplus_mm, trade_value_score.
 
     ``salary_mm`` is NaN when the salary is unknown. Nobody plays for $0, so a blank or
     non-positive cell means the contract was never found, not that the player is free.
@@ -157,16 +174,18 @@ def enrich_player_pool(raw: pd.DataFrame) -> pd.DataFrame:
     age = _safe_series(df, "age", 26.0)
     df["age_multiplier"] = np.clip(1.15 - (age - 22) * 0.018, 0.55, 1.15)
 
-    tv_proxy = df["net_rating_adj"] * 2.5 + df["pie_adj"] * 200.0
-    # Unknown salaries stay NaN here and take the pool median below, i.e. a neutral contract.
-    sal_m = df["salary_mm"].clip(lower=MIN_SALARY_FOR_EFFICIENCY_MM)
-    eff = (tv_proxy / sal_m).replace([np.inf, -np.inf], np.nan)
-    med = float(eff.median(skipna=True)) if eff.notna().any() else 1.0
-    ce = eff.fillna(med).clip(0.05, 50.0)
-    df["contract_efficiency"] = ce
-
-    pts = _safe_series(df, "pts")
-    pie_volume = (df["pie_adj"] * gp).clip(lower=0.0)
+    rough = (
+        ROUGH_IMPACT["base"]
+        + ROUGH_IMPACT["pie_adj"] * df["pie_adj"]
+        + ROUGH_IMPACT["net_rating_adj"] * df["net_rating_adj"]
+    )
+    df["impact"] = _impact_by_player(df).fillna(rough)
+    df["worth_mm"] = worth_mm(df["impact"], _safe_series(df, "min_per_game"), df["salary_mm"])
+    # Part-season pay below the minimum is priced as a minimum deal. Unknown salaries stay
+    # NaN here and take the pool median below, i.e. a neutral contract.
+    surplus = df["worth_mm"] - df["salary_mm"].clip(lower=MINIMUM_SALARY_MM)
+    med = float(surplus.median(skipna=True)) if surplus.notna().any() else 0.0
+    df["contract_surplus_mm"] = surplus.fillna(med)
 
     def _norm(s: pd.Series) -> pd.Series:
         lo, hi = float(s.min()), float(s.max())
@@ -174,24 +193,20 @@ def enrich_player_pool(raw: pd.DataFrame) -> pd.DataFrame:
             return pd.Series(0.5, index=s.index)
         return (s - lo) / (hi - lo)
 
-    # On-court “talent” vs contract / durability — reported separately + blended
-    talent_comp = (
-        0.38 * _norm(df["net_rating_adj"])
-        + 0.22 * _norm(df["pie_adj"])
-        + 0.22 * _norm(pts)
-        + 0.18 * _norm(pie_volume)
-    )
+    # On-court value vs contract / durability — reported separately + blended
+    talent_comp = _norm(impact_for_minutes(df["impact"], _safe_series(df, "min_per_game")))
     tmax = float(talent_comp.max()) or 1.0
     df["talent_score"] = (100.0 * talent_comp / tmax).clip(0, 100)
 
-    long_raw = df["age_multiplier"] * df["health_score"]
-    contract_comp = 0.55 * _norm(ce) + 0.45 * _norm(long_raw)
-    cvm = float(contract_comp.max()) or 1.0
-    df["contract_value_score"] = (100.0 * contract_comp / cvm).clip(0, 100)
+    # 50 is a fair contract; each $1M of surplus moves it by one point.
+    surplus_mm = df["contract_surplus_mm"].clip(-MAX_SURPLUS_MM, MAX_SURPLUS_MM)
+    df["contract_value_score"] = 50.0 + surplus_mm * 50.0 / MAX_SURPLUS_MM
 
-    df["trade_value_score"] = (
-        0.62 * df["talent_score"] + 0.38 * df["contract_value_score"]
-    ).clip(0, 100)
+    # A contract scales what a player is worth on court; it cannot replace it.
+    share = surplus_mm / MAX_SURPLUS_MM
+    contract_factor = 1.0 + MAX_CONTRACT_BONUS * share.clip(lower=0.0) + MAX_CONTRACT_PENALTY * share.clip(upper=0.0)
+    value = df["talent_score"] * df["age_multiplier"] * contract_factor
+    df["trade_value_score"] = (100.0 * value / (float(value.max()) or 1.0)).clip(0, 100)
 
     ml = load_ml_score_lookup()
     if ml is not None and "player_id" in df.columns:
@@ -332,7 +347,7 @@ def radar_dimensions(player_row: pd.Series, pool: pd.DataFrame) -> list[float]:
     playmaking = _norm100(float(player_row["ast"]), pool["ast"])
     defense = 100.0 - _norm100(float(player_row["def_rating_adj"]), pool["def_rating_adj"])
     efficiency = _norm100(float(player_row.get("ts_pct", 0)), pool["ts_pct"])
-    contract_val = _norm100(float(player_row["contract_efficiency"]), pool["contract_efficiency"])
+    contract_val = _norm100(float(player_row["contract_surplus_mm"]), pool["contract_surplus_mm"])
     longevity_raw = float(player_row["age_multiplier"]) * float(player_row["health_score"])
     pool_long = pool["age_multiplier"] * pool["health_score"]
     longevity = _norm100(longevity_raw, pool_long)
@@ -607,7 +622,7 @@ def _destination(sides: list[_Side], sender: _Side, to: str | None, what: str) -
 def _pick_row(pick: dict[str, Any], side: _Side, to: _Side, color: str) -> dict[str, Any]:
     unused = (
         "age", "contract_years_remaining", "pts", "ast", "reb", "net_rating", "pie", "health_score",
-        "contract_efficiency", "talent_score", "contract_value_score", "ml_value_score", "ml_pie_predicted",
+        "contract_surplus_mm", "talent_score", "contract_value_score", "ml_value_score", "ml_pie_predicted",
     )  # fmt: skip
     return {
         **dict.fromkeys(unused),
@@ -1006,7 +1021,9 @@ def analyze_trade(
                 "net_rating": p.get("net_rating"),
                 "pie": p.get("pie"),
                 "health_score": p.get("health_score"),
-                "contract_efficiency": p.get("contract_efficiency"),
+                "impact": _finite_or_none(p.get("impact")),
+                "worth_mm": _finite_or_none(p.get("worth_mm")),
+                "contract_surplus_mm": _finite_or_none(p.get("contract_surplus_mm")),
                 "side": p.get("side"),
                 "to": p.get("to"),
             }
@@ -1024,7 +1041,7 @@ def analyze_trade(
         "trade_rules": trade_rules,
         "meta": {
             "league_year": ly,
-            "trade_value_blend": "62% talent / 38% contract value (on-court vs deal shape)",
+            "trade_value_blend": "talent, adjusted for age and contract (+15% to -50%)",
             "ml_scores_loaded": ml_scores_loaded,
             "ml_model_note": (
                 "ml_value_score is from an offline model predicting PIE (NBA.com Player Impact Estimate) from "

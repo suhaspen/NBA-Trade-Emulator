@@ -142,6 +142,9 @@ export function ResultsView({
                 <th className="px-3 py-2.5">TV (H)</th>
                 <th className="px-3 py-2.5">ML</th>
                 <th className="px-3 py-2.5">Hyb</th>
+                <th className="px-3 py-2.5" title="What his production would cost at this season's going rate">
+                  Worth $M
+                </th>
                 <th className="px-3 py-2.5">Talent</th>
                 <th className="px-3 py-2.5">C.</th>
                 <th className="px-3 py-2.5">Match</th>
@@ -185,6 +188,7 @@ export function ResultsView({
                     <td className="px-3 py-2">{fmt(p.trade_value_score, 1)}</td>
                     <td className="px-3 py-2">{fmt(p.ml_value_score, 1)}</td>
                     <td className="px-3 py-2">{fmt(p.trade_value_hybrid, 1)}</td>
+                    <td className="px-3 py-2">{fmt(p.worth_mm, 1)}</td>
                     <td className="px-3 py-2">{fmt(p.talent_score, 1)}</td>
                     <td className="px-3 py-2">{fmt(p.contract_value_score, 1)}</td>
                     <td className="px-3 py-2">
