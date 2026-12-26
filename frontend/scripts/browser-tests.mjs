@@ -162,8 +162,7 @@ describe("trade desk", { concurrency: 3 }, () => {
     assert.deepEqual(low, []);
   });
 
-  // The project asks for 44px touch rows.
-  knownBug("the share buttons and cash rows are at least 44px high on a phone", async (t) => {
+  test("the share buttons and cash rows are at least 44px high on a phone", async (t) => {
     const page = await open(t, PHONE, await linkTo(caruso, murray));
     await verdict(page);
     await page.getByRole("button", { name: "Copy link" }).waitFor();
@@ -181,9 +180,8 @@ describe("trade desk", { concurrency: 3 }, () => {
         if (moves.test(JSON.stringify(frames))) window.moved.push(JSON.stringify(frames));
         return animate.call(this, frames, options);
       };
-      // A pressed button shrinks, which the next test is about.
       document.addEventListener("transitionrun", (e) => {
-        if (moves.test(e.propertyName) && !e.target.closest("button")) window.moved.push(e.propertyName);
+        if (moves.test(e.propertyName)) window.moved.push(e.propertyName);
       });
     });
     await sendBoth(page);
@@ -192,8 +190,7 @@ describe("trade desk", { concurrency: 3 }, () => {
     assert.deepEqual(await page.evaluate(() => window.moved), []);
   });
 
-  // The class for a pressed button is stronger than motion-reduce:transform-none.
-  knownBug("with reduced motion a pressed button does not shrink", async (t) => {
+  test("with reduced motion a pressed button does not shrink", async (t) => {
     const page = await open(t, { ...DESKTOP, reducedMotion: "reduce" }, "");
     await onRoster(page, "OKC", "Alex Caruso");
     await row(page, "OKC", "Alex Caruso").getByRole("button").first().hover();
@@ -411,11 +408,6 @@ describe("read-only page", { concurrency: 3 }, () => {
     assert.equal(await page.getByText("onerror").count(), 0);
   });
 });
-
-/** A test of right behavior that the app does not have yet. It fails once the app does, so that this mark is removed. */
-function knownBug(name, check) {
-  test(`known bug: ${name}`, (t) => assert.rejects(() => check(t), assert.AssertionError, "This is fixed now. Make it a normal test."));
-}
 
 /** A new page with its own storage, closed after the test. An error on it fails the test. Opens the app if given a hash. */
 async function open(t, { theme, failing, expectErrors, ...options }, hash) {

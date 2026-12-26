@@ -31,14 +31,7 @@ cd frontend && node --test scripts/browser-tests.mjs    # APP_URL sets another a
 `trade_builder.py` makes trades from the fixed data in `fixtures/data`. Random cases use fixed seeds, so every run is
 the same.
 
-## What the test bank found
+## Known bugs
 
-A test of right behavior that the app does not have yet is marked as a known bug: `test.fails` in
-`formInput.test.ts`, `knownBug` in the browser tests. When the bug is fixed the marked test fails, so the mark and
-the line here have to go with it. In Python, use `pytest.mark.xfail(strict=True)`.
-
-| Known bug | Test |
-|---|---|
-| A decimal comma is dropped, so `1,5` in an amount means $15M. | `formInput.test.ts` |
-| The share buttons and cash rows are less than 44px high on a phone. | `browser-tests.mjs` |
-| A pressed button shrinks even with reduced motion. | `browser-tests.mjs` |
+None are open. For a bug that is found but not fixed yet, add a test of the right behavior that has to be changed once
+it is: `pytest.mark.xfail(strict=True)` in Python, `test.fails` in the frontend.

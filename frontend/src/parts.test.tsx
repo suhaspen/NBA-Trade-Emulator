@@ -165,7 +165,7 @@ describe("deal bar", () => {
   const face = (change: Partial<Face> = {}): Face => ({ status: "allowed", text: "Allowed", detail: "", muted: false, busy: false, canRetry: false, ...change });
   const team = (label: string, change: Partial<DealTeam> = {}): DealTeam => ({ label, color: "#123456", gets: [], ...change });
   const bar = (f: Face, teams = [team("OKC"), team("DEN")], on = {}) =>
-    show(<DealBar face={f} teams={teams} onReasons={() => {}} onRetry={() => {}} {...on} />);
+    show(<DealBar face={f} pending={false} teams={teams} onReasons={() => {}} onRetry={() => {}} {...on} />);
 
   test.each(STATUSES)("%s has an icon beside its words, not color alone", async (status) => {
     await bar(face({ status, text: VERDICTS[status] }));
@@ -306,7 +306,7 @@ describe("form parts", () => {
     await show(<TeamRights value={emptyTeam(0, "OKC")} onChange={() => {}} rights={[]} />);
     expect(text()).toBe("");
     await show(<TeamRights value={emptyTeam(0, "OKC")} onChange={() => {}} rights={[{ id: "r1", label: "Someone" }]} />);
-    expect(page.querySelector("label select option")!.textContent).toBe("Someone");
+    expect(page.querySelector('input[type="checkbox"]')!.closest("label")!.textContent).toBe("Someone");
   });
 
   test("the season of a link can be chosen even when it is not near the current one", async () => {

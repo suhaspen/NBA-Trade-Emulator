@@ -22,16 +22,9 @@ describe("amounts", () => {
     expect(() => capToolsBody({ ...EMPTY_CAP_TOOLS, capRoom: "-1" }, [])).toThrow("Cap room");
   });
 
-  // Known bug: every comma is dropped, so a decimal comma makes the amount ten times as large.
-  // `fails` makes this test fail once the bug is fixed, so that the mark goes with it.
-  test.fails.each(["1,5", "0,25"])("a decimal comma is refused or read as one: %s", (text) => {
-    let read: number | null = null;
-    try {
-      read = parseAmount(text, "Cash");
-    } catch {
-      // Refusing it is right too.
-    }
-    expect([null, Number(text.replace(",", "."))]).toContain(read);
+  test.each(["1,5", "0,25"])("a decimal comma is refused, not dropped: %s", (text) => {
+    expect(() => parseAmount(text, "Cash")).toThrow("Cash: enter an amount in $M");
+    expect(typedNumber(text)).toBeNull();
   });
 
   test("a blank figure is unknown, never $0", () => {

@@ -720,7 +720,7 @@ uvicorn webapp:app --host 127.0.0.1 --port 8000   # http://127.0.0.1:8000
 pytest tests/ -q
 ```
 
-[tests/README.md](tests/README.md) says which file tests what and lists the known bugs the tests found.
+[tests/README.md](tests/README.md) says which file tests what and how to run it.
 
 Tests that name real players use a fixed copy of the data in `tests/fixtures/data`, so updating `data/` cannot
 break them. `tests/test_data_files.py` checks the real files instead.
