@@ -6,7 +6,7 @@ import { tradePage } from "./tradePage";
 import { netText, netValues, VERDICTS } from "./verdict";
 
 const BUTTON =
-  "rounded-xl border border-white/10 bg-elevated px-4 py-2.5 text-sm font-medium text-ink2 shadow-inset transition hover:border-white/18 hover:bg-surface2";
+  "rounded-md border border-line bg-field px-4 py-2.5 text-sm font-medium text-ink2 transition hover:border-muted hover:bg-panel";
 
 /** On this address the app runs on the reader's own computer, so its links open nowhere else. */
 const LOCAL = ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
@@ -76,7 +76,7 @@ export function SharePanel({ request, result }: { request: TradeRequest | Linked
           aria-label="Trade link"
           value={uncopied}
           onFocus={(e) => e.target.select()}
-          className="mt-2 w-full rounded-xl border border-line bg-elevated px-3 py-2 font-mono text-xs text-ink"
+          className="mt-2 w-full rounded-md border border-line bg-field px-3 py-2 text-xs text-ink"
         />
       )}
     </div>
@@ -99,7 +99,7 @@ export function SeenThen({ seen, result }: { seen: Seen; result: AnalysisResult 
   return (
     <section
       ref={panel}
-      className="mt-8 rounded-2xl border border-white/[0.06] bg-surface/80 p-5 text-sm shadow-card"
+      className="mt-8 rounded-md border border-line bg-canvas p-5 text-sm"
       role="status"
     >
       <p className="font-medium text-ink">This trade came from a link made on {seen.on}.</p>
@@ -107,7 +107,7 @@ export function SeenThen({ seen, result }: { seen: Seen; result: AnalysisResult 
         Answer in the link: {VERDICTS[seen.status]}. Value, received minus sent: {netText(seen.nets)}.
       </p>
       {result && (
-        <p className={`mt-1 ${same ? "text-muted" : "text-amber-300"}`}>
+        <p className={`mt-1 ${same ? "text-muted" : "text-wait"}`}>
           {same
             ? "The answer is the same with the data loaded now."
             : "The answer below is different, because the player data, values or rules have changed since, or the link was edited."}

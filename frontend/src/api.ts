@@ -15,14 +15,6 @@ export async function getSeasonConfig() {
   }>(await fetch("/api/season-config"));
 }
 
-export async function getMlMetrics() {
-  return json<{
-    available: boolean;
-    metrics?: Record<string, unknown>;
-    detail?: string;
-  }>(await fetch("/api/ml-metrics"));
-}
-
 export async function getBrackets() {
   return json<{
     brackets: Array<{
@@ -57,7 +49,8 @@ export type TeamCap = {
 
 export async function getTeamCap(team: string, leagueYear: number) {
   const qs = new URLSearchParams({ team, league_year: String(leagueYear) });
-  return json<TeamCap>(await fetch(`/api/team-cap?${qs}`));
+  // Nothing can be checked while this is on its way, so do not wait for ever.
+  return json<TeamCap>(await fetch(`/api/team-cap?${qs}`, { signal: AbortSignal.timeout(15_000) }));
 }
 
 /** A rule one team's salary verdict rests on. */

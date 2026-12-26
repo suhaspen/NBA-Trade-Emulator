@@ -8,7 +8,7 @@ Educational only. The salary rules are a simplified version of the CBA, and the 
 is a within-season regression, not a forecasting system. See [Limitations](#limitations).
 
 - **Backend:** FastAPI + Pydantic, pandas, 10 routes, CSV player pool with an mtime-keyed cache.
-- **Frontend:** React 18, TypeScript, Vite, Tailwind, Chart.js.
+- **Frontend:** React 18, TypeScript, Vite, Tailwind. Light by default, with a dark theme.
 - **ML:** scikit-learn, trained offline; the API does no inference per request.
 
 ## Project layout
@@ -281,6 +281,11 @@ estimates by [jjnba.com](https://jjnba.com/), licensed
 elsewhere, as their `source` or `check` column says, and amounts were converted to $M.
 [One command](#updating-the-data) updates them. Expired exceptions drop out by themselves, and
 `check` marks rows where sources disagree.
+
+"Run analysis" waits until every team's figures have loaded. If they fail to load, or the sheet does not cover a
+team, the check assumes that team stays below the first apron. The result then says so beside the headline, and the
+form offers to load the figures again or to enter them. After any change to the trade, the result is marked out of
+date until the analysis runs again.
 
 #### Players who count differently for each team
 

@@ -1,4 +1,5 @@
 import type { ExceptionType, TeamCap } from "./api";
+import type { CapState } from "./tradeState";
 
 type ExceptionRow = { kind: string; amount: string; prior_season: boolean; note?: string };
 
@@ -18,6 +19,9 @@ export type CapTools = {
 export const EMPTY_CAP_TOOLS: CapTools = { apronRoom: "", hardCap: "", capRoom: "", rosterSize: "", exceptions: [] };
 
 const MAX_EXCEPTIONS = 8;
+
+/** Lets a verdict that assumed the apron position lead to where it is entered. */
+export const apronRoomId = (team: string) => `apron-room-${team}`;
 
 export function fromSheet(row: TeamCap): CapTools {
   if (!row.available) return EMPTY_CAP_TOOLS;
@@ -58,19 +62,23 @@ export function capToolsBody(v: CapTools, types: ExceptionType[]) {
 
 export function CapToolsInput({
   team,
+  state,
+  onReload,
   value,
   onChange,
   types,
   leagueYear,
 }: {
   team: string;
+  state: CapState;
+  onReload: () => void;
   value: CapTools;
   onChange: (v: CapTools) => void;
   types: ExceptionType[];
   leagueYear: number;
 }) {
   const field =
-    "rounded-xl border border-line bg-elevated px-3 py-2 text-sm text-ink shadow-inset outline-none ring-accent/15 transition focus:border-accent/35 focus:ring-2";
+    "rounded-md border border-line bg-field px-3 py-2 text-sm text-ink outline-none ring-accent/15 transition focus:border-accent/35 focus:ring-2";
   const seasonAmount = (kind: string) => {
     const amount = types.find((t) => t.id === kind)?.season_amounts_mm[String(leagueYear)];
     return amount != null ? String(amount) : "";
@@ -81,6 +89,21 @@ export function CapToolsInput({
   return (
     <fieldset className="mt-5">
       <legend className="text-sm font-medium text-ink2">Cap room, exceptions and roster size for {team}</legend>
+      {state === "loading" && <p className="mt-1.5 text-sm text-muted">Loading {team}'s cap figures…</p>}
+      {state === "missing" && (
+        <p className="mt-1.5 text-sm text-wait">
+          The cap sheet does not cover {team} this season. Enter the figures you know.
+        </p>
+      )}
+      {state === "failed" && (
+        <p className="mt-1.5 text-sm text-wait">
+          {team}'s cap figures did not load. Enter the figures you know, or{" "}
+          <button type="button" onClick={onReload} className="min-h-11 font-semibold text-accent underline">
+            load them again
+          </button>
+          .
+        </p>
+      )}
       {value.sheet && (
         <p className="mt-1.5 text-xs leading-relaxed text-muted">
           Filled in from public estimates by{" "}
@@ -89,7 +112,7 @@ export function CapToolsInput({
           </a>{" "}
           ({value.sheet.credit?.license}), as of {value.sheet.as_of}. Edit anything that has changed.
           {(value.sheet.doubts ?? []).map((d) => (
-            <span key={d} className="mt-1 block text-amber-300">
+            <span key={d} className="mt-1 block text-wait">
               Check: {d}.
             </span>
           ))}
@@ -103,11 +126,12 @@ export function CapToolsInput({
       <label className="mt-2 flex items-center gap-3 text-sm text-ink2">
         Room under the first apron ($M, negative if over)
         <input
+          id={apronRoomId(team)}
           inputMode="text"
           value={value.apronRoom}
           onChange={(e) => onChange({ ...value, apronRoom: e.target.value })}
           placeholder="unknown"
-          className={`${field} w-24 font-mono`}
+          className={`${field} w-24`}
         />
       </label>
       <label className="mt-2 flex items-center gap-3 text-sm text-ink2">
@@ -129,7 +153,7 @@ export function CapToolsInput({
           value={value.capRoom}
           onChange={(e) => onChange({ ...value, capRoom: e.target.value })}
           placeholder="none"
-          className={`${field} w-24 font-mono`}
+          className={`${field} w-24`}
         />
       </label>
       <label className="mt-2 flex items-center gap-3 text-sm text-ink2">
@@ -139,7 +163,7 @@ export function CapToolsInput({
           value={value.rosterSize}
           onChange={(e) => onChange({ ...value, rosterSize: e.target.value })}
           placeholder="unknown"
-          className={`${field} w-24 font-mono`}
+          className={`${field} w-24`}
         />
       </label>
       {value.exceptions.map((e, i) => (
@@ -164,7 +188,7 @@ export function CapToolsInput({
             value={e.amount}
             onChange={(ev) => setRow(i, { amount: ev.target.value })}
             placeholder="$M left"
-            className={`${field} w-24 font-mono`}
+            className={`${field} w-24`}
           />
           <button
             type="button"
