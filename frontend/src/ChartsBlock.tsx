@@ -80,7 +80,7 @@ export function ChartsBlock({ data }: { data: AnalysisResult }) {
     <div className="grid gap-6 lg:grid-cols-2">
       <section className={chartCard}>
         <h3 className={chartTitle}>Metric comparison</h3>
-        <p className={chartSub}>Players only; picks affect totals above.</p>
+        <p className={chartSub}>Players only; picks affect totals above. Cash and draft rights have no trade value here.</p>
         <div className="mt-5 h-80">
           <Bar
             data={barData}

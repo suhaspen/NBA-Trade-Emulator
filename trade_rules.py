@@ -1,6 +1,6 @@
 """
 Trade rules other than salary: the right team, consent, recent signings, roster size, draft picks,
-the deadline, and who each team deals with in a trade of three or more.
+cash, the deadline, and whether each team gives enough and deals with enough others.
 
 Each check has a status:
 
@@ -25,6 +25,7 @@ from string import ascii_lowercase
 from typing import Any
 
 from cap_sheet import DATA
+from cash_rights import MIN_CASH_MM, MIN_CASH_MULTI_MM, cash_used, is_sure_prospect
 from picks import OWNERSHIP_AS_OF, counts_as_contact, normalize_team, stepien_problem
 from salary_data import normalize_name
 
@@ -40,6 +41,8 @@ NO_TRADES_AFTER = {2027: (date(2027, 2, 11), date(2027, 4, 11))}
 _RULES_SOURCE = "https://cbaguide.com/transactions/trades/traderules/"
 _VETO_SOURCE = "https://www.hoopsrumors.com/2026/07/nba-players-who-can-veto-trades-in-2026-27.html"
 _ROSTER_SOURCE = "https://www.hoopsrumors.com/2023/08/hoops-rumors-glossary-nba-roster-limits-2.html"
+_CASH_SOURCE = "https://www.hoopsrumors.com/2026/08/cash-sent-received-in-nba-trades-for-2026-27.html"
+_HARD_CAP_SOURCE = "https://www.hoopsrumors.com/2026/07/nba-teams-with-hard-caps-for-2026-27.html"
 _STEPIEN_SOURCE = "https://hoopsrumors.com/2024/05/hoops-rumors-glossary-ted-stepien-rule-5.html"
 
 ROSTER_DATA = "https://github.com/suhaspen/NBA-Trade-Emulator/blob/main/data/players.csv"
@@ -197,28 +200,103 @@ def _pick_checks(
     return out
 
 
-def _contact_checks(label: str, sides: list[dict[str, Any]]) -> list[dict[str, str]]:
+def _cash_checks(me: dict[str, Any], received_mm: float, day: date) -> list[dict[str, str]]:
+    """The season limits on cash, and the second apron's ban on sending it."""
+    label, sent_mm = me["label"], sum(amount for amount, _ in me["cash"])
+    if not sent_mm and not received_mm:
+        return []
+    used = cash_used(label, SHEET_SEASON_END) if _covered(day) else None
+    out = []
+    if used is None:
+        detail = f"No record of the cash {label} has moved in trades that season."
+        out.append(_check("Cash limit", "unchecked", detail, _CASH_SOURCE))
+    else:
+        since = _day(date.fromisoformat(used["as_of"]))
+        for verb, done, amount in (("send", used["sent_mm"], sent_mm), ("receive", used["received_mm"], received_mm)):
+            left = used["limit_mm"] - done
+            if amount > left + 1e-6:
+                detail = (
+                    f"{label} can {verb} ${left:.3f}M more in cash this season, not ${amount:.3f}M. The limit is "
+                    f"${used['limit_mm']:.3f}M a season, and ${done:.3f}M was used by {since}."
+                )
+                out.append(_check("Cash limit", "fail", detail, _CASH_SOURCE))
+    if sent_mm and me["over_second_apron"]:
+        status = "fail" if me["salary_known"] else "undecided"
+        detail = f"{label} would be over the second apron after this trade, so it cannot send cash."
+        if not me["salary_known"]:
+            detail += " An unknown salary could change that."
+        out.append(_check("Cash over the second apron", status, detail, _CASH_SOURCE))
+    elif sent_mm and not me["hard_cap"]:
+        detail = f"Sending cash hard-caps {label} at the second apron for the rest of the season."
+        out.append(_check("Hard cap from sending cash", "note", detail, _HARD_CAP_SOURCE))
+    return out
+
+
+_OLD_RIGHTS = (
+    "draft rights to a player picked more than three drafts ago, which count only if the league thinks he may still "
+    "sign in the NBA"
+)
+
+
+def _links(side: dict[str, Any], day: date, min_cash_mm: float) -> tuple[set[str], dict[str, str]]:
+    """Teams this one surely sends something that counts, and others it may, with what the doubt is."""
+    sure, maybe = {p["to"] for p in side["players"]}, {}
+    for pick_id, to in side["picks"]:
+        counts = counts_as_contact(pick_id)
+        if counts:
+            sure.add(to)
+        elif counts is None:
+            maybe[to] = "a pick that may never change hands, which does not count"
+    for draft_year, to in side["rights"]:
+        if is_sure_prospect(draft_year, day):
+            sure.add(to)
+        else:
+            maybe[to] = _OLD_RIGHTS
+    cash: dict[str, float] = {}
+    for amount, to in side["cash"]:
+        cash[to] = cash.get(to, 0.0) + amount
+    sure |= {to for to, amount in cash.items() if amount >= min_cash_mm - 1e-9}
+    return sure, maybe
+
+
+def _contact_checks(label: str, sides: list[dict[str, Any]], day: date) -> list[dict[str, str]]:
     """With three or more teams, each must send something to, or get something from, at least two others."""
-    sure, maybe = set(), set()
+    sure: set[str] = set()
+    maybe: dict[str, str] = {}
     for s in sides:
-        for to, counts in [
-            *((p["to"], True) for p in s["players"]),
-            *((to, counts_as_contact(pick_id)) for pick_id, to in s["picks"]),
-        ]:
-            if label in (s["label"], to) and counts is not False:
-                (sure if counts else maybe).add(to if label == s["label"] else s["label"])
+        certain, doubtful = _links(s, day, MIN_CASH_MULTI_MM)
+        if s["label"] == label:
+            sure |= certain
+            maybe |= doubtful
+        else:
+            sure |= {s["label"]} if label in certain else set()
+            maybe |= {s["label"]: doubtful[label]} if label in doubtful else {}
     if len(sure) >= 2:
         return []
     rule = "Dealing with two other teams"
     need = "In a trade of three or more teams, each one must send something to, or get something from, at least two others."
-    if len(sure | maybe) >= 2:
-        detail = f"{label} reaches two other teams only through a pick that may never change hands, which does not count. {need}"
-        return [_check(rule, "undecided", detail, _RULES_SOURCE)]
-    only = f"only with {', '.join(sure | maybe)}" if sure | maybe else "with no one, because pick swaps do not count"
+    if len(sure | maybe.keys()) >= 2:
+        doubts = " or ".join(sorted({why for team, why in maybe.items() if team not in sure}))
+        return [_check(rule, "undecided", f"{label} reaches two other teams only through {doubts}. {need}", _RULES_SOURCE)]
+    others = sorted(sure | maybe.keys())
+    only = f"only with {', '.join(others)}" if others else "with no one in a way that counts"
     detail = (
-        f"{label} deals {only}. {need} Add a player or pick. Draft rights or $1.1M in cash would also do, "
-        "but this app cannot add those."
+        f"{label} deals {only}. {need} Add a player, a pick, draft rights or at least ${MIN_CASH_MULTI_MM}M in cash. "
+        "Pick swaps and smaller amounts do not count."
     )
+    return [_check(rule, "condition", detail, _RULES_SOURCE)]
+
+
+def _gives_checks(side: dict[str, Any], day: date) -> list[dict[str, str]]:
+    """With two teams, each must send at least one thing that counts. Here a pick swap or protected pick does."""
+    sure, maybe = _links(side, day, MIN_CASH_MM)
+    if sure or side["picks"]:
+        return []
+    rule, label = "Sending something back", side["label"]
+    need = "In a two-team trade each team must send something."
+    if maybe:
+        return [_check(rule, "undecided", f"{label} sends only {_OLD_RIGHTS}. {need}", _RULES_SOURCE)]
+    detail = f"{label} sends nothing that counts. {need} A pick, draft rights or ${MIN_CASH_MM * 1000:.0f},000 in cash is enough."
     return [_check(rule, "condition", detail, _RULES_SOURCE)]
 
 
@@ -236,8 +314,13 @@ def check_trade_rules(
     team that gets each one), ``picks`` (pairs of pick id and receiving label),
     ``standard_players`` (roster size before the trade, or None), ``combines`` (whether the salary
     rule it used adds outgoing salaries together) and ``salary_checks`` (extra results to report).
+    If it sends cash or draft rights: ``cash`` (pairs of $M and receiving label) and ``rights`` (pairs of
+    draft year and receiving label). ``over_second_apron`` (after the trade), ``salary_known`` and
+    ``hard_cap`` decide whether it may send cash.
     """
     day = trade_date or date.today()
+    unset = {"cash": [], "rights": [], "over_second_apron": False, "salary_known": True, "hard_cap": None}
+    sides = [{**unset, **s} for s in sides]
     sheet = load_restrictions()
     checks: list[list[dict[str, str]]] = []
     for me in sides:
@@ -253,8 +336,9 @@ def check_trade_rules(
         mine += _roster_checks(label, me["standard_players"], me["players"], got_players, day)
         if me["picks"]:
             mine += _pick_checks(label, [pick_id for pick_id, _ in me["picks"]], got_picks, league_year, day)
-        if len(sides) > 2:
-            mine += _contact_checks(label, sides)
+        got_cash = sum(amount for s in others for amount, to in s["cash"] if to == label)
+        mine += _cash_checks(me, got_cash, day)
+        mine += _contact_checks(label, sides, day) if len(sides) > 2 else _gives_checks(me, day)
         checks.append(mine)
 
     general = []

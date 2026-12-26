@@ -25,6 +25,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from cap_sheet import DATA, team_cap_inputs
+from cash_rights import cash_used, rights_held
 from cba_rules import BRACKETS, EXCEPTION_MM, RULES
 from picks import list_pick_options
 from season_utils import nba_season_end_calendar_year, nba_season_id, season_label
@@ -105,6 +106,16 @@ class PickSpec(BaseModel):
     to: str | None = Field(None, description="Label of the team that gets the pick. Required with 3+ teams")
 
 
+class RightsSpec(BaseModel):
+    id: str = Field(description="Draft rights id from /api/cash-and-rights")
+    to: str | None = Field(None, description="Label of the team that gets the rights. Required with 3+ teams")
+
+
+class CashSpec(BaseModel):
+    amount_mm: float = Field(gt=0, le=100, description="Cash sent, $M")
+    to: str | None = Field(None, description="Label of the team that gets the cash. Required with 3+ teams")
+
+
 class ExceptionInput(BaseModel):
     kind: Literal["trade_exception", "non_taxpayer_mle", "bi_annual", "room_exception"]
     amount_mm: float | None = Field(
@@ -127,6 +138,8 @@ class SideInput(BaseModel):
     )
     players: list[PlayerSpec] = Field(default_factory=list, max_length=20)
     picks: list[str | PickSpec] = Field(default_factory=list)
+    draft_rights: list[RightsSpec] = Field(default_factory=list, max_length=40)
+    cash: list[CashSpec] = Field(default_factory=list, max_length=MAX_TEAMS - 1)
     league_year: int | None = Field(None, description="Season end year")
     cap_room_mm: float | None = Field(None, ge=0, le=500, description="Cap room before the trade, $M")
     exceptions: list[ExceptionInput] = Field(default_factory=list, max_length=8)
@@ -262,6 +275,22 @@ def api_team_cap(team: str, league_year: int | None = None):
     y = league_year if league_year is not None else nba_season_end_calendar_year()
     row = team_cap_inputs(team, y)
     return {"available": row is not None, **(row or {})}
+
+
+@app.get("/api/cash-and-rights")
+def api_cash_and_rights(team: str, league_year: int | None = None):
+    """Draft rights one team holds, and the cash it can still move; ``cash`` is null if not covered."""
+    y = league_year if league_year is not None else nba_season_end_calendar_year()
+    used = cash_used(team, y)
+    return {
+        "draft_rights": [{"id": r["id"], "label": r["label"]} for r in rights_held(team)],
+        "cash": used
+        and {
+            "can_send_mm": round(used["limit_mm"] - used["sent_mm"], 3),
+            "can_receive_mm": round(used["limit_mm"] - used["received_mm"], 3),
+            "as_of": used["as_of"],
+        },
+    }
 
 
 @app.get("/api/teams")

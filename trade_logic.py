@@ -14,6 +14,7 @@ import numpy as np
 import pandas as pd
 
 from cap_sheet import DATA, team_cap_inputs
+from cash_rights import resolve_rights
 from cba_rules import RULES, SideCheck, apply_hard_cap, check_side, make_exception, min_outgoing_mm, tier_after
 from picks import OWNERSHIP_AS_OF, normalize_team, resolve_pick, suggest_picks
 from trade_rules import check_trade_rules
@@ -397,6 +398,11 @@ def _finite_or_none(value: Any) -> float | None:
     return float(value)
 
 
+def _rounded(value: Any) -> float | None:
+    known = _finite_or_none(value)
+    return None if known is None else round(known, 2)
+
+
 def _apply_salary(row: dict[str, Any], match_salary_mm: float | None) -> None:
     """Set cap hit and matching salary on a resolved player; None means unknown."""
     base_mm = _finite_or_none(row.get("salary_mm"))
@@ -635,6 +641,9 @@ class _Side:
     picks: list[dict[str, Any]] = field(default_factory=list)
     got_players: list[dict[str, Any]] = field(default_factory=list)
     got_picks: list[dict[str, Any]] = field(default_factory=list)
+    # Cash and draft rights. Kept apart because they carry no salary and no trade value.
+    extras: list[dict[str, Any]] = field(default_factory=list)
+    got_extras: list[dict[str, Any]] = field(default_factory=list)
     radar: list[list[float]] = field(default_factory=list)
     # Filled in by _check_salaries.
     check: SideCheck | None = None
@@ -689,24 +698,25 @@ def _destination(sides: list[_Side], sender: _Side, to: str | None, what: str) -
     return hit
 
 
-def _pick_row(pick: dict[str, Any], side: _Side, to: _Side, color: str) -> dict[str, Any]:
+def _asset_row(kind: str, name: str, side: _Side, to: _Side, color: str, **fields: Any) -> dict[str, Any]:
+    """A result row for anything but a player. ``fields`` fills in what this kind of asset has."""
     unused = (
         "age", "contract_years_remaining", "pts", "ast", "reb", "net_rating", "pie", "health_score",
         "contract_surplus_mm", "talent_score", "contract_value_score", "ml_value_score", "ml_pie_predicted",
     )  # fmt: skip
     return {
         **dict.fromkeys(unused),
-        "asset_type": "pick",
-        "player_name": pick["label"],
+        "asset_type": kind,
+        "player_name": name,
         "team": side.label,
-        "salary_mm": 0.0,
-        "trade_value_score": pick["trade_value"],
-        "trade_value_hybrid": float(pick["trade_value"]),
+        "salary_mm": None,
+        "trade_value_score": None,
+        "trade_value_hybrid": None,
         "side": side.label,
         "to": to.label,
-        "pick_id": pick["id"],
         "chart_color": color,
-        "short_label": pick["label"][:28],
+        "short_label": name[:28],
+        **fields,
     }
 
 
@@ -760,10 +770,44 @@ def _add_picks(sides: list[_Side], league_year: int, day: date | None) -> None:
                     raise ValueError(f"{side.label} is sending {pick['label']} twice.")
                 held.add(pick_id)
             to = _destination(sides, side, to_label, pick["label"])
-            row = _pick_row(pick, side, to, CHART_PALETTE[count % len(CHART_PALETTE)])
+            row = _asset_row(
+                "pick",
+                pick["label"],
+                side,
+                to,
+                CHART_PALETTE[count % len(CHART_PALETTE)],
+                pick_id=pick["id"],
+                salary_mm=0.0,
+                trade_value_score=pick["trade_value"],
+                trade_value_hybrid=float(pick["trade_value"]),
+            )
             side.picks.append(row)
             to.got_picks.append(row)
             count += 1
+
+
+def _add_extras(sides: list[_Side]) -> None:
+    """Hand over cash and draft rights."""
+    for side in sides:
+        rows = []
+        held: set[str] = set()
+        for item in side.spec.get("draft_rights") or []:
+            rights = resolve_rights(item["id"], side.label)
+            if rights["id"] in held:
+                raise ValueError(f"{side.label} is sending {rights['label']} twice.")
+            held.add(rights["id"])
+            to = _destination(sides, side, item.get("to"), rights["label"])
+            rows.append((to, "rights", rights["label"], {"draft_year": rights["draft_year"]}))
+        for item in side.spec.get("cash") or []:
+            amount = float(item["amount_mm"])
+            if not 0 < amount < float("inf"):
+                raise ValueError(f"{side.label}: enter a cash amount above zero.")
+            name = f"${amount:.3f}".rstrip("0").rstrip(".") + "M in cash"
+            rows.append((_destination(sides, side, item.get("to"), name), "cash", name, {"amount_mm": amount}))
+        for to, kind, name, fields in rows:
+            row = _asset_row(kind, name, side, to, "#94a3b8", **fields)
+            side.extras.append(row)
+            to.got_extras.append(row)
 
 
 def _bonus_check(side: _Side, league_year: int) -> dict[str, str] | None:
@@ -930,6 +974,8 @@ def build_verdict(sides: list[_Side], trade_legal: bool | None, column: str = "t
             f"({bands}). {why} "
             "Adjust salaries (or match-salary overrides for BYC), apron tier, or use professional cap software."
         )
+    if any(s.extras for s in sides):
+        reason += " Cash and draft rights are not given a trade value."
     direction = {}
     if len(sides) == 2:  # the side that gives up more value than it gets
         a = net["team_a"]
@@ -1040,7 +1086,8 @@ def analyze_trade(
     team_* keys: label, salary_bracket (auto|below_first_apron|first_apron|second_apron),
     players (query, team?, player_id?, to?, match_salary_mm? for BYC/poison-pill,
     minimum_contract? for a one- or two-year minimum deal, agrees_to_trade? for a player
-    who can veto it), picks (pick ids, or dicts with id and to?), standard_players? (roster size
+    who can veto it), picks (pick ids, or dicts with id and to?), cash (amount_mm, to?),
+    draft_rights (id from cash_rights.py, to?), standard_players? (roster size
     before the trade), first_apron_room_mm? and hard_cap? (first|second), cap_room_mm? (all before
     the trade), exceptions? (kind, amount_mm?, prior_season?).
 
@@ -1054,15 +1101,25 @@ def analyze_trade(
     sides = _build_sides(teams)
     _add_players(sides, pool, ly, trade_date or date.today())
     _add_picks(sides, ly, pick_day)
+    _add_extras(sides)
     if len(sides) > 2:
         for s in sides:
-            if not (s.players or s.picks or s.got_players or s.got_picks):
+            if not (s.players or s.picks or s.extras or s.got_players or s.got_picks or s.got_extras):
                 raise ValueError(f"{s.label} neither sends nor gets anything. Add an asset or remove the team.")
 
     trade_legal = _check_salaries(sides, ly)
     trade_rules = check_trade_rules(
         [
-            _rule_side(s.spec, s.label, s.players, [(r["pick_id"], r["to"]) for r in s.picks], s.check, ly, s.bonus_check)
+            {
+                **_rule_side(
+                    s.spec, s.label, s.players, [(r["pick_id"], r["to"]) for r in s.picks], s.check, ly, s.bonus_check
+                ),
+                "cash": [(r["amount_mm"], r["to"]) for r in s.extras if r["asset_type"] == "cash"],
+                "rights": [(r["draft_year"], r["to"]) for r in s.extras if r["asset_type"] == "rights"],
+                "over_second_apron": s.spec["salary_bracket"] == "second_apron",
+                "salary_known": s.ok is not None,
+                "hard_cap": s.spec.get("hard_cap"),
+            }
             for s in sides
         ],
         league_year=ly,
@@ -1071,7 +1128,7 @@ def analyze_trade(
     )
 
     ml_scores_loaded = bool("ml_value_score" in pool.columns and pool["ml_value_score"].notna().any())
-    all_profile = [r for s in sides for r in s.players + s.picks]
+    all_profile = [r for s in sides for r in s.players + s.picks + s.extras]
     values = {name: v for s in sides for name, v in _value_fields(s, ml_scores_loaded).items()}
     if len(sides) == 2:
         values["surplus_for_team_a"] = -values["team_a_net"]
@@ -1100,18 +1157,16 @@ def analyze_trade(
                 "two_way": bool(p.get("two_way")),
                 "stats_season": _text_or_none(p.get("stats_season")),
                 "forecast": _forecast(forecasts, p.get("player_id")),
-                "salary_known": p.get("asset_type") == "pick" or p.get("salary_mm") is not None,
+                "salary_known": p.get("asset_type") != "player" or p.get("salary_mm") is not None,
                 "contract_years_remaining": p.get("contract_years_remaining"),
-                "trade_value_score": round(float(p.get("trade_value_score", 0)), 2),
+                "trade_value_score": _rounded(p.get("trade_value_score")),
                 "ml_value_score": round(float(p["ml_value_score"]), 2)
                 if p.get("ml_value_score") is not None and not pd.isna(p.get("ml_value_score"))
                 else None,
                 "ml_pie_predicted": round(float(p["ml_pie_predicted"]), 3)
                 if p.get("ml_pie_predicted") is not None and not pd.isna(p.get("ml_pie_predicted"))
                 else None,
-                "trade_value_hybrid": round(float(p.get("trade_value_hybrid", p.get("trade_value_score", 0))), 2)
-                if p.get("trade_value_hybrid") is not None and not pd.isna(p.get("trade_value_hybrid"))
-                else round(float(p.get("trade_value_score", 0)), 2),
+                "trade_value_hybrid": _rounded(p.get("trade_value_hybrid")),
                 "talent_score": round(float(p["talent_score"]), 2) if p.get("talent_score") is not None else None,
                 "contract_value_score": round(float(p["contract_value_score"]), 2)
                 if p.get("contract_value_score") is not None
