@@ -1,5 +1,6 @@
 import type { AnalysisResult, TradeRules } from "./api";
 import type { CapTools } from "./CapToolsInput";
+import { isObject, pack, unpackHash } from "./linkText";
 import { lineKey } from "./playerLines";
 import { emptyTeam, pickKey, type teamBody, type TeamDraft } from "./TeamPanel";
 import { netValues, VERDICTS } from "./verdict";
@@ -29,9 +30,6 @@ export type LinkedTrade = {
 export type Seen = { on: string; status: TradeRules["status"]; nets: Record<string, number> };
 export type SharedTrade = { trade: LinkedTrade; seen: Seen };
 
-const PREFIX = "#trade=1.";
-const MAX_LENGTH = 20_000;
-
 export function seenNow(result: AnalysisResult): Seen {
   const d = new Date();
   const two = (n: number) => String(n).padStart(2, "0");
@@ -49,27 +47,21 @@ export async function shareHash(request: TradeRequest | LinkedTrade, result: Ana
     trade: { ...request, trade_date: result.trade_rules.trade_date },
     seen: seenNow(result),
   };
-  const text = JSON.stringify(shared, (key, v) =>
-    key !== "nets" && (v === null || v === false || v === "" || (Array.isArray(v) && v.length === 0)) ? undefined : v,
+  return `#trade=1.${await pack(withoutDefaults(shared))}`;
+}
+
+/** Leaves out empty inputs, which the API fills in the same way, to keep links short. */
+function withoutDefaults(shared: object): unknown {
+  return JSON.parse(
+    JSON.stringify(shared, (_, v) =>
+      v === null || v === false || v === "" || (Array.isArray(v) && v.length === 0) ? undefined : v,
+    ),
   );
-  const packed = await pipe(new TextEncoder().encode(text), new CompressionStream("deflate-raw"));
-  const base64 = btoa(Array.from(packed, (b) => String.fromCharCode(b)).join(""));
-  return PREFIX + base64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
 /** The trade in a link, or null when the address has none. Throws if the link is damaged. */
-export async function readShareHash(hash: string): Promise<SharedTrade | null> {
-  if (!hash.startsWith("#trade=")) return null;
-  try {
-    if (!hash.startsWith(PREFIX) || hash.length > MAX_LENGTH) throw new Error("unsupported");
-    const packed = atob(hash.slice(PREFIX.length).replace(/-/g, "+").replace(/_/g, "/"));
-    const bytes = await pipe(Uint8Array.from(packed, (c) => c.charCodeAt(0)), new DecompressionStream("deflate-raw"));
-    const shared: unknown = JSON.parse(new TextDecoder().decode(bytes));
-    if (!isShared(shared)) throw new Error("unexpected contents");
-    return shared;
-  } catch {
-    throw new Error("This trade link is incomplete or damaged. Ask for it to be copied again.");
-  }
+export function readShareHash(hash: string): Promise<SharedTrade | null> {
+  return unpackHash(hash, "trade", 1, isShared);
 }
 
 /** Form contents for a shared trade. */
@@ -115,10 +107,6 @@ function capToolsFrom(side: LinkedSide, leagueYear: number): CapTools {
   };
 }
 
-async function pipe(bytes: Uint8Array, through: CompressionStream | DecompressionStream): Promise<Uint8Array> {
-  return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(through)).arrayBuffer());
-}
-
 /** Anyone can edit a link, so check what the form relies on. The API checks the rest. */
 function isShared(v: unknown): v is SharedTrade {
   if (!isObject(v) || !isObject(v.trade) || !isObject(v.seen)) return false;
@@ -147,8 +135,4 @@ function isSide(v: unknown): boolean {
     list(v.picks, (p) => typeof p.id === "string") &&
     list(v.exceptions, (e) => typeof e.kind === "string")
   );
-}
-
-function isObject(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
 }

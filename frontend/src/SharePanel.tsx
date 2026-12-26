@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { AnalysisResult } from "./api";
+import { reportFrom, viewLink } from "./report";
 import { shareHash, type LinkedTrade, type Seen, type TradeRequest } from "./share";
 import { tradePage } from "./tradePage";
 import { netText, netValues, VERDICTS } from "./verdict";
@@ -14,28 +15,34 @@ export function SharePanel({ request, result }: { request: TradeRequest | Linked
   const [message, setMessage] = useState("");
   const [uncopied, setUncopied] = useState("");
 
-  const url = async () =>
+  const appUrl = async () =>
     `${window.location.origin}${window.location.pathname}${await shareHash(request, result)}`;
 
-  const copyLink = async () => {
-    const text = await url();
+  const copy = async (text: string, copied: string) => {
     try {
       await navigator.clipboard.writeText(text);
       setUncopied("");
-      setMessage(
-        LOCAL
-          ? "Link copied. It opens only on this computer, while the app is running. To send the trade to someone, save it as a page."
-          : "Link copied.",
-      );
+      setMessage(copied);
     } catch {
       setUncopied(text);
       setMessage("The browser did not allow copying. Copy the link from the box.");
     }
   };
 
+  const copyViewLink = async () =>
+    copy(await viewLink(result), "Link copied. Anyone can open it to read this verdict and the reasons for it.");
+
+  const copyAppLink = async () =>
+    copy(
+      await appUrl(),
+      LOCAL
+        ? "Editable link copied. It opens only on this computer, while the app is running."
+        : "Editable link copied. It opens the trade in this app.",
+    );
+
   const savePage = async () => {
     const name = `${[...result.teams.map((t) => t.label), "trade", result.trade_rules.trade_date].join("-")}.html`;
-    download(name, tradePage(result, LOCAL ? null : await url()), "text/html");
+    download(name, tradePage(reportFrom(result), LOCAL ? null : await appUrl()), "text/html");
     setUncopied("");
     setMessage(`Saved ${name}. Anyone can open it in a browser, without this app.`);
   };
@@ -43,8 +50,11 @@ export function SharePanel({ request, result }: { request: TradeRequest | Linked
   return (
     <div>
       <div className="flex flex-wrap items-center gap-3">
-        <button type="button" onClick={() => void copyLink()} className={BUTTON}>
+        <button type="button" onClick={() => void copyViewLink()} className={BUTTON}>
           Copy link
+        </button>
+        <button type="button" onClick={() => void copyAppLink()} className={BUTTON}>
+          Copy editable link
         </button>
         <button type="button" onClick={() => void savePage()} className={BUTTON}>
           Save as page
