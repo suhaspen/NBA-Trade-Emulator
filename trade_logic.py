@@ -15,7 +15,19 @@ import pandas as pd
 
 from cap_sheet import DATA, team_cap_inputs
 from cash_rights import resolve_rights
-from cba_rules import RULES, SideCheck, apply_hard_cap, check_side, make_exception, min_outgoing_mm, tier_after
+from cba_rules import (
+    APRONS_MM,
+    CUSHION_MM,
+    RULES,
+    CapException,
+    Route,
+    SideCheck,
+    apply_hard_cap,
+    check_side,
+    make_exception,
+    min_outgoing_mm,
+    tier_after,
+)
 from picks import OWNERSHIP_AS_OF, normalize_team, resolve_pick, suggest_picks
 from trade_rules import check_trade_rules
 from trade_salary import BONUS_SOURCE, is_one_year_minimum, load_terms, trade_bonus_mm
@@ -452,14 +464,13 @@ def _resolve_held_pick(pick_id: str, team: str, league_year: int, day: date | No
     return pick
 
 
-def _pick_tip(team: str, gap: float, league_year: int, already_sent: list[str]) -> str:
-    """One or two sentences on which picks ``team`` could add to cover a trade-value gap."""
+def _pick_tip(team: str, bundle: list[dict[str, Any]]) -> str:
+    """One or two sentences on the picks ``team`` could add to cover a trade-value gap."""
     if normalize_team(team) is None:
         return (
             f"{team} could add draft picks worth roughly that margin. "
             "Use an NBA team code as the side label to see which picks that team can trade."
         )
-    bundle = suggest_picks(team, gap, league_year=league_year, already_sent=already_sent)
     if not bundle:
         return (
             f"No first-round pick {team} can clearly trade fits this gap. Consider a second-round "
@@ -527,17 +538,33 @@ def _salary_suggestion(
     }
 
 
-def _tier(side: dict[str, Any], added_mm: float, league_year: int) -> tuple[str, str | None]:
-    """Tier after the trade, and a note on how it was worked out when the caller left it to us."""
+def _tier(side: dict[str, Any], added_mm: float, league_year: int) -> tuple[str, str | None, bool]:
+    """
+    Tier after the trade, a note on how it was worked out when the caller left it to us, and
+    whether it was only assumed.
+    """
     chosen = side.get("salary_bracket") or "below_first_apron"
     if chosen != "auto":
-        return chosen, None
+        return chosen, None, False
     room = side.get("first_apron_room_mm")
     if room is None:
-        return "below_first_apron", "Tier: assumed below the first apron, because no apron room was entered."
+        return "below_first_apron", "Tier: assumed below the first apron, because no apron room was entered.", True
     left = room - added_mm
     where = f"${abs(left):.1f}M {'under' if left >= 0 else 'over'} the first apron"
-    return tier_after(room, added_mm, league_year), f"Tier: about {where} after this trade, from the room entered."
+    note = f"Tier: about {where} after this trade, from the room entered."
+    return tier_after(room, added_mm, league_year), note, False
+
+
+def _apron_salary_mm(side: dict[str, Any], added_mm: float, league_year: int) -> float | None:
+    """
+    Salary counted against the aprons once ``added_mm`` is added, from the room ``_tier`` works from.
+
+    None without that room, or for a season whose apron is not published.
+    """
+    room = side.get("first_apron_room_mm")
+    if room is None or league_year not in APRONS_MM:
+        return None
+    return round(APRONS_MM[league_year][0] - room + added_mm, 3)
 
 
 def _added_mm(sent: list[dict[str, Any]], received: list[dict[str, Any]], with_bonuses: bool = False) -> float:
@@ -549,6 +576,28 @@ def _added_mm(sent: list[dict[str, Any]], received: list[dict[str, Any]], with_b
     bonuses = sum(r["trade_bonus_mm"] for r in received) if with_bonuses else 0.0
     got, gone = (sum(r["aggregation_salary_mm"] or 0.0 for r in rows) for rows in (received, sent))
     return got - gone + bonuses
+
+
+def _exception_ids(
+    check: SideCheck, exceptions: list[CapException], specs: list[dict[str, Any]]
+) -> list[str | None]:
+    """
+    For each route, the id the caller gave the exception it used; None without one.
+
+    A route's limit is its exception's amount, plus the cushion a trade exception gets below the
+    first apron. Equal exceptions are used in the order given.
+    """
+    left = list(zip(exceptions, specs, strict=True))
+
+    def used(route: Route) -> str | None:
+        for i, (e, spec) in enumerate(left):
+            cushion = CUSHION_MM if e.kind == "trade_exception" and check.band.expanded else 0.0
+            if e.rule == route.rule and route.limit_mm == e.amount_mm + cushion:
+                del left[i]
+                return spec.get("id")
+        return None
+
+    return [used(route) for route in check.routes]
 
 
 def _check_team(
@@ -566,9 +615,9 @@ def _check_team(
     """
     sent = [r for r in sent if r["aggregation_salary_mm"] is not None]
     received = [r for r in received if r["aggregation_salary_mm"] is not None]
+    specs = side.get("exceptions") or []
     exceptions = [
-        make_exception(e["kind"], e.get("amount_mm"), league_year, bool(e.get("prior_season")))
-        for e in side.get("exceptions") or []
+        make_exception(e["kind"], e.get("amount_mm"), league_year, bool(e.get("prior_season"))) for e in specs
     ]
     check = check_side(
         [float(r["aggregation_salary_mm"]) for r in sent],
@@ -585,7 +634,7 @@ def _check_team(
             check, len(received), added_mm, side["first_apron_room_mm"], side["hard_cap"], league_year
         )
     rules = []
-    for route in check.routes:
+    for route, exception_id in zip(check.routes, _exception_ids(check, exceptions, specs), strict=True):
         rule = RULES[route.rule]
         rules.append(
             {
@@ -597,6 +646,7 @@ def _check_team(
                 "players": [str(received[i]["player_name"]) for i in route.players],
                 "salary_mm": round(route.salary_mm, 3),
                 "limit_mm": None if route.limit_mm is None else round(route.limit_mm, 3),
+                "exception_id": exception_id,
             }
         )
     return check, rules
@@ -650,6 +700,10 @@ class _Side:
     ok: bool | None = None
     rules: list[dict[str, Any]] = field(default_factory=list)
     tier_note: str | None = None
+    tier_assumed: bool = False
+    # Salary counted against the aprons. None when not known.
+    apron_before_mm: float | None = None
+    apron_after_mm: float | None = None
     # Set when the trade only works for this team if a player gives up his trade bonus.
     bonus_check: dict[str, str] | None = None
 
@@ -836,14 +890,17 @@ def _bonus_check(side: _Side, league_year: int) -> dict[str, str] | None:
 def _check_salaries(sides: list[_Side], league_year: int) -> bool | None:
     """Run every team's salary rules. None if any team is undecided and none fails."""
     for side in sides:
-        bracket, side.tier_note = _tier(side.spec, _added_mm(side.players, side.got_players), league_year)
+        added = _added_mm(side.players, side.got_players)
+        bracket, side.tier_note, side.tier_assumed = _tier(side.spec, added, league_year)
+        side.apron_before_mm = _apron_salary_mm(side.spec, 0.0, league_year)
         side.bonus_check = _bonus_check(side, league_year)
         side.spec = {**side.spec, "salary_bracket": bracket}
         side.check, side.rules = _check_team(side.spec, side.players, side.got_players, league_year)
         side.ok = side.check.ok
+        side.apron_after_mm = _apron_salary_mm(side.spec, added, league_year)
         if _unknown_salary_names(side.players + side.got_players):
             # The check ran on known salaries only, so it decides nothing.
-            side.ok, side.rules = None, []
+            side.ok, side.rules, side.apron_after_mm = None, [], None
     results = {s.ok for s in sides}
     return False if False in results else None if None in results else True
 
@@ -866,12 +923,17 @@ def _unknown_names(sides: list[_Side]) -> list[str]:
     return [name for s in sides for name in s.unknown_salaries]
 
 
-def build_balance_suggestions(sides: list[_Side], league_year: int) -> list[dict[str, str]]:
+def build_balance_suggestions(
+    sides: list[_Side], league_year: int, pick_day: date | None = None
+) -> list[dict[str, Any]]:
     """
     Actionable (but simplified) ideas when salary or trade value is lopsided.
     Real trades need CBA nuance (exceptions, hard caps, STs, etc.).
+
+    An idea that names exact picks also has an ``action`` a client can apply. ``pick_day`` is the day
+    that decides which drafts are over, as when the trade's own picks were resolved.
     """
-    out: list[dict[str, str]] = []
+    out: list[dict[str, Any]] = []
     unknown = _unknown_names(sides)
     if unknown:
         out.append(
@@ -894,17 +956,20 @@ def build_balance_suggestions(sides: list[_Side], league_year: int) -> list[dict
     gap = min(net[ahead.key], -net[behind.key])
     lopsided = max(net[ahead.key], -net[behind.key]) > EVEN_MARGIN
     if lopsided:
-        picks = [r["pick_id"] for r in ahead.picks]
+        sent = [r["pick_id"] for r in ahead.picks]
+        bundle = suggest_picks(ahead.label, gap, league_year=league_year, already_sent=sent, today=pick_day)
+        action = {"kind": "add_picks", "from": ahead.label, "to": behind.label, "pick_ids": [p["id"] for p in bundle]}
         give = "" if len(sides) == 2 else f" to {behind.label}, which loses the most value"
         out.append(
             {
                 "category": "value",
                 "title": f"{ahead.label} comes out ahead by ~{net[ahead.key]:.1f} trade-value points",
                 "detail": (
-                    f"{_pick_tip(ahead.label, gap, league_year, picks)} Alternatively {ahead.label} could send a "
+                    f"{_pick_tip(ahead.label, bundle)} Alternatively {ahead.label} could send a "
                     f"better player{give}, or {behind.label} could keep a pick or send a lower-value player, "
                     "if the salary rules allow."
                 ),
+                **({"action": action} if bundle else {}),
             }
         )
     if all(s.ok for s in sides) and not lopsided:
@@ -1046,6 +1111,9 @@ def _salary_fields(side: _Side) -> dict[str, Any]:
         # The limit follows from what the team sends, so it is only known if that is.
         f"{k}_max_incoming_mm": None if side.unknown_salaries else round(side.check.max_incoming_mm, 2),
         f"{k}_unknown_salaries": side.unknown_salaries,
+        f"{k}_apron_before_mm": side.apron_before_mm,
+        f"{k}_apron_after_mm": side.apron_after_mm,
+        f"{k}_tier_assumed": side.tier_assumed,
         f"{k}_ok": side.ok,
         f"{k}_rules": side.rules,
         f"{k}_notes": [*filter(None, [side.tier_note]), *side.check.notes],
@@ -1089,7 +1157,7 @@ def analyze_trade(
     who can veto it), picks (pick ids, or dicts with id and to?), cash (amount_mm, to?),
     draft_rights (id from cash_rights.py, to?), standard_players? (roster size
     before the trade), first_apron_room_mm? and hard_cap? (first|second), cap_room_mm? (all before
-    the trade), exceptions? (kind, amount_mm?, prior_season?).
+    the trade), exceptions? (kind, amount_mm?, prior_season?, id?).
 
     ``to`` is the label of the team that gets the asset. It is required with three or more teams.
     """
@@ -1217,5 +1285,5 @@ def analyze_trade(
         "charts": _charts(sides, ml_scores_loaded),
         "verdict": build_verdict(sides, trade_legal),
         "verdict_ml": build_verdict(sides, trade_legal, "ml_value_score") if ml_scores_loaded else None,
-        "balance_suggestions": build_balance_suggestions(sides, ly),
+        "balance_suggestions": build_balance_suggestions(sides, ly, pick_day),
     }

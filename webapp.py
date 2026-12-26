@@ -27,7 +27,7 @@ from pydantic import BaseModel, Field
 from cap_sheet import DATA, team_cap_inputs
 from cash_rights import cash_used, rights_held
 from cba_rules import BRACKETS, EXCEPTION_MM, RULES
-from picks import list_pick_options
+from picks import list_frozen_picks, list_pick_options
 from season_utils import nba_season_end_calendar_year, nba_season_id, season_label
 from trade_logic import MAX_TEAMS, analyze_trade, load_player_pool
 from trade_rules import CONSENT, SHEET_SEASON_END, active_restrictions, load_restrictions
@@ -122,6 +122,9 @@ class ExceptionInput(BaseModel):
         None, ge=0, le=500, description="Amount left, $M. Omit for the full-season figure (not for trade exceptions)"
     )
     prior_season: bool = Field(False, description="Trade exceptions only: created in an earlier season")
+    id: str | None = Field(
+        None, max_length=100, description="Id from /api/team-cap. A salary rule that uses this exception names it"
+    )
 
 
 class SideInput(BaseModel):
@@ -264,9 +267,9 @@ def api_ml_metrics():
 
 @app.get("/api/picks")
 def api_picks(league_year: int | None = None, team: str | None = None):
-    """Picks still available; with ``team``, the firsts that team actually holds."""
+    """Picks still available; with ``team``, the firsts it holds, and under ``frozen`` those it may not trade."""
     y = league_year if league_year is not None else nba_season_end_calendar_year()
-    return {"picks": list_pick_options(league_year=y, team=team)}
+    return {"picks": list_pick_options(league_year=y, team=team), "frozen": list_frozen_picks(y, team)}
 
 
 @app.get("/api/team-cap")
@@ -321,6 +324,7 @@ def api_players(
     out = []
     sheet, today = load_restrictions(), date.today()
     for _, r in rows.iterrows():
+        age, years = r.get("age"), r.get("contract_years_remaining")
         entry = {
             "player_name": r["player_name"],
             "team": r["team"],
@@ -329,6 +333,9 @@ def api_players(
             "contract_value_score": round(float(r.get("contract_value_score", 0)), 2),
             # null = unknown, so clients cannot mistake a missing contract for $0
             "salary_mm": round(float(r["salary_mm"]), 2) if pd.notna(r["salary_mm"]) else None,
+            "age": int(age) if pd.notna(age) else None,
+            # The pool stores an unknown length as 0; a contract's last season counts as 1.
+            "contract_years_remaining": int(years) if pd.notna(years) and years > 0 else None,
         }
         for limit in active_restrictions(str(r["player_name"]), today, sheet):
             if limit["kind"] == "signed":
