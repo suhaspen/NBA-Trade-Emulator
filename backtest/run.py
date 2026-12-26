@@ -15,6 +15,7 @@ import io
 import json
 import subprocess
 from collections import Counter
+from datetime import date
 from pathlib import Path
 
 import pandas as pd
@@ -97,10 +98,11 @@ def combine(verdicts: list[bool | None]) -> bool | None:
     return False if False in verdicts else None if None in verdicts else True
 
 
-def ask_app(pool: pd.DataFrame, side_a: dict, side_b: dict, year: int) -> dict | str:
-    """Full app verdict for a two-team trade, or the error a user would see."""
+def ask_app(pool: pd.DataFrame, side_a: dict, side_b: dict, year: int, day: str | None = None) -> dict | str:
+    """Full app result for a two-team trade, or the error a user would see."""
     try:
-        return analyze_trade(pool, side_a, side_b, league_year=year)["salary"]
+        when = date.fromisoformat(day) if day else None
+        return analyze_trade(pool, side_a, side_b, league_year=year, trade_date=when)
     except ValueError as e:
         return str(e)
 
@@ -140,6 +142,7 @@ def run_real(data: dict, pools: dict[int, pd.DataFrame]) -> dict:
         as_shipped = None
         if len(trade["teams"]) == 2:
             a, b = trade["teams"]
+            # Salary only: the lists behind the other rules describe late December 2026.
             as_shipped = ask_app(
                 pool,
                 *(
@@ -164,13 +167,21 @@ def run_real(data: dict, pools: dict[int, pd.DataFrame]) -> dict:
     return {"trades": trades, "sides": sides}
 
 
-def run_illegal(pool: pd.DataFrame) -> list[dict]:
+def run_illegal(pools: dict[int, pd.DataFrame]) -> list[dict]:
     out = []
     for ex in json.loads((HERE / "illegal.json").read_text(encoding="utf-8"))["examples"]:
+        year = ex.get("league_year", 2026)
+        pool = pools[year]
         a, b = ({**ex[k], "players": [spec(pool, n) for n in ex[k]["players"]]} for k in "ab")
-        got = ask_app(pool, a, b, 2026)
-        verdict = False if isinstance(got, str) else got["trade_legal"]
-        out.append({**ex, "result": {False: "caught", None: "undecided", True: "APPROVED"}[verdict], "app": got})
+        got = ask_app(pool, a, b, year, ex.get("trade_date"))
+        if isinstance(got, str):
+            result = "caught"
+        elif "trade_date" in ex:
+            # A trade that still needs a consent or a waiver has not been approved.
+            result = {"undecided": "undecided", "allowed": "APPROVED"}.get(got["trade_rules"]["status"], "caught")
+        else:
+            result = {False: "caught", None: "undecided", True: "APPROVED"}[got["salary"]["trade_legal"]]
+        out.append({**ex, "result": result, "app": got})
     return out
 
 
@@ -181,7 +192,7 @@ def main() -> None:
 
     data = json.loads((HERE / "trades.json").read_text(encoding="utf-8"))
     pools = {int(y): load_pool(commit) for y, commit in data["player_data"].items()}
-    real, illegal = run_real(data, pools), run_illegal(pools[2026])
+    real, illegal = run_real(data, pools), run_illegal(pools)
 
     trades, sides = real["trades"], real["sides"]
 
@@ -203,8 +214,8 @@ def main() -> None:
         print(f"  with cap room and exceptions:  {counts(rows, 'ok')}")
 
     errors = [t["id"] for t in two if isinstance(t["as_shipped"], str)]
-    ok = [t["id"] for t in two if isinstance(t["as_shipped"], dict) and t["as_shipped"]["trade_legal"]]
-    unsure = [t["id"] for t in two if isinstance(t["as_shipped"], dict) and t["as_shipped"]["trade_legal"] is None]
+    ok = [t["id"] for t in two if isinstance(t["as_shipped"], dict) and t["as_shipped"]["salary"]["trade_legal"]]
+    unsure = [t["id"] for t in two if isinstance(t["as_shipped"], dict) and t["as_shipped"]["salary"]["trade_legal"] is None]
     print(
         f"\napp with its own salaries and no extra inputs, two-team only: accepted {len(ok)}, "
         f"undecided {len(unsure)}, errors {len(errors)} {errors}"

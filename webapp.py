@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+from datetime import date
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -28,6 +29,7 @@ from cba_rules import BRACKETS, EXCEPTION_MM, RULES
 from picks import list_pick_options
 from season_utils import nba_season_end_calendar_year, nba_season_id, season_label
 from trade_logic import analyze_trade, load_player_pool
+from trade_rules import CONSENT, active_restrictions, load_restrictions
 
 BASE_DIR = Path(__file__).resolve().parent
 FRONTEND_DIST = BASE_DIR / "frontend" / "dist"
@@ -92,6 +94,7 @@ class PlayerSpec(BaseModel):
         False,
         description="On a one- or two-year minimum contract, so any team can take the player on",
     )
+    agrees_to_trade: bool = Field(False, description="A player who can veto the trade has agreed to it")
 
 
 class ExceptionInput(BaseModel):
@@ -119,6 +122,9 @@ class SideInput(BaseModel):
     league_year: int | None = Field(None, description="Season end year")
     cap_room_mm: float | None = Field(None, ge=0, le=500, description="Cap room before the trade, $M")
     exceptions: list[ExceptionInput] = Field(default_factory=list, max_length=8)
+    standard_players: int | None = Field(
+        None, ge=0, le=21, description="Players on standard contracts before the trade. Omit to use the cap sheet"
+    )
 
 
 class TradeRequest(BaseModel):
@@ -127,6 +133,9 @@ class TradeRequest(BaseModel):
     league_year: int = Field(
         default_factory=nba_season_end_calendar_year,
         description="Calendar year the season ends; drives pick TV decay and salary matching",
+    )
+    trade_date: date | None = Field(
+        None, description="Day of the trade, for signing, consent and deadline rules. Omit for today"
     )
 
 
@@ -270,6 +279,7 @@ def api_players(
     else:
         rows = df.sort_values("trade_value_score", ascending=False).head(120)
     out = []
+    sheet, today = load_restrictions(), date.today()
     for _, r in rows.iterrows():
         entry = {
             "player_name": r["player_name"],
@@ -280,6 +290,11 @@ def api_players(
             # null = unknown, so clients cannot mistake a missing contract for $0
             "salary_mm": round(float(r["salary_mm"]), 2) if pd.notna(r["salary_mm"]) else None,
         }
+        for limit in active_restrictions(str(r["player_name"]), today, sheet):
+            if limit["kind"] == "signed":
+                entry["no_trade_before"] = limit["ends"]
+            elif limit["kind"] in CONSENT:
+                entry["can_veto"] = True
         if r.get("two_way"):
             entry["two_way"] = True
         if isinstance(r.get("stats_season"), str):
@@ -314,6 +329,7 @@ def api_analyze(
                 "hard_cap": body.team_a.hard_cap,
                 "cap_room_mm": body.team_a.cap_room_mm,
                 "exceptions": [e.model_dump() for e in body.team_a.exceptions],
+                "standard_players": body.team_a.standard_players,
             },
             "team_b": {
                 "label": body.team_b.label,
@@ -325,8 +341,9 @@ def api_analyze(
                 "hard_cap": body.team_b.hard_cap,
                 "cap_room_mm": body.team_b.cap_room_mm,
                 "exceptions": [e.model_dump() for e in body.team_b.exceptions],
+                "standard_players": body.team_b.standard_players,
             },
         }
-        return analyze_trade(pool, payload["team_a"], payload["team_b"], league_year=ly)
+        return analyze_trade(pool, payload["team_a"], payload["team_b"], league_year=ly, trade_date=body.trade_date)
     except ValueError as e:
         raise HTTPException(400, str(e)) from e
