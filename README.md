@@ -156,14 +156,14 @@ kept by hand: update them after a trade that includes either, or when a player s
 
 ### Sharing a trade
 
-Above each result:
+Below the verdict in each result:
 
 - **Copy link** is for sending to other people. It opens a read-only page with the verdict, the rules behind it,
   salaries and trade value. The page is static, on GitHub Pages, and the report travels in the link after `#`, so no
   server stores or sees the trade.
-- **Copy editable link** opens the trade in the app. It fills in the form, runs the analysis again and compares the
-  answer with the one from the day the link was made. A blank trade date becomes that day's date. It opens only where
-  the app is running, so a `localhost` link works on one computer.
+- **Copy editable link** opens the trade in the app. It fills in the form and checks the trade again. The top of the
+  page shows the answer in the link and says whether today's is the same. A blank trade date becomes the date the
+  link was made. It opens only where the app is running, so a `localhost` link works on one computer.
 - **Save as page** writes the read-only page as one HTML file, which opens in any browser.
 
 The read-only page says when a salary is unknown and which team's apron position was assumed.
@@ -305,10 +305,11 @@ elsewhere, as their `source` or `check` column says, and amounts were converted 
 [One command](#updating-the-data) updates them. Expired exceptions drop out by themselves, and
 `check` marks rows where sources disagree.
 
-"Run analysis" waits until every team's figures have loaded. If they fail to load, or the sheet does not cover a
-team, the check assumes that team stays below the first apron. The result then says so beside the headline, and the
-form offers to load the figures again or to enter them. After any change to the trade, the result is marked out of
-date until the analysis runs again.
+**Live check.** The app checks the trade 150 ms after the last change and shows the verdict in a bar at the bottom of
+the page. A new change cancels any older check. The last verdict turns gray while it is out of date.
+A check waits until every team's figures have loaded. If they fail to load, or the sheet does not cover a
+team, the check assumes that team stays below the first apron. The verdict then says so, and the result offers to
+load the figures again or to enter them. The trade date and season are under "Trade settings".
 
 #### Players who count differently for each team
 
@@ -798,9 +799,8 @@ the same season: the merge stops if the contract pages have no column for it.
 Check the terms of [Basketball-Reference](https://www.sports-reference.com/data_use.html) and
 [NBA.com](https://www.nba.com/termsofuse) before refreshing or republishing this data.
 
-At runtime, `POST /api/reload-pool` (or the UI's "Reload data") clears the cache so the
-next request re-reads the CSV. The cache is also keyed on file mtime, so an edited CSV is
-picked up without a restart.
+The server rereads the player CSV when the file changes, so an edited CSV is picked up without
+a restart. `POST /api/reload-pool` clears the cache by hand.
 
 ## Disclaimer
 

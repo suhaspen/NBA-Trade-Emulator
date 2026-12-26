@@ -11,7 +11,7 @@ export default {
         display: ['"Sofia Sans Extra Condensed Variable"', '"Arial Narrow"', "sans-serif"],
       },
       colors: Object.fromEntries(
-        ["canvas", "panel", "field", "ink", "ink2", "muted", "line", "accent", "action", "onaction", "good", "wait", "bad", "goodfill", "waitfill", "badfill"].map(
+        ["canvas", "panel", "field", "ink", "ink2", "muted", "line", "accent", "action", "onaction", "good", "wait", "bad", "goodfill", "waitfill", "badfill", "idlefill"].map(
           (name) => [name, token(name)],
         ),
       ),

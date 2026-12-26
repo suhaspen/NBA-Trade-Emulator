@@ -1,0 +1,273 @@
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { animate } from "./motion";
+import { millions } from "./results";
+import type { Face } from "./dealState";
+import { FadeOnChange, VerdictLine } from "./VerdictLine";
+
+/** One team's side of the deal, as the bar shows it. */
+export type DealTeam = {
+  label: string;
+  color: string;
+  /** Names of what it gets. */
+  gets: string[];
+  /** From the last check, in $M of known salary; absent until there is one for this deal. */
+  salary?: { in: number; inUnknown: boolean; out: number; outUnknown: boolean; muted: boolean };
+};
+
+/** How many names fit in a team's block before the rest are counted. */
+const NAMES = (teams: number) => (teams <= 2 ? 4 : teams <= 4 ? 2 : 1);
+
+const COLUMNS: Record<number, string> = {
+  2: "grid-cols-2",
+  3: "grid-cols-3",
+  4: "grid-cols-4",
+  5: "grid-cols-3",
+  6: "grid-cols-3",
+  7: "grid-cols-4",
+  8: "grid-cols-4",
+};
+
+/** The deal and its verdict, always in view along the bottom. The whole deal opens in a sheet. */
+export function DealBar({
+  face,
+  teams,
+  onReasons,
+  onRetry,
+}: {
+  face: Face;
+  teams: DealTeam[];
+  onReasons: () => void;
+  onRetry: () => void;
+}) {
+  const bar = useRef<HTMLElement>(null);
+  const [open, setOpen] = useState(false);
+
+  // The page needs to know how much the bar covers. index.css and App.tsx use it.
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    const observer = new ResizeObserver(() =>
+      root.style.setProperty("--deal-bar", `${bar.current?.offsetHeight ?? 0}px`),
+    );
+    observer.observe(bar.current!);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty("--deal-bar");
+    };
+  }, []);
+
+  const retry = face.canRetry && (
+    <button
+      type="button"
+      onClick={onRetry}
+      className="my-1.5 min-h-11 shrink-0 self-center rounded-md bg-white px-4 text-base font-semibold text-idlefill focus-visible:outline-white"
+    >
+      Check again
+    </button>
+  );
+
+  return (
+    <section
+      ref={bar}
+      aria-label="The deal"
+      className="fixed inset-x-0 bottom-0 z-20 bg-canvas pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_rgb(0_0_0/0.22)]"
+    >
+      <VerdictLine face={face} onReasons={onReasons}>
+        {retry}
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="shrink-0 text-base font-semibold underline underline-offset-4 focus-visible:-outline-offset-4 focus-visible:outline-current max-lg:hidden"
+        >
+          Open the deal
+        </button>
+      </VerdictLine>
+
+      <div className={`grid text-white max-lg:hidden [@media(max-height:30rem)]:hidden ${COLUMNS[teams.length]}`}>
+        {teams.map((t) => (
+          <TeamBlock key={t.label} team={t} count={teams.length} />
+        ))}
+      </div>
+
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="flex min-h-12 w-full items-stretch text-left text-white focus-visible:-outline-offset-4 lg:hidden"
+      >
+        <span className="sr-only">Open the deal. </span>
+        {teams.map((t) => (
+          <SmallBlock key={t.label} team={t} count={teams.length} />
+        ))}
+        <span className="flex w-11 shrink-0 items-center justify-center bg-canvas text-ink" aria-hidden>
+          <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2.5">
+            <path d="M5 15l7-7 7 7" />
+          </svg>
+        </span>
+      </button>
+
+      {open && (
+        <DealSheet
+          face={face}
+          teams={teams}
+          onClose={() => setOpen(false)}
+          onReasons={onReasons}
+          onRetry={onRetry}
+        />
+      )}
+    </section>
+  );
+}
+
+function TeamBlock({ team: t, count }: { team: DealTeam; count: number }) {
+  const shown = t.gets.slice(0, NAMES(count));
+  const more = t.gets.length - shown.length;
+  const compact = count > 4;
+  return (
+    <div
+      className={`flex min-w-0 justify-between gap-x-6 px-4 sm:px-8 ${count > 2 ? "flex-col" : "items-end"} ${compact ? "py-2" : "min-h-24 py-3"}`}
+      style={{ backgroundColor: t.color }}
+    >
+      <div className="min-w-0">
+        <h3 className="text-base font-semibold">{t.label} gets</h3>
+        {/* Where a player's name lands when he joins the deal. */}
+        <ul
+          data-deal-gets={t.label}
+          className={`flex flex-wrap gap-x-4 font-display font-extrabold leading-tight ${compact ? "text-xl" : count > 2 ? "text-2xl" : "text-3xl"}`}
+        >
+          {t.gets.length === 0 && <li>Nothing yet</li>}
+          {shown.map((name, i) => (
+            <li key={i} className="max-w-full truncate">
+              {name}
+            </li>
+          ))}
+          {more > 0 && <li>and {more} more</li>}
+        </ul>
+      </div>
+      <Salary team={t} />
+    </div>
+  );
+}
+
+/** On a phone: the first name with two teams, and a count with more. */
+function SmallBlock({ team: t, count }: { team: DealTeam; count: number }) {
+  const more = t.gets.length - 1;
+  return (
+    <span className={`min-w-0 flex-1 py-1.5 ${count > 4 ? "px-1 text-center" : "px-4"}`} style={{ backgroundColor: t.color }}>
+      <span className="block truncate text-sm font-semibold">
+        {t.label}
+        <span className={count > 4 ? "sr-only" : ""}> gets</span>
+      </span>
+      <span className="flex gap-1.5 font-display text-xl font-extrabold leading-none max-[20rem]:text-base">
+        {count === 2 ? (
+          <>
+            <span className="truncate">{t.gets[0] ?? "Nothing yet"}</span>
+            {more > 0 && <span className="shrink-0">+{more}</span>}
+          </>
+        ) : (
+          <span className={count > 4 ? "w-full" : ""}>{t.gets.length}</span>
+        )}
+      </span>
+    </span>
+  );
+}
+
+function Salary({ team: { salary: s } }: { team: DealTeam }) {
+  if (!s) return null;
+  const amount = (known: number, unknown: boolean) =>
+    unknown ? (known > 0 ? `${millions(known)} plus unknown` : "unknown") : millions(known);
+  const [getting, sending] = [amount(s.in, s.inUnknown), amount(s.out, s.outUnknown)];
+  return (
+    <p className={`shrink-0 text-base font-semibold tabular-nums ${s.muted ? "opacity-70" : ""}`}>
+      Salary in <FadeOnChange value={getting}>{getting}</FadeOnChange>, out{" "}
+      <FadeOnChange value={sending}>{sending}</FadeOnChange>
+    </p>
+  );
+}
+
+function DealSheet({
+  face,
+  teams,
+  onClose,
+  onReasons,
+  onRetry,
+}: {
+  face: Face;
+  teams: DealTeam[];
+  onClose: () => void;
+  onReasons: () => void;
+  onRetry: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const closing = useRef(false);
+
+  useEffect(() => {
+    const el = dialog.current!;
+    el.showModal();
+    animate(el, "enter", { from: { transform: "translateY(100%)", opacity: 1 }, to: { opacity: 1 } });
+    return () => el.close();
+  }, []);
+
+  const close = () => {
+    if (closing.current) return;
+    closing.current = true;
+    const leaving = animate(dialog.current!, "leave", { from: { opacity: 1 }, to: { transform: "translateY(100%)", opacity: 1 } });
+    const end = () => {
+      // Closing it while it is still on the page gives focus back to the button that opened it.
+      dialog.current?.close();
+      onClose();
+    };
+    if (leaving) leaving.onfinish = end;
+    else end();
+  };
+
+  return (
+    <dialog
+      ref={dialog}
+      aria-label="The deal"
+      onCancel={(e) => {
+        e.preventDefault();
+        close();
+      }}
+      className="m-0 mt-auto h-dvh max-h-none w-full max-w-none flex-col bg-canvas p-0 text-ink backdrop:bg-black/50 open:flex lg:h-auto lg:max-h-[85dvh]"
+    >
+      <div className="flex items-center justify-between px-4 py-2 sm:px-8">
+        <h2 className="heading">The deal</h2>
+        <button type="button" onClick={close} className="min-h-11 rounded-md px-3 text-base font-semibold text-accent hover:bg-panel">
+          Close
+        </button>
+      </div>
+      <div className="grid flex-1 auto-rows-fr overflow-y-auto text-white lg:grid-cols-2">
+        {teams.map((t) => (
+          <section key={t.label} className="px-4 py-4 sm:px-8" style={{ backgroundColor: t.color }}>
+            <h3 className="text-lg font-semibold">{t.label} gets</h3>
+            <ul className={`font-display font-extrabold leading-tight ${teams.length === 2 && t.gets.length <= 3 ? "text-5xl" : "text-3xl"}`}>
+              {t.gets.length === 0 && <li>Nothing yet</li>}
+              {t.gets.map((name, i) => (
+                <li key={i} className="break-words">
+                  {name}
+                </li>
+              ))}
+            </ul>
+            <div className="mt-2">
+              <Salary team={t} />
+            </div>
+          </section>
+        ))}
+      </div>
+      <VerdictLine
+        face={face}
+        onReasons={() => {
+          // The page behind cannot take focus until the sheet is gone.
+          dialog.current!.close();
+          onClose();
+          onReasons();
+        }}
+      >
+        {face.canRetry && (
+          <button type="button" onClick={onRetry} className="min-h-11 shrink-0 font-semibold underline focus-visible:outline-white">
+            Check again
+          </button>
+        )}
+      </VerdictLine>
+    </dialog>
+  );
+}
