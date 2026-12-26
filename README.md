@@ -50,6 +50,8 @@ scripts/experimental/        Archived notebook exports; nothing imports them
 | `ml/player_impact.py` | Offline only: impact ratings behind trade value, and the test against the old score. |
 | `ml/train_predict_pie.py` | Offline only: 60/20/20 split, Ridge vs Random Forest, two baselines, cross-validation, coefficients, permutation importance. |
 | `cba_rules.py` | Salary rules by apron tier, cap room and exceptions. Not a CBA simulator. |
+| `trade_salary.py` | Trade bonuses, new rookie extensions and one-year minimum contracts. |
+| `ml/growth_test.py` | Offline only: whether young players deserve more value than their rating. |
 | `picks.py` | Generic pick presets, a table of which team holds which first, date-based expiry, a future-year discount, and the picks the balancing tips may suggest. |
 | `season_utils.py` | Calendar-derived NBA season id and league year. |
 | `value_stats.py` | Replacement levels and the minutes adjustment shared by the app and the training script. |
@@ -60,7 +62,9 @@ scripts/experimental/        Archived notebook exports; nothing imports them
 1. Resolve each player: `player_id` if given, otherwise a name substring with optional
    team disambiguation, falling back to a Unicode-normalized match.
 2. Salary for matching: `aggregation_salary_mm`, which defaults to the cap hit but can be
-   overridden per player with `match_salary_mm` for BYC / poison-pill cases.
+   overridden per player with `match_salary_mm`, for example for a base-year player. Trade bonuses and
+   new rookie extensions change what the receiving team counts
+   (see [Players who count differently for each team](#players-who-count-differently-for-each-team)).
 3. Legality, per side: incoming salary must be within the limit set by outgoing salary
    (see [Salary matching](#salary-matching)).
    A salary that is not on file is unknown, not $0. The API returns `salary_mm: null`, and
@@ -131,7 +135,7 @@ constant. Scores use the adjusted values; the API returns the raw `net_rating` a
 
 ### Trade value
 
-`trade_value_score` is (talent × age)^2.5 × contract, scaled so that the best player is 100. The power
+`trade_value_score` is ((talent + growth) × age)^2.5 × contract, scaled so that the best player is 100. The power
 makes value rise faster than talent: teams pay far more for one star than for several role players. Bench
 players keep a small value.
 
@@ -141,6 +145,10 @@ players keep a small value.
   to `data/player_impact.csv`. Once a season is complete the 0.5 becomes 0.3.
   A player missing from that file gets a rough rating from PIE and net rating.
   Minutes per game count too: a player short of 36 is rated as if a minimum-contract player filled the rest.
+- **Growth** adds 0.3 points of impact for each year a player is under 24, up to five years, because young
+  players go on to do more than their rating says. On 5,107 player-seasons from 2010-11 on, which it was not
+  chosen on, it raised the rank correlation with the next three seasons' production from 0.71 to 0.73
+  (`python -m ml.growth_test`).
 - **Age** runs from +15% at 22 or younger down to about -19% at 41.
 - **Contract** adds up to 15% or takes off up to 25%. It rests on surplus: what the player's production
   is worth minus his salary, in $M, counted up to $50M either way. Worth is priced so that all production
@@ -167,7 +175,7 @@ is still weakly measured.
 `python -m backtest.values` values the 57 two-team trades in `backtest/trades.json`, picks included, and
 divides the average gap by the gap between random sides (0 is even, 1 is no better than chance). The power
 and the pick values (35% of the numbers in `picks.py`) were chosen on these trades. In cross-validation they
-moved the gap from 0.66 to 0.51, or from 0.76 to 0.59 on square roots, which stop star trades from
+moved the gap from 0.66 to 0.52, or from 0.76 to 0.59 on square roots, which stop star trades from
 dominating. The smaller contract penalty also fit slightly better. Values still explain only part of what
 teams pay. The model score (`ml_value_score`) is not curved.
 
@@ -202,6 +210,8 @@ and the app looks for a way to fit every incoming player:
 | Room | $8.781M, $9.366M | Below first apron |
 | Minimum contract (ticked per player) | Any one- or two-year minimum deal | Any |
 
+One-year minimum contracts are recognised from the salary, so the box is only for two-year ones.
+
 One player cannot be split across exceptions. Each team's verdict lists the rules it rests on
 (`salary.team_a_rules`), with a source and any hard cap that using the rule triggers. 
 
@@ -213,6 +223,19 @@ estimates by [jjnba.com](https://jjnba.com/), licensed
 elsewhere, as their `source` or `check` column says, and amounts were converted to $M. To update a
 team after a trade, edit its rows and `as_of`. Expired exceptions drop out by themselves, and
 `check` marks rows where sources disagree.
+
+#### Players who count differently for each team
+
+`data/trade_salary_terms.csv` lists players whose salary is not the same for both teams in 2026-27:
+
+- **Trade bonus** (29 players): the receiving team also counts the bonus, a share of the pay left on the
+  contract, spread over its remaining seasons. The formula is within $0.02M of two bonuses paid on
+  17 December 2026. The player can give up his bonus, so when only the bonus breaks a trade, the app says so.
+- **New rookie extension** (7 players, the "poison pill"): the receiving team counts the average of this
+  season and the extension. Victor Wembanyama is $16.9M for San Antonio and about $44.9M for anyone else.
+
+`trade_salary.py` has the rules and sources. A salary passed as `match_salary_mm` is used as it is.
+`data/salary_corrections.csv` lists the 34 salaries in `players.csv` corrected on 26 December 2026.
 
 Sources: [NBA/NBPA CBA key points](https://s3.documentcloud.org/documents/23796130/nba-cba-keypoints.pdf),
 [The CBA Guide on traded player exceptions](https://cbaguide.com/transactions/trades/tpe/),

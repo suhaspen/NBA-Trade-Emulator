@@ -8,26 +8,26 @@
   },
   "all_trades": {
     "straight_line_full_picks": {
-      "plain": 0.631,
-      "square_root": 0.745
+      "plain": 0.634,
+      "square_root": 0.746
     },
     "chosen": {
-      "plain": 0.449,
-      "square_root": 0.566
+      "plain": 0.456,
+      "square_root": 0.565
     }
   },
   "cross_validated": {
     "straight_line_full_picks": {
-      "plain": 0.659,
-      "square_root": 0.757
+      "plain": 0.661,
+      "square_root": 0.758
     },
     "chosen": {
-      "plain": 0.509,
-      "square_root": 0.586
+      "plain": 0.517,
+      "square_root": 0.591
     }
   },
   "best_on_all_trades": [
     3.0,
-    0.35
+    0.25
   ]
 }

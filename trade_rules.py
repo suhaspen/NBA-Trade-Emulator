@@ -132,15 +132,14 @@ def _player_checks(
                     )
                 )
             elif kind == "poison_pill":
-                out.append(
-                    _check(
-                        "Poison pill",
-                        "note",
-                        f"{name} signed a rookie extension, so his salary counts differently for each team. "
-                        f"The salary check uses this season's salary for both.{doubt}",
-                        _RULES_SOURCE,
-                    )
-                )
+                average = p.get("incoming_salary_mm")
+                if average is not None and average != p.get("aggregation_salary_mm"):
+                    # Where the figure is known, two sources confirm the extension.
+                    detail = f"He counts as ${p['aggregation_salary_mm']:.1f}M for {sender} and about ${average:.1f}M for {receiver}."
+                    doubt = f" Check: {p['salary_terms_check']}." if p.get("salary_terms_check") else ""
+                else:
+                    detail = "The salary check uses the same figure for both teams."
+                out.append(_check("Poison pill", "note", f"{name} signed a rookie extension. {detail}{doubt}", _RULES_SOURCE))
     return out
 
 
@@ -235,8 +234,8 @@ def check_trade_rules(
 
     Each side has ``label``, ``players`` (resolved rows it sends, with ``to`` as the label of the
     team that gets each one), ``picks`` (pairs of pick id and receiving label),
-    ``standard_players`` (roster size before the trade, or None) and ``combines`` (whether the
-    salary rule it used adds outgoing salaries together).
+    ``standard_players`` (roster size before the trade, or None), ``combines`` (whether the salary
+    rule it used adds outgoing salaries together) and ``salary_checks`` (extra results to report).
     """
     day = trade_date or date.today()
     sheet = load_restrictions()
@@ -246,7 +245,7 @@ def check_trade_rules(
         others = [s for s in sides if s is not me]
         got_players = [p for s in others for p in s["players"] if p["to"] == label]
         got_picks = [pick_id for s in others for pick_id, to in s["picks"] if to == label]
-        mine = _player_checks(label, me["players"], me["combines"], day, sheet)
+        mine = _player_checks(label, me["players"], me["combines"], day, sheet) + me.get("salary_checks", [])
         if me["players"] and not _covered(day):
             season = f"{SHEET_SEASON_END - 1}-{SHEET_SEASON_END % 100}"
             detail = f"The list of who can veto a trade or signed too recently covers {season} only."

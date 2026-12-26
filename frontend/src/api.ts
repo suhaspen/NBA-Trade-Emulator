@@ -110,6 +110,8 @@ export type RosterPlayer = {
   player_id?: number;
   /** On a two-way contract: no cap hit, so no salary to match */
   two_way?: boolean;
+  /** On a one-year minimum contract, which any team can take on */
+  one_year_minimum?: boolean;
   /** Signed too recently: the first day a trade is allowed (YYYY-MM-DD) */
   no_trade_before?: string;
   /** Has a no-trade clause or another right to refuse a trade */
