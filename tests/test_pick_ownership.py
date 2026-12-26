@@ -169,7 +169,7 @@ def test_api_lists_by_team_and_rejects_a_pick_the_team_does_not_hold(minimal_poo
         body = {
             "league_year": 2027,
             "team_a": {**side, "picks": ["CHI_2028_1st"]},
-            "team_b": {**side, "label": "CHI"},
+            "team_b": {**side, "label": "CHI", "players": [{"player_id": 202}]},
         }
         r = client.post("/api/analyze", json=body)
         assert r.status_code == 400

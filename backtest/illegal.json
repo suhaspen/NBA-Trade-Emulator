@@ -424,11 +424,48 @@
     ]
    },
    "b": {
-    "label": "LAC",
+    "label": "CLE",
     "players": [
      "James Harden"
     ]
-   }
+   },
+   "league_year": 2027,
+   "trade_date": "2026-12-26"
+  },
+  {
+   "id": "three-teams-one-partner",
+   "kind": "other",
+   "rule": "In a trade of three or more teams, each must deal with at least two others. Here Boston only sends to Chicago.",
+   "source": "https://cbaguide.com/transactions/trades/traderules/",
+   "a": {
+    "label": "ATL",
+    "players": [
+     "Onyeka Okongwu"
+    ],
+    "to": {
+     "Onyeka Okongwu": "CHI"
+    }
+   },
+   "b": {
+    "label": "CHI",
+    "players": [
+     "Isaac Okoro"
+    ],
+    "to": {
+     "Isaac Okoro": "ATL"
+    }
+   },
+   "c": {
+    "label": "BOS",
+    "players": [
+     "Sam Hauser"
+    ],
+    "to": {
+     "Sam Hauser": "CHI"
+    }
+   },
+   "league_year": 2027,
+   "trade_date": "2026-12-26"
   }
  ]
 }

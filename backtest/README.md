@@ -18,22 +18,23 @@ It needs the git history: each season's salaries are read from the commit named 
 | Trades with 3+ teams (13) | 4 | 8 |
 | Teams receiving a player (132) | 92 | 122 |
 
-The app only takes two teams, so for the 13 larger trades the salary rule was applied to each team directly.
+The app gives the same salary answer as this table on all 70 trades, including the 13 larger ones, when it is given the same salaries, cap room and exceptions (checked 26 December 2026). Teams that moved only picks, cash or draft rights are left out of that check.
 
 **The second column is not a blind accuracy figure.** Each team's cap room and exceptions were looked up afterwards (`team_inputs` in `trades.json`) and entered. It shows the app can represent how these trades were really done. A user who enters nothing gets the first column.
 
 Nine teams are still rejected because no source confirmed how they took the salary on: Charlotte (Dieng, Tyus Jones, Tillman), the Clippers (Broome, Strus, Gordon), Chicago (Šarić), Washington (Davis) and Dallas (Risacher). One is undecided because Gary Harris's salary was not found.
 
-**Illegal trades (rerun 26 December 2026).** 21 hand-built examples in `illegal.json`, each breaking one rule. This is a checklist of rules, not a sample, so it is not an error rate.
+**Illegal trades (rerun 26 December 2026).** 22 hand-built examples in `illegal.json`, each breaking one rule. This is a checklist of rules, not a sample, so it is not an error rate.
 
 | Rule broken | Caught |
 |---|---|
 | Salary matching | 4 of 7, and 1 undecided |
 | Cap room and exceptions | 7 of 7 |
 | No-trade clause, recent signing, roster over 15, back-to-back firsts | 4 of 4 |
-| Other: recombining too soon, same player on both sides, wrong team | 0 of 3 |
+| Same player on both sides, wrong team, a third team dealing with only one other | 3 of 3 |
+| Recombining a player too soon | 0 of 1 |
 
-The four rules in the third row were added with these examples in mind, and the examples now use 2026-27 players, because the lists behind the rules cover that season only. For a no-trade clause or a full roster, "caught" means the app says what must happen first.
+The rules in the third and fourth rows were added with these examples in mind, and most of the examples now use 2026-27 players, because the lists behind the rules cover that season only. For a no-trade clause or a full roster, "caught" means the app says what must happen first.
 
 The two salary misses are a team left on the default tier and a sign-and-trade salary that should count half. The undecided one involves a player with no salary on file, which the app reports as unknown.
 
@@ -46,7 +47,7 @@ The two salary misses are a team left on the default tier and a sign-and-trade s
 - The app now starts from a cap sheet (`cap_sheet.py`), but that sheet describes 25 December 2026, after these trades. It cannot be tested on them, and these runs do not check hard caps.
 - Deals with only picks, draft rights or cash are left out, because the salary rule has nothing to check.
 - `players.csv` holds end-of-season salaries, which are wrong for some players on their trade date. `salary_at_trade` corrects the ones found, with sources.
-- With its own uncorrected salaries, the app accepts 23 of the 57 two-team trades, leaves 3 undecided because a salary is unknown, and 6 stop with "Player not found".
+- With its own uncorrected salaries, the app accepts 23 of the 57 two-team trades, leaves 3 undecided because a salary is unknown, and 6 stop with "Player not found". Of the 13 larger trades it accepts 3, leaves 3 undecided and stops on 4.
 
 ## Sources
 

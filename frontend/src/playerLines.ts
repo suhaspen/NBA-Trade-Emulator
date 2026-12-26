@@ -7,6 +7,11 @@ export type PlayerLine = {
   agrees_to_trade?: boolean;
 };
 
+/** Names one player in a trade, to remember which team gets him. */
+export function lineKey(p: Pick<PlayerLine, "player_id"> & Partial<PlayerLine>): string {
+  return p.player_id != null ? `id:${p.player_id}` : `${p.query}|${p.team ?? ""}`;
+}
+
 /** Players chosen from roster multi-select (stable IDs from CSV). */
 export function playerLinesFromIds(
   playerIds: number[],
