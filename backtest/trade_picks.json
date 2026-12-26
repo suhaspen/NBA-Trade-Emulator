@@ -1,0 +1,585 @@
+{
+ "about": "Draft picks that changed hands in the two-team trades of trades.json, by the team that received them. A trade missing here had none. Facts read from the Hoops Rumors pages listed in trades.json on 26 December 2026. Cash and rights to players outside the NBA are left out; the 13th and 38th picks of 2026 count as a first and a second. 'Protected' and 'swap' are not detailed further. The 2028 first in brown-george may turn out to be a swap.",
+ "picks": {
+  "alexander-walker": {
+   "MIN": [
+    {
+     "round": 2,
+     "year": 2027
+    }
+   ]
+  },
+  "connaughton": {
+   "CHA": [
+    {
+     "round": 2,
+     "year": 2031
+    },
+    {
+     "round": 2,
+     "year": 2032
+    }
+   ]
+  },
+  "huff": {
+   "MEM": [
+    {
+     "round": 2,
+     "year": 2029
+    },
+    {
+     "round": 2,
+     "year": 2031,
+     "swap": true
+    }
+   ]
+  },
+  "schroder": {
+   "SAC": [
+    {
+     "round": 2,
+     "year": 2029
+    }
+   ],
+   "DET": [
+    {
+     "round": 2,
+     "year": 2026,
+     "protected": true
+    }
+   ]
+  },
+  "porter-johnson": {
+   "BKN": [
+    {
+     "round": 1,
+     "year": 2032
+    }
+   ]
+  },
+  "olynyk": {
+   "WAS": [
+    {
+     "round": 2,
+     "year": 2026
+    }
+   ]
+  },
+  "niang": {
+   "UTA": [
+    {
+     "round": 2,
+     "year": 2027
+    },
+    {
+     "round": 2,
+     "year": 2031
+    }
+   ]
+  },
+  "highsmith": {
+   "BKN": [
+    {
+     "round": 2,
+     "year": 2032
+    }
+   ],
+   "MIA": [
+    {
+     "round": 2,
+     "year": 2026,
+     "protected": true
+    }
+   ]
+  },
+  "krejci": {
+   "ATL": [
+    {
+     "round": 2,
+     "year": 2027
+    },
+    {
+     "round": 2,
+     "year": 2030
+    }
+   ]
+  },
+  "jackson": {
+   "MEM": [
+    {
+     "round": 1,
+     "year": 2027,
+     "protected": true
+    },
+    {
+     "round": 1,
+     "year": 2027
+    },
+    {
+     "round": 1,
+     "year": 2031
+    }
+   ]
+  },
+  "white": {
+   "CHI": [
+    {
+     "round": 2,
+     "year": 2031
+    },
+    {
+     "round": 2,
+     "year": 2031
+    }
+   ]
+  },
+  "dieng-plumlee": {
+   "CHA": [
+    {
+     "round": 2,
+     "year": 2029
+    }
+   ]
+  },
+  "tyus-jones": {
+   "CHA": [
+    {
+     "round": 2,
+     "year": 2027
+    },
+    {
+     "round": 2,
+     "year": 2028
+    }
+   ]
+  },
+  "harden-garland": {
+   "LAC": [
+    {
+     "round": 2,
+     "year": 2026
+    }
+   ]
+  },
+  "mccain": {
+   "PHI": [
+    {
+     "round": 1,
+     "year": 2026
+    },
+    {
+     "round": 2,
+     "year": 2027
+    },
+    {
+     "round": 2,
+     "year": 2028
+    },
+    {
+     "round": 2,
+     "year": 2028
+    }
+   ]
+  },
+  "kennard": {
+   "ATL": [
+    {
+     "round": 2,
+     "year": 2032
+    }
+   ]
+  },
+  "tillman": {
+   "BOS": [
+    {
+     "round": 2,
+     "year": 2030,
+     "protected": true
+    }
+   ]
+  },
+  "vucevic": {
+   "BOS": [
+    {
+     "round": 2,
+     "year": 2027
+    }
+   ],
+   "CHI": [
+    {
+     "round": 2,
+     "year": 2026
+    }
+   ]
+  },
+  "boucher": {
+   "UTA": [
+    {
+     "round": 2,
+     "year": 2027
+    }
+   ]
+  },
+  "tyson": {
+   "BKN": [
+    {
+     "round": 2,
+     "year": 2032
+    }
+   ],
+   "DEN": [
+    {
+     "round": 2,
+     "year": 2026
+    }
+   ]
+  },
+  "dosunmu": {
+   "CHI": [
+    {
+     "round": 2,
+     "year": 2026
+    },
+    {
+     "round": 2,
+     "year": 2027
+    },
+    {
+     "round": 2,
+     "year": 2031
+    },
+    {
+     "round": 2,
+     "year": 2032
+    }
+   ]
+  },
+  "lonzo": {
+   "UTA": [
+    {
+     "round": 2,
+     "year": 2028
+    },
+    {
+     "round": 2,
+     "year": 2032
+    }
+   ]
+  },
+  "jackson-davis": {
+   "GSW": [
+    {
+     "round": 2,
+     "year": 2026
+    }
+   ]
+  },
+  "zubac": {
+   "LAC": [
+    {
+     "round": 1,
+     "year": 2026,
+     "protected": true
+    },
+    {
+     "round": 1,
+     "year": 2029
+    },
+    {
+     "round": 2,
+     "year": 2028
+    }
+   ]
+  },
+  "gordon": {
+   "MEM": [
+    {
+     "round": 2,
+     "year": 2032,
+     "swap": true
+    }
+   ]
+  },
+  "alvarado": {
+   "NOP": [
+    {
+     "round": 2,
+     "year": 2026
+    },
+    {
+     "round": 2,
+     "year": 2027
+    }
+   ]
+  },
+  "kam-jones": {
+   "CHI": [
+    {
+     "round": 2,
+     "year": 2028,
+     "swap": true
+    },
+    {
+     "round": 2,
+     "year": 2030,
+     "swap": true
+    }
+   ],
+   "IND": [
+    {
+     "round": 2,
+     "year": 2026
+    }
+   ]
+  },
+  "carter": {
+   "ATL": [
+    {
+     "round": 2,
+     "year": 2033
+    }
+   ]
+  },
+  "wiggins": {
+   "OKC": [
+    {
+     "round": 2,
+     "year": 2030
+    },
+    {
+     "round": 2,
+     "year": 2032
+    }
+   ]
+  },
+  "brown-george": {
+   "BOS": [
+    {
+     "round": 1,
+     "year": 2028
+    },
+    {
+     "round": 1,
+     "year": 2031
+    },
+    {
+     "round": 2,
+     "year": 2028
+    },
+    {
+     "round": 2,
+     "year": 2030
+    }
+   ]
+  },
+  "joe": {
+   "OKC": [
+    {
+     "round": 2,
+     "year": 2030
+    },
+    {
+     "round": 2,
+     "year": 2031
+    }
+   ]
+  },
+  "antetokounmpo": {
+   "MIL": [
+    {
+     "round": 1,
+     "year": 2026
+    },
+    {
+     "round": 1,
+     "year": 2031
+    },
+    {
+     "round": 1,
+     "year": 2033
+    },
+    {
+     "round": 2,
+     "year": 2033
+    },
+    {
+     "round": 1,
+     "year": 2030,
+     "swap": true
+    }
+   ]
+  },
+  "finney-smith-cha": {
+   "CHA": [
+    {
+     "round": 2,
+     "year": 2027
+    },
+    {
+     "round": 2,
+     "year": 2028
+    },
+    {
+     "round": 2,
+     "year": 2033
+    }
+   ]
+  },
+  "ayton": {
+   "LAL": [
+    {
+     "round": 2,
+     "year": 2031
+    },
+    {
+     "round": 2,
+     "year": 2032
+    }
+   ]
+  },
+  "kessler": {
+   "UTA": [
+    {
+     "round": 1,
+     "year": 2031
+    },
+    {
+     "round": 1,
+     "year": 2033
+    },
+    {
+     "round": 1,
+     "year": 2028,
+     "swap": true
+    },
+    {
+     "round": 1,
+     "year": 2030,
+     "swap": true
+    }
+   ]
+  },
+  "bridges": {
+   "PHX": [
+    {
+     "round": 1,
+     "year": 2029
+    },
+    {
+     "round": 2,
+     "year": 2027
+    }
+   ],
+   "CHA": [
+    {
+     "round": 1,
+     "year": 2033
+    }
+   ]
+  },
+  "broome": {
+   "LAC": [
+    {
+     "round": 2,
+     "year": 2027
+    }
+   ]
+  },
+  "hawkins": {
+   "MEM": [
+    {
+     "round": 2,
+     "year": 2031
+    },
+    {
+     "round": 2,
+     "year": 2032,
+     "swap": true
+    }
+   ]
+  },
+  "leonard": {
+   "LAC": [
+    {
+     "round": 1,
+     "year": 2031
+    },
+    {
+     "round": 1,
+     "year": 2033
+    },
+    {
+     "round": 2,
+     "year": 2030
+    },
+    {
+     "round": 2,
+     "year": 2033
+    },
+    {
+     "round": 1,
+     "year": 2027,
+     "swap": true
+    }
+   ]
+  },
+  "clifford": {
+   "SAC": [
+    {
+     "round": 2,
+     "year": 2028
+    },
+    {
+     "round": 2,
+     "year": 2030
+    }
+   ]
+  },
+  "murray-green": {
+   "PHX": [
+    {
+     "round": 2,
+     "year": 2033
+    },
+    {
+     "round": 2,
+     "year": 2032,
+     "swap": true
+    }
+   ]
+  },
+  "murphy-porter": {
+   "NOP": [
+    {
+     "round": 1,
+     "year": 2027,
+     "protected": true
+    },
+    {
+     "round": 1,
+     "year": 2029
+    },
+    {
+     "round": 2,
+     "year": 2027
+    },
+    {
+     "round": 2,
+     "year": 2028
+    }
+   ]
+  },
+  "gordon-hachimura": {
+   "LAC": [
+    {
+     "round": 1,
+     "year": 2031
+    },
+    {
+     "round": 2,
+     "year": 2032
+    }
+   ]
+  }
+ }
+}
