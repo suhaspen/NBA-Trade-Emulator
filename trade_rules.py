@@ -1,5 +1,6 @@
 """
-Trade rules other than salary: consent, recent signings, roster size, draft picks and the deadline.
+Trade rules other than salary: the right team, consent, recent signings, roster size, draft picks,
+the deadline, and who each team deals with in a trade of three or more.
 
 Each check has a status:
 
@@ -20,10 +21,11 @@ from __future__ import annotations
 import csv
 from datetime import date
 from pathlib import Path
+from string import ascii_lowercase
 from typing import Any
 
 from cap_sheet import DATA
-from picks import OWNERSHIP_AS_OF, normalize_team, stepien_problem
+from picks import OWNERSHIP_AS_OF, counts_as_contact, normalize_team, stepien_problem
 from salary_data import normalize_name
 
 RESTRICTIONS_FILE = "trade_restrictions.csv"
@@ -39,6 +41,8 @@ _RULES_SOURCE = "https://cbaguide.com/transactions/trades/traderules/"
 _VETO_SOURCE = "https://www.hoopsrumors.com/2026/07/nba-players-who-can-veto-trades-in-2026-27.html"
 _ROSTER_SOURCE = "https://www.hoopsrumors.com/2023/08/hoops-rumors-glossary-nba-roster-limits-2.html"
 _STEPIEN_SOURCE = "https://hoopsrumors.com/2024/05/hoops-rumors-glossary-ted-stepien-rule-5.html"
+
+ROSTER_DATA = "https://github.com/suhaspen/NBA-Trade-Emulator/blob/main/data/players.csv"
 
 CONSENT = {
     "no_trade_clause": "has a no-trade clause",
@@ -79,11 +83,18 @@ def active_restrictions(name: str, day: date, sheet: dict[str, list[dict[str, st
 
 
 def _player_checks(
-    sent: list[dict[str, Any]], receiver: str, combines: bool, day: date, sheet: dict[str, list[dict[str, str]]]
+    sender: str, sent: list[dict[str, Any]], combines: bool, day: date, sheet: dict[str, list[dict[str, str]]]
 ) -> list[dict[str, str]]:
     out = []
     for p in sent:
-        name = str(p["player_name"])
+        name, receiver = str(p["player_name"]), str(p["to"])
+        actual, claimed = normalize_team(str(p.get("team") or "")), normalize_team(sender)
+        if actual and claimed and actual != claimed:
+            detail = (
+                f"{name} is on {actual} in this app's player data, so {sender} cannot send him. "
+                "If he has changed teams since, the data needs updating."
+            )
+            out.append(_check("Player's team", "fail", detail, ROSTER_DATA))
         for r in active_restrictions(name, day, sheet):
             kind, doubt = r["kind"], f" Check: {r['check']}." if r["check"] else ""
             if kind == "signed":
@@ -187,32 +198,64 @@ def _pick_checks(
     return out
 
 
+def _contact_checks(label: str, sides: list[dict[str, Any]]) -> list[dict[str, str]]:
+    """With three or more teams, each must send something to, or get something from, at least two others."""
+    sure, maybe = set(), set()
+    for s in sides:
+        for to, counts in [
+            *((p["to"], True) for p in s["players"]),
+            *((to, counts_as_contact(pick_id)) for pick_id, to in s["picks"]),
+        ]:
+            if label in (s["label"], to) and counts is not False:
+                (sure if counts else maybe).add(to if label == s["label"] else s["label"])
+    if len(sure) >= 2:
+        return []
+    rule = "Dealing with two other teams"
+    need = "In a trade of three or more teams, each one must send something to, or get something from, at least two others."
+    if len(sure | maybe) >= 2:
+        detail = f"{label} reaches two other teams only through a pick that may never change hands, which does not count. {need}"
+        return [_check(rule, "undecided", detail, _RULES_SOURCE)]
+    only = f"only with {', '.join(sure | maybe)}" if sure | maybe else "with no one, because pick swaps do not count"
+    detail = (
+        f"{label} deals {only}. {need} Add a player or pick. Draft rights or $1.1M in cash would also do, "
+        "but this app cannot add those."
+    )
+    return [_check(rule, "condition", detail, _RULES_SOURCE)]
+
+
 def check_trade_rules(
-    sides: tuple[dict[str, Any], dict[str, Any]],
+    sides: list[dict[str, Any]],
     *,
     league_year: int,
     trade_date: date | None = None,
     salary_ok: bool | None,
 ) -> dict[str, Any]:
     """
-    Check both teams and combine the result with the salary verdict.
+    Check every team and combine the result with the salary verdict.
 
-    Each side has ``label``, ``players`` (resolved rows it sends), ``picks`` (ids it sends),
+    Each side has ``label``, ``players`` (resolved rows it sends, with ``to`` as the label of the
+    team that gets each one), ``picks`` (pairs of pick id and receiving label),
     ``standard_players`` (roster size before the trade, or None) and ``combines`` (whether the
     salary rule it used adds outgoing salaries together).
     """
     day = trade_date or date.today()
     sheet = load_restrictions()
     checks: list[list[dict[str, str]]] = []
-    for me, other in (sides, sides[::-1]):
-        mine = _player_checks(me["players"], other["label"], me["combines"], day, sheet)
+    for me in sides:
+        label = me["label"]
+        others = [s for s in sides if s is not me]
+        got_players = [p for s in others for p in s["players"] if p["to"] == label]
+        got_picks = [pick_id for s in others for pick_id, to in s["picks"] if to == label]
+        mine = _player_checks(label, me["players"], me["combines"], day, sheet)
         if me["players"] and not _covered(day):
             season = f"{SHEET_SEASON_END - 1}-{SHEET_SEASON_END % 100}"
             detail = f"The list of who can veto a trade or signed too recently covers {season} only."
             mine.append(_check("Player restrictions", "unchecked", detail, _RULES_SOURCE))
-        mine += _roster_checks(me["label"], me["standard_players"], me["players"], other["players"], day)
+        mine += _roster_checks(label, me["standard_players"], me["players"], got_players, day)
         if me["picks"]:
-            mine += _pick_checks(me["label"], me["picks"], other["picks"], league_year, day)
+            mine += _pick_checks(label, [pick_id for pick_id, _ in me["picks"]], got_picks, league_year, day)
+        if len(sides) > 2:
+            mine += _contact_checks(label, sides)
         checks.append(mine)
 
     general = []
@@ -221,7 +264,7 @@ def check_trade_rules(
             detail = f"The trade deadline was {_day(deadline)}. Trades reopen after the regular season."
             general.append(_check("Trade deadline", "fail", detail, _RULES_SOURCE))
 
-    found = {c["status"] for c in [*general, *checks[0], *checks[1]]}
+    found = {c["status"] for c in [*general, *(c for mine in checks for c in mine)]}
     if salary_ok is False or "fail" in found:
         status = "not_allowed"
     elif salary_ok is None or "undecided" in found:
@@ -232,6 +275,5 @@ def check_trade_rules(
         "status": status,
         "trade_date": day.isoformat(),
         "general": general,
-        "team_a": checks[0],
-        "team_b": checks[1],
+        **{f"team_{letter}": mine for letter, mine in zip(ascii_lowercase, checks)},
     }

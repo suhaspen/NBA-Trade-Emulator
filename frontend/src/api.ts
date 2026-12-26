@@ -85,8 +85,8 @@ export async function analyzeTrade(body: object) {
     body: JSON.stringify(body),
   });
   if (!r.ok) {
-    const t = await r.text();
-    throw new Error(t || r.statusText);
+    const body = await r.json().catch(() => null);
+    throw new Error(typeof body?.detail === "string" ? body.detail : JSON.stringify(body?.detail) ?? r.statusText);
   }
   return r.json() as Promise<AnalysisResult>;
 }
@@ -140,14 +140,14 @@ export type TradeRules = {
   status: "allowed" | "conditional" | "undecided" | "not_allowed";
   trade_date: string;
   general: RuleCheck[];
-  team_a: RuleCheck[];
-  team_b: RuleCheck[];
-};
+} & Record<TeamKey, RuleCheck[]>;
+
+/** Prefix of one team's fields in the result: team_a, team_b, team_c and so on. */
+export type TeamKey = `team_${string}`;
 
 /** Loosely typed API response */
 export type AnalysisResult = {
-  team_a_label: string;
-  team_b_label: string;
+  teams: Array<{ key: TeamKey; label: string }>;
   profiles: Array<Record<string, unknown>>;
   salary: Record<string, unknown>;
   trade_rules: TradeRules;

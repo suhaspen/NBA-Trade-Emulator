@@ -28,7 +28,7 @@ from cap_sheet import team_cap_inputs
 from cba_rules import BRACKETS, EXCEPTION_MM, RULES
 from picks import list_pick_options
 from season_utils import nba_season_end_calendar_year, nba_season_id, season_label
-from trade_logic import analyze_trade, load_player_pool
+from trade_logic import MAX_TEAMS, analyze_trade, load_player_pool
 from trade_rules import CONSENT, active_restrictions, load_restrictions
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -95,6 +95,12 @@ class PlayerSpec(BaseModel):
         description="On a one- or two-year minimum contract, so any team can take the player on",
     )
     agrees_to_trade: bool = Field(False, description="A player who can veto the trade has agreed to it")
+    to: str | None = Field(None, description="Label of the team that gets the player. Required with 3+ teams")
+
+
+class PickSpec(BaseModel):
+    id: str = Field(description="Pick id from /api/picks")
+    to: str | None = Field(None, description="Label of the team that gets the pick. Required with 3+ teams")
 
 
 class ExceptionInput(BaseModel):
@@ -118,7 +124,7 @@ class SideInput(BaseModel):
         None, description="Apron the team is hard-capped at. Checked only with first_apron_room_mm"
     )
     players: list[PlayerSpec] = Field(default_factory=list, max_length=20)
-    picks: list[str] = Field(default_factory=list)
+    picks: list[str | PickSpec] = Field(default_factory=list)
     league_year: int | None = Field(None, description="Season end year")
     cap_room_mm: float | None = Field(None, ge=0, le=500, description="Cap room before the trade, $M")
     exceptions: list[ExceptionInput] = Field(default_factory=list, max_length=8)
@@ -130,6 +136,9 @@ class SideInput(BaseModel):
 class TradeRequest(BaseModel):
     team_a: SideInput
     team_b: SideInput
+    more_teams: list[SideInput] = Field(
+        default_factory=list, max_length=MAX_TEAMS - 2, description="Third team onward, each with its own label"
+    )
     league_year: int = Field(
         default_factory=nba_season_end_calendar_year,
         description="Calendar year the season ends; drives pick TV decay and salary matching",
@@ -316,34 +325,10 @@ def api_analyze(
     body: TradeRequest,
     pool: Annotated[pd.DataFrame, Depends(get_player_pool)],
 ):
-    ly = int(body.league_year)
+    team_a, team_b, *more = (t.model_dump() for t in (body.team_a, body.team_b, *body.more_teams))
     try:
-        payload = {
-            "team_a": {
-                "label": body.team_a.label,
-                "salary_bracket": body.team_a.salary_bracket,
-                "players": [p.model_dump() for p in body.team_a.players],
-                "picks": body.team_a.picks,
-                "league_year": body.team_a.league_year,
-                "first_apron_room_mm": body.team_a.first_apron_room_mm,
-                "hard_cap": body.team_a.hard_cap,
-                "cap_room_mm": body.team_a.cap_room_mm,
-                "exceptions": [e.model_dump() for e in body.team_a.exceptions],
-                "standard_players": body.team_a.standard_players,
-            },
-            "team_b": {
-                "label": body.team_b.label,
-                "salary_bracket": body.team_b.salary_bracket,
-                "players": [p.model_dump() for p in body.team_b.players],
-                "picks": body.team_b.picks,
-                "league_year": body.team_b.league_year,
-                "first_apron_room_mm": body.team_b.first_apron_room_mm,
-                "hard_cap": body.team_b.hard_cap,
-                "cap_room_mm": body.team_b.cap_room_mm,
-                "exceptions": [e.model_dump() for e in body.team_b.exceptions],
-                "standard_players": body.team_b.standard_players,
-            },
-        }
-        return analyze_trade(pool, payload["team_a"], payload["team_b"], league_year=ly, trade_date=body.trade_date)
+        return analyze_trade(
+            pool, team_a, team_b, league_year=body.league_year, trade_date=body.trade_date, more_teams=more
+        )
     except ValueError as e:
         raise HTTPException(400, str(e)) from e

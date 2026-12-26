@@ -1,8 +1,8 @@
 # NBA Trade Emulator
 
-A hypothetical NBA trade explorer. Pick two teams, choose each team's apron tier, add
-players and draft picks, and get back a salary-legality check, a heuristic trade value,
-an optional offline ML value, and charts comparing the two packages.
+A hypothetical NBA trade explorer. Pick two to eight teams, choose each team's apron tier, add
+players and draft picks, say where each one goes, and get back a salary-legality check, a heuristic trade value,
+an optional offline ML value, and charts comparing the packages.
 
 Educational only. The salary rules are a simplified version of the CBA, and the ML model
 is a within-season regression, not a forecasting system. See [Limitations](#limitations).
@@ -18,7 +18,7 @@ webapp.py                    FastAPI app: 10 routes, pool caching, dependency in
 trade_logic.py               Pool enrichment, player resolution, analyze_trade()
 cba_rules.py                 Salary matching by apron tier
 cap_sheet.py                 Each team's apron room, hard cap, exceptions and roster size, for the trade form
-trade_rules.py               Rules other than salary: consent, recent signings, rosters, picks, deadline
+trade_rules.py               Rules other than salary: right team, consent, recent signings, rosters, picks, deadline
 picks.py                     Draft picks: who holds which first, expiry, future-year discount
 season_utils.py              Calendar to NBA season id / league year
 value_stats.py               NBA.com value stats and the small-sample adjustment
@@ -69,6 +69,32 @@ scripts/experimental/        Archived notebook exports; nothing imports them
 4. Heuristic trade value: sum of `trade_value_score` (62% talent, 38% contract) plus pick values.
 5. ML trade value, when `data/ml_player_scores.csv` exists: sum of per-player
    `ml_value_score`; picks still use the catalog. The API returns both verdicts.
+
+### Trades with three or more teams
+
+Use "Add another team" in the app and choose where each player and pick goes. In the API, teams three
+to eight go in `more_teams`, and every player and pick needs `to`, the label of the team that gets it:
+
+```json
+{
+  "league_year": 2027,
+  "team_a": {"label": "ATL", "players": [{"query": "Onyeka Okongwu", "to": "CHI"}]},
+  "team_b": {"label": "CHI", "players": [{"query": "Isaac Okoro", "to": "BOS"}],
+             "picks": [{"id": "CHI_2028_1st", "to": "ATL"}]},
+  "more_teams": [{"label": "BOS", "players": [{"query": "Sam Hauser", "to": "ATL"}]}]
+}
+```
+
+With two teams `to` can be left out. The response lists the teams under `teams`, and each one's
+fields start with its key: `team_a_ok`, `team_b_ok`, `team_c_ok` and so on.
+
+- **Salary** is checked per team, on everything it sends against everything it gets, whoever it
+  comes from. An unknown salary leaves only the two teams it moves between undecided.
+- **Dealing with two others.** Each team must send something to, or get something from, at least two
+  other teams ([rule](https://cbaguide.com/transactions/trades/traderules/)). Players and picks count.
+  A swap does not, and a pick that may not convey is reported as undecided. Draft rights and $1.1M in
+  cash also count, but the app cannot add them, so it says what is missing instead of failing the trade.
+- **Trade value** shows what each team gets minus what it sends (`team_a_net`).
 
 ### Value stats
 
@@ -161,6 +187,8 @@ Sources: [NBA/NBPA CBA key points](https://s3.documentcloud.org/documents/237961
 
 | Rule | Result when it applies |
 |---|---|
+| Player is on another team in `players.csv` | Not allowed. The app says which team, because the player data can be out of date |
+| Same player or first-round pick listed twice, or sent by both teams | Refused with an error |
 | No-trade clause, one-year veto or matched offer sheet | Allowed only if the player agrees, which you can tick. Never to the team whose offer sheet was matched |
 | Signed or extended too recently | Not allowed before the date listed |
 | Roster size | Over 15 standard contracts: must waive players first. Under 14: must sign players within two weeks |
@@ -204,7 +232,7 @@ generic second-round and swap presets. Without `team` it lists generic presets o
   conflict, are labelled "conditional" and valued at 70% of a clean first. That 70% is a
   judgment call. Some acquired conditional picks are not itemised. Frozen picks are not
   offered at all.
-- **Balancing tips** name only clean firsts that the sending team holds and that are not
+- **Balancing tips** suggest picks from the team that gains most. They name only clean firsts that the sending team holds and that are not
   already in the deal, and never leave the team without a sure first in two drafts in a row
   (the Stepien rule). If nothing fits, the tip says so.
 
@@ -383,11 +411,10 @@ Data holes and inaccuracies are tracked in [DATA_GAPS.md](DATA_GAPS.md).
 
 - The salary check relies on the apron room, cap room and exceptions entered. The cap sheet that
   fills them in holds public estimates from one day, so check it before relying on a close result.
-  The app does not check contract length limits on exceptions, BYC, sign-and-trade restrictions or trades
-  with three or more teams.
+  The app does not check contract length limits on exceptions, BYC or sign-and-trade restrictions, and has no
+  way to add cash or draft rights.
 - The lists behind the other trade rules are a snapshot, so a later signing, extension or trade is
-  missed until someone adds it. It does not check that a player is on the team sending him, or stop
-  the same player being sent by both teams. `backtest/README.md` measures what this gets right and wrong on real trades.
+  missed until someone adds it. `backtest/README.md` measures what this gets right and wrong on real trades.
 - The API does not use live NBA data. `data/players.csv` is a static snapshot.
   `data/season.json` records which season it covers, and the UI says so when that is not the
   current one. The bundled snapshot is 2026-27, taken on 21 December 2026.
