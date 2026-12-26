@@ -14,8 +14,9 @@ import { SeenThen, SharePanel } from "./SharePanel";
 import { currentTheme, setTheme } from "./theme";
 import { teamColors } from "./teamColors";
 import { apronRoomId } from "./CapToolsInput";
-import { emptyTeam, reloadCap, teamBody, TeamPanel, type TeamDraft } from "./TeamPanel";
-import { assumedTeams, capState, stillMatches, waitingFor } from "./tradeState";
+import { emptyTeam, reloadCap, teamBody, type TeamDraft } from "./teamDraft";
+import { TeamPanel } from "./TeamPanel";
+import { assumedTeams, capState, stillMatches, waitingFor, type CapState } from "./tradeState";
 
 /** The API takes at most this many. */
 const MAX_TEAMS = 8;
@@ -40,8 +41,12 @@ export default function App({ shared, linkError }: { shared: SharedTrade | null;
 
   const [status, setStatus] = useState("");
   const [error, setError] = useState(linkError);
-  /** The last analysis, with the request it answers: the form may have changed since. */
-  const [done, setDone] = useState<{ request: TradeRequest | LinkedTrade; result: AnalysisResult } | null>(null);
+  /** The last analysis, with the request it answers and each team's cap state then: the form may have changed since. */
+  const [done, setDone] = useState<{
+    request: TradeRequest | LinkedTrade;
+    result: AnalysisResult;
+    caps: Record<string, CapState>;
+  } | null>(null);
   const results = useRef<HTMLDivElement>(null);
   /** Counts checks, so that a late answer never replaces a newer one. */
   const checks = useRef(0);
@@ -85,7 +90,7 @@ export default function App({ shared, linkError }: { shared: SharedTrade | null;
     setStatus("Running…");
     analyzeTrade(shared.trade)
       .then((result) => {
-        if (isLatest()) setDone({ request: shared.trade, result });
+        if (isLatest()) setDone({ request: shared.trade, result, caps: {} });
       })
       .catch((e: Error) => {
         if (isLatest()) setError(`This shared trade cannot be checked any more. ${e.message}`);
@@ -141,6 +146,7 @@ export default function App({ shared, linkError }: { shared: SharedTrade | null;
     setDone(null);
     setSeen(null);
     const check = ++checks.current;
+    const caps = Object.fromEntries(drafts.map((d) => [d.label, capState(d, leagueYear)]));
     try {
       const [team_a, team_b, ...more_teams] = sides;
       const request: TradeRequest = {
@@ -152,7 +158,7 @@ export default function App({ shared, linkError }: { shared: SharedTrade | null;
       };
       const result = await analyzeTrade(request);
       if (check !== checks.current) return;
-      setDone({ request, result });
+      setDone({ request, result, caps });
       // Keep the trade in the address, so reloading the page or copying the address keeps it too.
       const hash = await shareHash(request, result);
       if (check !== checks.current) return;
@@ -303,10 +309,11 @@ export default function App({ shared, linkError }: { shared: SharedTrade | null;
               outdated={outdated ? { canRun, onRun: () => void run() } : undefined}
               assumed={assumedTeams(done.request).map((team) => {
                 const draft = drafts.find((d) => d.label === team);
+                const then = done.caps[team];
                 const state = draft && capState(draft, leagueYear);
                 return {
                   team,
-                  why: state === "failed" ? "did not load" : state === "missing" ? "are not in the cap sheet" : "were not entered",
+                  why: then === "failed" ? "did not load" : then === "missing" ? "are not in the cap sheet" : "were not entered",
                   onReload: draft && state !== "missing" && state !== "loading" ? () => change(draft.id, reloadCap) : undefined,
                   onEnter: draft && (() => document.getElementById(apronRoomId(team))?.focus()),
                 };
