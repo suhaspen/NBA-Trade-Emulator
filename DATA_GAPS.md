@@ -57,11 +57,11 @@ owner has to choose or do something first. *Costs money* means only a paid sourc
 | 6 | No injury history | Cannot tell an injured season from a bad one | A licensed injury feed. Games missed is a rough stand-in, but it mixes injuries with benchings | Costs money |
 | 7 | Seasons before 1976-77 are unknown | `seasons_played` is too low for the oldest players | None: only the oldest training rows are affected | Accept |
 | 8 | 45 RAPTOR players have birth dates that disagree in Wikidata | 0.8% of useful seasons are skipped | NBA.com lists age on 30 June, which matches Wikidata 99.8% of the time, so it can settle most dates after 1996. No current player is affected, so this is low priority | Accept for now |
-| 9 | Salaries are missing for some players | The salary check says "unknown" | The 75 on two-way deals now need no salary, because those have no cap hit. The other 10 must be looked up and entered in `players.csv` | Partly fixed |
-| 10 | Players who have not appeared this season are absent. 35 had 500+ minutes last season, including Jimmy Butler, Donte DiVincenzo and Russell Westbrook | They cannot be traded in the app | Add those still under contract from last season's stats, with team and salary from Basketball-Reference | Needs approval |
+| 9 | Salaries are missing for some players | The salary check says "unknown" | The 75 on two-way deals now need no salary, because those have no cap hit. Look up the other 10 on jjnba.com, which is free to reuse with credit (CC BY 4.0) | Next to fix |
+| 10 | Players who have not appeared this season are absent. 35 had 500+ minutes last season, including Jimmy Butler, Donte DiVincenzo and Russell Westbrook | They cannot be traded in the app | Take team and salary from jjnba.com (CC BY 4.0). Their stats would come from last season's NBA.com download, which was approved for training only | Needs approval |
 | 11 | Stats are a snapshot from 21 December 2026 | They go stale | Refresh monthly. The browser download takes a few minutes, but each refresh needs approval. A paid feed such as BALLDONTLIE ($39.99 a month when checked) would automate it | Needs approval |
 | 12 | Trade value rests on PIE and net rating | Little credit for defense; reflects teammates | Test estimated RAPTOR as a third ingredient of trade value. A bought impact stat (1) would be better | Next to try |
-| 13 | No team payrolls, apron status, cap room or trade exceptions | They must be typed in. In the real-trades test, 28 of 57 pass without them and 52 with them | Keep one sheet with a row per team that fills the form, checked by hand after each trade. Adding up `players.csv` is not good enough: it misses absent and waived players | Needs a decision |
+| 13 | The cap sheet is a snapshot of public estimates from 24 and 25 December 2026, and trackers disagree on some rows | A close verdict can be wrong, and any trade or signing makes a team's row stale. SalarySwish shows about nine exceptions, up to $7.0M, that the sheet lacks | Update the team's rows in `data/team_caps.csv` and `data/trade_exceptions.csv` after each move. The `check` column marks rows to look at first | Partly fixed |
 | 14 | 81 current players still have no forecast | Mostly players with under 250 minutes in both seasons | They get one once they reach 250 minutes. Rookies and returning players past that mark now have one | Partly fixed |
 | 15 | NBA.com history cannot be committed, because its terms bar it and this repository is public | A fresh clone cannot retrain | Keep the two download files in private storage and import them with `history.nba_pie`. A licensed source would remove the limit | Needs a decision |
 | 16 | Estimated RAPTOR uses on-court ratings, which teammates share | Role players on strong teams look too good | Teammates' ratings are now part of the estimate. Error fell from 1.26 to 1.22, but some bias remains | Partly fixed |
@@ -70,10 +70,12 @@ owner has to choose or do something first. *Costs money* means only a paid sourc
 | 19 | Pick ownership is a hand-checked snapshot from 21 December 2026 | Wrong after a trade that moves a first-round pick | Recheck `picks.py` after each such trade, or on a schedule around the trade deadline | Needs a decision |
 | 20 | Forecasts start from a part-season | This season so far could mislead | It now counts, where before it was ignored, and few minutes count for less. No dated stats exist to test that directly, so check again when the season ends | Partly fixed |
 | 21 | Forecasts since 2022-23 can only be checked against estimates | The true error is unknown | Same as 1. The 2022-23 file (4) would give one more real season | Costs money |
-| 22 | From July to September the app still uses the season that just ended | Trades after 1 July use last year's salary limits. One real trade in the test flips | Change over on 1 July for salary rules only, in `season_utils.py` | Next to fix |
 
 ## Resolved
 
+- **Team apron room, hard caps, cap room and exceptions were missing** (26 December 2026): the form now
+  starts from a cap sheet, and a trade that breaks a hard cap fails. See 13 for its limits.
+- **July to September used the old season's salary limits** (26 December 2026): the change is now on 1 July.
 - **PIE history stopped at 2021-22** (26 December 2026): the four seasons to 2025-26 were downloaded, so
   forecasts can use today's players' last three seasons.
 - **Two-way players blocked the salary check** (26 December 2026): they have
@@ -82,6 +84,9 @@ owner has to choose or do something first. *Costs money* means only a paid sourc
 
 ## Sources and credit
 
+- **Cap sheet:** [jjnba.com](https://jjnba.com/cba/hard-cap/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+  Changes made here: amounts are in $M, exceptions are marked by season, and two amounts were replaced
+  (the Dieng exception and Toronto's mid-level). It says its figures are compiled by hand from public reporting.
 - **RAPTOR:** FiveThirtyEight, [nba-raptor](https://github.com/fivethirtyeight/data/tree/master/nba-raptor),
   licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changes made here: seasons
   are combined across teams and playoffs, columns are dropped and values are rounded.

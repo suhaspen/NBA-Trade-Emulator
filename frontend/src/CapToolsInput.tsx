@@ -1,23 +1,45 @@
-import type { ExceptionType } from "./api";
+import type { ExceptionType, TeamCap } from "./api";
 
-type ExceptionRow = { kind: string; amount: string; prior_season: boolean };
+type ExceptionRow = { kind: string; amount: string; prior_season: boolean; note?: string };
 
 /** Ways a team can take on salary besides matching it. Amounts stay as typed text until submit. */
-export type CapTools = { capRoom: string; exceptions: ExceptionRow[] };
+export type CapTools = {
+  apronRoom: string;
+  hardCap: "" | "first" | "second";
+  capRoom: string;
+  exceptions: ExceptionRow[];
+  /** Where the values came from; absent when the cap sheet does not cover the team. */
+  sheet?: Pick<TeamCap, "as_of" | "doubts" | "credit">;
+};
 
-export const EMPTY_CAP_TOOLS: CapTools = { capRoom: "", exceptions: [] };
+export const EMPTY_CAP_TOOLS: CapTools = { apronRoom: "", hardCap: "", capRoom: "", exceptions: [] };
 
 const MAX_EXCEPTIONS = 8;
 
-function parseAmount(text: string, what: string): number {
+export function fromSheet(row: TeamCap): CapTools {
+  if (!row.available) return EMPTY_CAP_TOOLS;
+  const text = (n: number | null | undefined) => (n == null ? "" : String(n));
+  return {
+    apronRoom: text(row.first_apron_room_mm),
+    hardCap: row.hard_cap ?? "",
+    capRoom: text(row.cap_room_mm),
+    exceptions: (row.exceptions ?? []).slice(0, MAX_EXCEPTIONS).map((e) => ({ ...e, amount: String(e.amount_mm) })),
+    sheet: { as_of: row.as_of, doubts: row.doubts, credit: row.credit },
+  };
+}
+
+function parseAmount(text: string, what: string, allowNegative = false): number {
   const n = Number(text.replace(/[$,\s]/g, ""));
-  if (!Number.isFinite(n) || n < 0) throw new Error(`${what}: enter an amount in $M, such as 14.1.`);
+  if (!Number.isFinite(n) || (n < 0 && !allowNegative)) throw new Error(`${what}: enter an amount in $M, such as 14.1.`);
   return n;
 }
 
 /** Request fields for one side. Throws a readable error for an amount that is not a number. */
 export function capToolsBody(v: CapTools, types: ExceptionType[]) {
+  if (v.hardCap && !v.apronRoom.trim()) throw new Error("Enter the apron room so the hard cap can be checked.");
   return {
+    first_apron_room_mm: v.apronRoom.trim() ? parseAmount(v.apronRoom, "Apron room", true) : null,
+    hard_cap: v.hardCap || null,
     cap_room_mm: v.capRoom.trim() ? parseAmount(v.capRoom, "Cap room") : null,
     exceptions: v.exceptions.map((e) => {
       const label = types.find((t) => t.id === e.kind)?.label ?? e.kind;
@@ -52,6 +74,42 @@ export function CapToolsInput({
   return (
     <fieldset className="mt-5">
       <legend className="text-sm font-medium text-ink2">Cap room and exceptions {team} can use</legend>
+      {value.sheet && (
+        <p className="mt-1.5 text-xs leading-relaxed text-muted">
+          Filled in from public estimates by{" "}
+          <a href={value.sheet.credit?.url} target="_blank" rel="noreferrer" className="text-accent hover:underline">
+            {value.sheet.credit?.name}
+          </a>{" "}
+          ({value.sheet.credit?.license}), as of {value.sheet.as_of}. Edit anything that has changed.
+          {(value.sheet.doubts ?? []).map((d) => (
+            <span key={d} className="mt-1 block text-amber-300">
+              Check: {d}.
+            </span>
+          ))}
+        </p>
+      )}
+      <label className="mt-2 flex items-center gap-3 text-sm text-ink2">
+        Room under the first apron ($M, negative if over)
+        <input
+          inputMode="text"
+          value={value.apronRoom}
+          onChange={(e) => onChange({ ...value, apronRoom: e.target.value })}
+          placeholder="unknown"
+          className={`${field} w-24 font-mono`}
+        />
+      </label>
+      <label className="mt-2 flex items-center gap-3 text-sm text-ink2">
+        Hard cap
+        <select
+          value={value.hardCap}
+          onChange={(e) => onChange({ ...value, hardCap: e.target.value as CapTools["hardCap"] })}
+          className={field}
+        >
+          <option value="">none</option>
+          <option value="first">first apron</option>
+          <option value="second">second apron</option>
+        </select>
+      </label>
       <label className="mt-2 flex items-center gap-3 text-sm text-ink2">
         Cap room before the trade ($M)
         <input
@@ -68,7 +126,7 @@ export function CapToolsInput({
             aria-label="Exception"
             value={e.kind}
             onChange={(ev) =>
-              setRow(i, { kind: ev.target.value, amount: seasonAmount(ev.target.value), prior_season: false })
+              setRow(i, { kind: ev.target.value, amount: seasonAmount(ev.target.value), prior_season: false, note: "" })
             }
             className={`${field} min-w-0 flex-1`}
           >
@@ -102,6 +160,7 @@ export function CapToolsInput({
                 onChange={(ev) => setRow(i, { prior_season: ev.target.checked })}
               />
               Created in an earlier season
+              {e.note && <span>({e.note})</span>}
             </label>
           )}
         </div>

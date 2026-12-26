@@ -39,7 +39,7 @@ The two salary misses are a team left on the default tier and a sign-and-trade s
 - Two league years only. The repo has no salaries for earlier seasons, and `cba_rules.py` has no allowance figure for them either.
 - Every team was run as "below first apron", the app's default. For most accepted teams that needed that tier, a source lists the team as hard-capped at the first apron. The rest are Brooklyn (mostly using cap room), Denver (Valančiūnas) and Minnesota (Dosunmu). Minnesota was [reported below the apron](https://x.com/DaneMooreNBA/status/2019483736644243857).
 - Cap room figures are published estimates near the trade date.
-- From July to September the app defaults to the season that just ended. That changes one verdict here (Dallas, July 2026), so set the season year by hand in those months.
+- The app now starts from a cap sheet (`cap_sheet.py`), but that sheet describes 25 December 2026, after these trades. It cannot be tested on them, and these runs do not check hard caps.
 - Deals with only picks, draft rights or cash are left out, because the salary rule has nothing to check.
 - `players.csv` holds end-of-season salaries, which are wrong for some players on their trade date. `salary_at_trade` corrects the ones found, with sources.
 - With its own uncorrected salaries, the app accepts 23 of the 57 two-team trades, leaves 3 undecided because a salary is unknown, and 6 stop with "Player not found".
