@@ -1,4 +1,4 @@
-import { millions, type TeamResult } from "./results";
+import { millions, salaryTotal, type TeamResult } from "./results";
 
 /** What each team gets, on its own color. Between two teams, the one gaining more value takes more of the width. */
 export function TradeStage({ teams, colors }: { teams: TeamResult[]; colors: Record<string, string> }) {
@@ -34,8 +34,9 @@ export function TradeStage({ teams, colors }: { teams: TeamResult[]; colors: Rec
 }
 
 function salarySum(t: TeamResult): string {
-  const missing = t.gets.filter((p) => p.asset_type === "player" && !p.two_way && p.salary_known === false).length;
-  return `${millions(t.getsMm)} in ${missing > 0 ? "known " : ""}salary`;
+  if (t.getsUnknown.length === 0) return `${millions(t.getsMm)} in salary`;
+  const total = salaryTotal(t.getsMm, t.getsUnknown);
+  return total[0]!.toUpperCase() + total.slice(1);
 }
 
 function size(teams: number, assets: number): string {

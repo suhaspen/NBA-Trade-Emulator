@@ -65,7 +65,7 @@ export function readShareHash(hash: string): Promise<SharedTrade | null> {
 }
 
 /** Form contents for a shared trade. */
-export function draftsFrom({ trade }: SharedTrade): TeamDraft[] {
+export function draftsFrom({ trade }: Pick<SharedTrade, "trade">): TeamDraft[] {
   return [trade.team_a, trade.team_b, ...(trade.more_teams ?? [])].map((side, i) => {
     const players = side.players ?? [];
     const listed = players.filter((p) => p.player_id != null);

@@ -13,13 +13,17 @@ import { draftsFrom, shareHash, type LinkedTrade, type Seen, type SharedTrade, t
 import { SeenThen, SharePanel } from "./SharePanel";
 import { currentTheme, setTheme } from "./theme";
 import { teamColors } from "./teamColors";
-import { emptyTeam, teamBody, TeamPanel, type TeamDraft } from "./TeamPanel";
+import { apronRoomId } from "./CapToolsInput";
+import { emptyTeam, reloadCap, teamBody, TeamPanel, type TeamDraft } from "./TeamPanel";
+import { assumedTeams, capState, stillMatches, waitingFor } from "./tradeState";
 
 /** The API takes at most this many. */
 const MAX_TEAMS = 8;
 
 export default function App({ shared, linkError }: { shared: SharedTrade | null; linkError: string }) {
   const [leagueYear, setLeagueYear] = useState(shared?.trade.league_year ?? 2025);
+  /** Until the season is known, cap figures would load for the wrong one. A shared trade brings its own. */
+  const [seasonKnown, setSeasonKnown] = useState(shared !== null);
   const [dataNote, setDataNote] = useState("");
   const [brackets, setBrackets] = useState<
     Array<{ id: string; short_label: string; rule: string }>
@@ -39,6 +43,8 @@ export default function App({ shared, linkError }: { shared: SharedTrade | null;
   /** The last analysis, with the request it answers: the form may have changed since. */
   const [done, setDone] = useState<{ request: TradeRequest | LinkedTrade; result: AnalysisResult } | null>(null);
   const results = useRef<HTMLDivElement>(null);
+  /** Counts checks, so that a late answer never replaces a newer one. */
+  const checks = useRef(0);
   const [seen, setSeen] = useState<Seen | null>(shared?.seen ?? null);
 
   useEffect(() => {
@@ -47,7 +53,8 @@ export default function App({ shared, linkError }: { shared: SharedTrade | null;
         if (!shared) setLeagueYear(c.league_year_end);
         setDataNote(staleDataNote(c));
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setSeasonKnown(true));
   }, []);
 
   useEffect(() => {
@@ -73,20 +80,21 @@ export default function App({ shared, linkError }: { shared: SharedTrade | null;
   /** Answer a shared trade as the link has it, even if the form can no longer offer all of it. */
   useEffect(() => {
     if (!shared) return;
-    let stale = false;
+    const check = ++checks.current;
+    const isLatest = () => check === checks.current;
     setStatus("Running…");
     analyzeTrade(shared.trade)
       .then((result) => {
-        if (!stale) setDone({ request: shared.trade, result });
+        if (isLatest()) setDone({ request: shared.trade, result });
       })
       .catch((e: Error) => {
-        if (!stale) setError(`This shared trade cannot be checked any more. ${e.message}`);
+        if (isLatest()) setError(`This shared trade cannot be checked any more. ${e.message}`);
       })
       .finally(() => {
-        if (!stale) setStatus("");
+        if (isLatest()) setStatus("");
       });
     return () => {
-      stale = true;
+      checks.current++;
     };
   }, [shared]);
 
@@ -107,7 +115,12 @@ export default function App({ shared, linkError }: { shared: SharedTrade | null;
     if (code) setDrafts((ds) => [...ds, emptyTeam(nextId.current++, code)]);
   };
 
+  const waiting = seasonKnown ? waitingFor(drafts, leagueYear) : labels;
+  const outdated = done !== null && !stillMatches(done.request, drafts, leagueYear, tradeDate);
+  const canRun = teams.length >= 2 && !teamsLoading && waiting.length === 0;
+
   const run = async () => {
+    if (waiting.length > 0) return;
     if (teams.length < 2) {
       setError("Select two different teams to run a trade.");
       return;
@@ -127,6 +140,7 @@ export default function App({ shared, linkError }: { shared: SharedTrade | null;
     setStatus("Running…");
     setDone(null);
     setSeen(null);
+    const check = ++checks.current;
     try {
       const [team_a, team_b, ...more_teams] = sides;
       const request: TradeRequest = {
@@ -137,11 +151,15 @@ export default function App({ shared, linkError }: { shared: SharedTrade | null;
         more_teams,
       };
       const result = await analyzeTrade(request);
+      if (check !== checks.current) return;
       setDone({ request, result });
       // Keep the trade in the address, so reloading the page or copying the address keeps it too.
-      window.history.replaceState(null, "", await shareHash(request, result));
+      const hash = await shareHash(request, result);
+      if (check !== checks.current) return;
+      window.history.replaceState(null, "", hash);
       setStatus("");
     } catch (e) {
+      if (check !== checks.current) return;
       setStatus("");
       setError(e instanceof Error ? e.message : String(e));
     }
@@ -250,7 +268,7 @@ export default function App({ shared, linkError }: { shared: SharedTrade | null;
           <div className="mt-8 flex flex-wrap items-center gap-3 border-t border-line pt-6">
             <button
               type="button"
-              disabled={teams.length < 2 || teamsLoading}
+              disabled={!canRun}
               onClick={() => void run()}
               className="rounded-md bg-action px-6 py-3 text-base font-semibold text-onaction transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
             >
@@ -263,6 +281,10 @@ export default function App({ shared, linkError }: { shared: SharedTrade | null;
             >
               Reload data
             </button>
+            {waiting.length > 0 && (
+              <span className="text-sm text-muted">Waiting for cap figures: {waiting.join(", ")}</span>
+            )}
+            {outdated && <span className="text-sm text-wait">You changed the trade. The verdict below is out of date.</span>}
             {status && <span className="text-sm text-muted">{status}</span>}
             {error && (
               <span className="text-sm text-bad" role="alert">
@@ -278,6 +300,17 @@ export default function App({ shared, linkError }: { shared: SharedTrade | null;
           <div ref={results} className="mt-12 scroll-mt-4">
             <ResultsView
               data={done.result}
+              outdated={outdated ? { canRun, onRun: () => void run() } : undefined}
+              assumed={assumedTeams(done.request).map((team) => {
+                const draft = drafts.find((d) => d.label === team);
+                const state = draft && capState(draft, leagueYear);
+                return {
+                  team,
+                  why: state === "failed" ? "did not load" : state === "missing" ? "are not in the cap sheet" : "were not entered",
+                  onReload: draft && state !== "missing" && state !== "loading" ? () => change(draft.id, reloadCap) : undefined,
+                  onEnter: draft && (() => document.getElementById(apronRoomId(team))?.focus()),
+                };
+              })}
               share={<SharePanel request={done.request} result={done.result} />}
             />
           </div>
