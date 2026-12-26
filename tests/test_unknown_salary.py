@@ -105,3 +105,13 @@ def test_two_way_player_needs_no_matching_salary(tmp_path):
     assert out["salary"]["trade_legal"] == without["salary"]["trade_legal"] is not None
     assert out["salary"]["team_a_outgoing_mm"] == without["salary"]["team_a_outgoing_mm"]
     assert out["profiles"][0]["two_way"] is True and out["profiles"][0]["salary_mm"] is None
+
+
+def test_bundled_pool_has_only_tradable_players_with_known_pay():
+    pool = load_player_pool()
+    assert not pool["player_name"].isin(["Mason Plumlee", "Tony Bradley", "Lawson Lovering"]).any()
+    assert pool["player_id"].is_unique and list(pool.index) == list(range(len(pool)))
+    paid = pool["salary_mm"].notna()
+    assert (paid | pool["two_way"]).all()
+    pay = pool.set_index("player_name")["salary_mm"]
+    assert (pay["Quenton Jackson"], pay["Dylan Cardwell"], pay["Blake Wesley"]) == (2.58, 2.15, 1.6)
