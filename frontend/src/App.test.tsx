@@ -85,7 +85,7 @@ async function api(path: string): Promise<unknown> {
       return { players: [{ ...player, team, salary_mm: team === "OKC" ? 19.55 : 50.11, trade_value_score: 1 }] };
     }
     case "/api/picks":
-      return { picks: [] };
+      return { picks: [], frozen: [], drafts: [], as_of: "2026-12-21" };
     case "/api/cash-and-rights":
       return { draft_rights: [], cash: null };
     case "/api/team-cap":
@@ -180,7 +180,7 @@ function deferred<T>() {
 
 const text = () => page.textContent!;
 const bar = () => page.querySelector('[aria-label="The deal"]')!.textContent!;
-const headlineAbove = () => page.querySelector<HTMLElement>("h2[tabindex]")!;
+const headlineAbove = () => page.querySelector<HTMLElement>("h2[tabindex]:not(#draft-picks)")!;
 const results = () => headlineAbove().parentElement!.textContent!;
 const said = () => page.querySelector('.sr-only[role="status"]')?.textContent ?? "";
 

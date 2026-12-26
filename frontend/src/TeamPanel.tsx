@@ -1,12 +1,11 @@
 import { useEffect } from "react";
-import type { ExceptionType } from "./api";
+import type { ExceptionType, PickOption } from "./api";
 import { sentAssets, type DealAsset } from "./dealAssets";
 import { ExceptionWallet, useCapFigures, type WalletCheck } from "./ExceptionWallet";
 import { TeamCash } from "./TeamCash";
 import { TeamDestinations } from "./TeamDestinations";
-import type { TeamPartProps } from "./teamDraft";
+import { pickKey, type TeamPartProps } from "./teamDraft";
 import { teamOptionLabel } from "./teamMeta";
-import { TeamPicks, usePicks } from "./TeamPicks";
 import { TeamRights, useCashAndRights } from "./TeamRights";
 import { ManualPlayers, TeamRoster, useRoster } from "./TeamRoster";
 
@@ -16,6 +15,7 @@ export function TeamPanel({
   onChange,
   onTeam,
   onRemove,
+  picks,
   onAssets,
   shown,
   teamOptions,
@@ -31,6 +31,8 @@ export function TeamPanel({
   onTeam: (code: string) => void;
   /** Absent when only two teams are left. */
   onRemove?: () => void;
+  /** The picks it can send, for their names. */
+  picks: PickOption[];
   /** Told what the team sends, by name, whenever that changes. */
   onAssets: (assets: DealAsset[]) => void;
   /** On a small screen only one team shows at a time. */
@@ -46,13 +48,12 @@ export function TeamPanel({
   walletCheck?: WalletCheck;
 }) {
   const roster = useRoster(value.label, onChange);
-  const picks = usePicks(leagueYear, value.label, onChange);
   const { draft_rights: rights, cash: cashLimits } = useCashAndRights(leagueYear, value.label, onChange);
   useCapFigures(value, leagueYear, onChange);
 
   const assets = sentAssets(value, others, roster.players, picks, rights);
-  /** The roster board says where its own players go. */
-  const onBoard = new Set(roster.players.map((p) => `id:${p.player_id}`));
+  /** The roster board and the pick timeline say where their own go. */
+  const elsewhere = new Set([...roster.players.map((p) => `id:${p.player_id}`), ...picks.map((p) => pickKey(p.id))]);
   useEffect(() => onAssets(assets), [JSON.stringify(assets)]);
 
   return (
@@ -114,10 +115,9 @@ export function TeamPanel({
           check={walletCheck}
         />
 
-        <TeamPicks value={value} onChange={onChange} picks={picks} />
         <TeamRights value={value} onChange={onChange} rights={rights} />
         <TeamCash value={value} onChange={onChange} others={others} limits={cashLimits} />
-        <TeamDestinations value={value} onChange={onChange} others={others} assets={assets.filter((a) => !onBoard.has(a.key))} />
+        <TeamDestinations value={value} onChange={onChange} others={others} assets={assets.filter((a) => !elsewhere.has(a.key))} />
       </div>
     </div>
   );
