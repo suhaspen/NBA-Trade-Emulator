@@ -115,7 +115,7 @@ All of these are additions. A value that is not known is `null`, never 0 or a gu
 
 ### Trades with three or more teams
 
-Use "Add another team" in the app and choose where each player and pick goes. In the API, teams three
+Use "Add another team" in the app and choose where each player and pick goes, when you send it or later in the deal map. In the API, teams three
 to eight go in `more_teams`, and every player and pick needs `to`, the label of the team that gets it:
 
 ```json
@@ -346,6 +346,13 @@ minimum contract appear under him when they apply. "Can't find a player?" takes 
 year. A pick with conditions has a dashed outline and says why. A draft with no first left is outlined, and once a team sends
 a pick, its row shows what the API found on the back-to-back (Stepien) rule. Second-rounders and swaps are in a list marked
 "Generic", because the app does not track who holds them.
+
+**Deal map.** With three or more teams, a map under the picks shows who sends what to whom. Teams keep fixed places, with
+one line per pair and direction: solid for players, dashed for picks and draft rights, dotted for cash. A line that carries
+several things is drawn as the first of those. Select anything to highlight its path and send it to another team, on the map
+or in the list beside it, which is grouped by the team that gets it. On a phone there is only the list. Typed names and
+draft rights go to the first other team until "Change" under them is used, which opens them in the map. Cash can't move to
+a team that already gets cash from the same sender.
 
 **Live check.** The app checks the trade 150 ms after the last change and shows the verdict in a bar at the bottom of
 the page. A new change cancels any older check. The last verdict turns gray while it is out of date.

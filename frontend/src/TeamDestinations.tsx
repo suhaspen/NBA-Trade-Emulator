@@ -1,33 +1,43 @@
 import type { DealAsset } from "./dealAssets";
-import type { TeamPartProps } from "./teamDraft";
 
+/** Where typed names and draft rights go. With three or more teams, the deal map is where that is changed. */
 export function TeamDestinations({
-  value,
-  onChange,
   others,
   assets,
-}: TeamPartProps & { others: string[]; assets: DealAsset[] }) {
+  colors,
+  onChangeInMap,
+}: {
+  others: string[];
+  assets: DealAsset[];
+  colors: Record<string, string>;
+  onChangeInMap: (key: string) => void;
+}) {
   if (others.length <= 1 || assets.length === 0) return null;
   return (
-    <fieldset className="mt-5 text-sm text-ink2">
-      <legend className="font-medium">Where each one goes</legend>
-      {assets.map(({ key, name, to }) => (
-        <label key={key} className="mt-2 flex items-center justify-between gap-3">
-          <span className="min-w-0 truncate">{name}</span>
-          <select
-            aria-label={`Team that gets ${name}`}
-            value={to}
-            onChange={(e) => onChange({ to: { ...value.to, [key]: e.target.value } })}
-            className="shrink-0 rounded-md border border-line bg-field px-3 py-2 text-sm text-ink outline-none ring-accent/15 transition focus:border-accent/35 focus:ring-2"
-          >
-            {others.map((code) => (
-              <option key={code} value={code}>
-                to {code}
-              </option>
-            ))}
-          </select>
-        </label>
-      ))}
-    </fieldset>
+    <section className="mt-5">
+      <h4 className="pb-1 text-sm font-medium text-ink2">Where each one goes</h4>
+      <ul className="border-b border-line">
+        {assets.map(({ key, name, to }, i) => (
+          <li key={`${key} ${i}`} className="flex min-h-11 items-center gap-3 border-t border-line pl-3">
+            <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 py-1">
+              <span className="min-w-0 break-words text-base font-semibold">{name}</span>
+              <span className="text-sm font-semibold">
+                Going to{" "}
+                <span className="inline-block px-1.5 text-white ring-1 ring-white/25" style={{ backgroundColor: colors[to] }}>
+                  {to}
+                </span>
+              </span>
+            </span>
+            <button
+              type="button"
+              onClick={() => onChangeInMap(key)}
+              className="min-h-11 shrink-0 rounded-md px-3 text-base font-semibold text-accent hover:bg-panel"
+            >
+              Change<span className="sr-only"> where {name} goes</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
