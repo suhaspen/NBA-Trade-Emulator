@@ -1,4 +1,4 @@
-import type { AnalysisResult, PlayerForecast, SalaryRule } from "./api";
+import type { AnalysisResult, PlayerForecast, RuleCheck, SalaryRule } from "./api";
 import { ChartsBlock } from "./ChartsBlock";
 
 export function ResultsView({
@@ -31,6 +31,8 @@ export function ResultsView({
           Download JSON
         </button>
       </div>
+
+      <TradeVerdict data={data} />
 
       <div className="grid gap-4 md:grid-cols-2">
         <section className="rounded-2xl border border-white/[0.06] bg-surface/80 p-5 shadow-card backdrop-blur-sm">
@@ -203,6 +205,62 @@ export function ResultsView({
         )}
       </section>
     </div>
+  );
+}
+
+const VERDICTS = {
+  allowed: ["Allowed under the rules checked", "text-emerald-300"],
+  conditional: ["Allowed only if the steps below happen", "text-amber-300"],
+  undecided: ["Not decided", "text-amber-300"],
+  not_allowed: ["Not allowed", "text-red-300"],
+} as const;
+
+const CHECK_LABELS: Record<RuleCheck["status"], [string, string]> = {
+  fail: ["Breaks a rule", "text-red-300"],
+  condition: ["Needed", "text-amber-300"],
+  undecided: ["Can't tell", "text-amber-300"],
+  unchecked: ["Not checked", "text-muted"],
+  note: ["Note", "text-muted"],
+};
+
+/** The answer for salary and every other rule together, with what stands in the way. */
+function TradeVerdict({ data }: { data: AnalysisResult }) {
+  const r = data.trade_rules;
+  const [title, color] = VERDICTS[r.status];
+  const salary = data.salary.trade_legal;
+  const checks = [
+    ...r.general.map((c) => ["Both teams", c] as const),
+    ...r.team_a.map((c) => [data.team_a_label, c] as const),
+    ...r.team_b.map((c) => [data.team_b_label, c] as const),
+  ];
+  return (
+    <section className="rounded-2xl border border-white/[0.06] bg-surface/80 p-5 shadow-card backdrop-blur-sm">
+      <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">Can this trade happen?</h3>
+      <p className={`mt-3 text-lg font-semibold ${color}`}>{title}</p>
+      <p className="mt-1 text-sm text-ink2">
+        On {r.trade_date}. Salary:{" "}
+        {salary === null ? "not decided" : salary ? "passes" : "fails"} (details below).
+      </p>
+      <ul className="mt-3 space-y-2 text-sm">
+        {checks.map(([team, c], i) => (
+          <li key={i} className="leading-snug text-ink2">
+            <span className={`font-medium ${CHECK_LABELS[c.status][1]}`}>{CHECK_LABELS[c.status][0]}</span> · {team} ·{" "}
+            <a href={c.source} target="_blank" rel="noreferrer" className="font-medium text-accent hover:underline">
+              {c.rule}
+            </a>
+            <span className="mt-0.5 block text-muted">{c.detail}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-4 text-xs leading-relaxed text-muted">
+        Checked besides salary: no-trade clauses and vetoes, recent signings, roster size, first-round picks in back-to-back
+        drafts and the trade deadline. Player restrictions are mostly from{" "}
+        <a href="https://jjnba.com/" target="_blank" rel="noreferrer" className="text-accent hover:underline">
+          jjnba.com
+        </a>{" "}
+        (CC BY 4.0), collected on 26 December 2026. Later signings and trades are not included.
+      </p>
+    </section>
   );
 }
 

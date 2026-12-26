@@ -71,6 +71,9 @@ export default function App() {
   const [capToolsB, setCapToolsB] = useState<CapTools>(EMPTY_CAP_TOOLS);
   const [minimumA, setMinimumA] = useState<number[]>([]);
   const [minimumB, setMinimumB] = useState<number[]>([]);
+  const [agreedA, setAgreedA] = useState<number[]>([]);
+  const [agreedB, setAgreedB] = useState<number[]>([]);
+  const [tradeDate, setTradeDate] = useState("");
 
   const [selPicksA, setSelPicksA] = useState<string[]>([]);
   const [selPicksB, setSelPicksB] = useState<string[]>([]);
@@ -232,8 +235,8 @@ export default function App() {
       setError("Select two different teams to run a trade.");
       return;
     }
-    const playersA = mergeRosterAndManualLines(rosterSelA, manualA, minimumA);
-    const playersB = mergeRosterAndManualLines(rosterSelB, manualB, minimumB);
+    const playersA = mergeRosterAndManualLines(rosterSelA, manualA, minimumA, agreedA);
+    const playersB = mergeRosterAndManualLines(rosterSelB, manualB, minimumB, agreedB);
     if (playersA.length === 0 && playersB.length === 0) {
       setError("Add at least one player using the roster list and/or manual lines.");
       return;
@@ -253,6 +256,7 @@ export default function App() {
     try {
       const body = {
         league_year: leagueYear,
+        trade_date: tradeDate || null,
         team_a: {
           label: labelA,
           salary_bracket: bracketA,
@@ -383,6 +387,15 @@ export default function App() {
               )}
             </div>
             <label className="flex flex-col gap-1.5 text-sm">
+              <span className="font-medium text-muted">Trade date (blank for today)</span>
+              <input
+                type="date"
+                value={tradeDate}
+                onChange={(e) => setTradeDate(e.target.value)}
+                className="rounded-xl border border-line bg-elevated px-3 py-2.5 font-mono text-sm text-ink shadow-inset outline-none ring-accent/20 transition [color-scheme:dark] focus:border-accent/40 focus:ring-2"
+              />
+            </label>
+            <label className="flex flex-col gap-1.5 text-sm">
               <span className="font-medium text-muted">Season end year (pick TV)</span>
               <input
                 type="number"
@@ -409,6 +422,8 @@ export default function App() {
               onRosterSelectedIds={setRosterSelA}
               minimumIds={minimumA}
               onMinimumIds={setMinimumA}
+              agreedIds={agreedA}
+              onAgreedIds={setAgreedA}
               capTools={capToolsA}
               onCapTools={setCapToolsA}
               exceptionTypes={exceptionTypes}
@@ -434,6 +449,8 @@ export default function App() {
               onRosterSelectedIds={setRosterSelB}
               minimumIds={minimumB}
               onMinimumIds={setMinimumB}
+              agreedIds={agreedB}
+              onAgreedIds={setAgreedB}
               capTools={capToolsB}
               onCapTools={setCapToolsB}
               exceptionTypes={exceptionTypes}
@@ -529,6 +546,8 @@ function SidePanel({
   onRosterSelectedIds,
   minimumIds,
   onMinimumIds,
+  agreedIds,
+  onAgreedIds,
   capTools,
   onCapTools,
   exceptionTypes,
@@ -553,6 +572,8 @@ function SidePanel({
   onRosterSelectedIds: (ids: number[]) => void;
   minimumIds: number[];
   onMinimumIds: (ids: number[]) => void;
+  agreedIds: number[];
+  onAgreedIds: (ids: number[]) => void;
   capTools: CapTools;
   onCapTools: (v: CapTools) => void;
   exceptionTypes: ExceptionType[];
@@ -581,6 +602,8 @@ function SidePanel({
   const maybeMinimum = rosterWithIds.filter(
     (p) => rosterSelectedIds.includes(p.player_id!) && p.salary_mm != null && p.salary_mm < 4,
   );
+
+  const canVeto = rosterWithIds.filter((p) => p.can_veto && rosterSelectedIds.includes(p.player_id!));
 
   return (
     <div className={`relative overflow-hidden rounded-2xl border ${soft} p-6 shadow-card`}>
@@ -645,7 +668,9 @@ function SidePanel({
           >
             {rosterWithIds.map((p) => (
               <option key={p.player_id} value={String(p.player_id)}>
-                {p.player_name} · H {p.trade_value_score}
+                {p.player_name}
+                {p.no_trade_before ? ` · not before ${p.no_trade_before}` : ""}
+                {p.can_veto ? " · can veto" : ""} · H {p.trade_value_score}
                 {p.ml_value_score != null ? ` · ML ${p.ml_value_score}` : ""} · {p.salary_mm != null ? `$${p.salary_mm}M` : p.two_way ? "two-way" : "salary unknown"}
               </option>
             ))}
@@ -675,6 +700,26 @@ function SidePanel({
                   }
                 />
                 {p.player_name} (${p.salary_mm}M)
+              </label>
+            ))}
+          </fieldset>
+        )}
+
+        {canVeto.length > 0 && (
+          <fieldset className="mt-3 text-xs text-ink2">
+            <legend className="text-muted">Can veto a trade. Has the player agreed?</legend>
+            {canVeto.map((p) => (
+              <label key={p.player_id} className="mt-1.5 flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={agreedIds.includes(p.player_id!)}
+                  onChange={(e) =>
+                    onAgreedIds(
+                      e.target.checked ? [...agreedIds, p.player_id!] : agreedIds.filter((id) => id !== p.player_id),
+                    )
+                  }
+                />
+                {p.player_name}
               </label>
             ))}
           </fieldset>

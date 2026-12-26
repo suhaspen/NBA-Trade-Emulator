@@ -70,9 +70,16 @@ owner has to choose or do something first. *Costs money* means only a paid sourc
 | 19 | Pick ownership is a hand-checked snapshot from 21 December 2026 | Wrong after a trade that moves a first-round pick | Recheck `picks.py` after each such trade, or on a schedule around the trade deadline | Needs a decision |
 | 20 | Forecasts start from a part-season | This season so far could mislead | It now counts, where before it was ignored, and few minutes count for less. No dated stats exist to test that directly, so check again when the season ends | Partly fixed |
 | 21 | Forecasts since 2022-23 can only be checked against estimates | The true error is unknown | Same as 1. The 2022-23 file (4) would give one more real season | Costs money |
+| 22 | The list of vetoes and recent signings is a snapshot from 25 December 2026, and sources disagree. jjnba.com lacks four players that Hoops Rumors and ESPN list (Donovan Mitchell, Pelle Larsson, Jaden McDaniels, Daeqwon Plowden) and alone lists Naji Marshall | A signing after that date is missed, or a player is wrongly blocked | Add rows to `data/trade_restrictions.csv` after each signing, extension or trade. The `check` column marks doubts, and the app shows them | Partly fixed |
+| 23 | Roster sizes are a snapshot from 24 and 25 December 2026. Hoops Nightly shows one fewer for Denver, Indiana and Utah than Hoops Rumors and jjnba.com, which the app follows | A roster warning can be wrong by a player | Edit the number in the form, or `standard_players` in `data/team_caps.csv` | Partly fixed |
+| 24 | How forfeited firsts count for the back-to-back rule was not found | Some Bucks and Clippers pick trades are reported as undecided | Ask a cap expert, or update when a report covers it | Accept for now |
+| 25 | Seven players on new rookie extensions count at different salaries for each team ("poison pill"), including Victor Wembanyama and Amen Thompson. ESPN lists all seven, jjnba.com three | The salary check can be wrong for them. The app shows a note | Work out the averaged salary from each extension's terms, or enter it as `match_salary_mm` in the API | Next to try |
+| 26 | Gary Trent Jr. is still a Buck in `players.csv`, but joined Portland on 25 December 2026. Drew Peterson is still a Bull there, but was waived on 24 December | Both appear in the wrong place. The app blocks trading Trent either way, but not Peterson | Fix both rows at the next refresh | Next to fix |
 
 ## Resolved
 
+- **No-trade clauses, recent signings, roster limits and back-to-back firsts were not checked**
+  (26 December 2026): the app now checks them for a chosen trade date. See 22 to 24 for the limits.
 - **Missing salaries** (26 December 2026): of the last 10, three are under contract and now have a salary from
   jjnba.com, rounded to $10,000 (Quenton Jackson, Dylan Cardwell, Blake Wesley). The other seven had been waived or
   their deals had ended, so the app leaves them out. The pool is still a 21 December snapshot: later moves are not in it.
@@ -90,6 +97,10 @@ owner has to choose or do something first. *Costs money* means only a paid sourc
 - **Cap sheet and three salaries:** [jjnba.com](https://jjnba.com/cba/hard-cap/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
   Changes made here: amounts are in $M, exceptions are marked by season, and two amounts were replaced
   (the Dieng exception and Toronto's mid-level). It says its figures are compiled by hand from public reporting.
+- **Trade restrictions:** mostly [jjnba.com](https://jjnba.com/cba/trade-restrictions/), CC BY 4.0, with
+  dates rewritten and rows added from ESPN and Hoops Rumors. Roster sizes are from
+  [Hoops Rumors](https://www.hoopsrumors.com/2026/07/2026-27-nba-roster-counts.html), with Portland,
+  Milwaukee, Denver, Indiana, Utah and Chicago checked against jjnba.com.
 - **RAPTOR:** FiveThirtyEight, [nba-raptor](https://github.com/fivethirtyeight/data/tree/master/nba-raptor),
   licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changes made here: seasons
   are combined across teams and playoffs, columns are dropped and values are rounded.

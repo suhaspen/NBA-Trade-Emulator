@@ -7,12 +7,13 @@ export type CapTools = {
   apronRoom: string;
   hardCap: "" | "first" | "second";
   capRoom: string;
+  rosterSize: string;
   exceptions: ExceptionRow[];
   /** Where the values came from; absent when the cap sheet does not cover the team. */
   sheet?: Pick<TeamCap, "as_of" | "doubts" | "credit">;
 };
 
-export const EMPTY_CAP_TOOLS: CapTools = { apronRoom: "", hardCap: "", capRoom: "", exceptions: [] };
+export const EMPTY_CAP_TOOLS: CapTools = { apronRoom: "", hardCap: "", capRoom: "", rosterSize: "", exceptions: [] };
 
 const MAX_EXCEPTIONS = 8;
 
@@ -23,6 +24,7 @@ export function fromSheet(row: TeamCap): CapTools {
     apronRoom: text(row.first_apron_room_mm),
     hardCap: row.hard_cap ?? "",
     capRoom: text(row.cap_room_mm),
+    rosterSize: text(row.standard_players),
     exceptions: (row.exceptions ?? []).slice(0, MAX_EXCEPTIONS).map((e) => ({ ...e, amount: String(e.amount_mm) })),
     sheet: { as_of: row.as_of, doubts: row.doubts, credit: row.credit },
   };
@@ -37,7 +39,10 @@ function parseAmount(text: string, what: string, allowNegative = false): number 
 /** Request fields for one side. Throws a readable error for an amount that is not a number. */
 export function capToolsBody(v: CapTools, types: ExceptionType[]) {
   if (v.hardCap && !v.apronRoom.trim()) throw new Error("Enter the apron room so the hard cap can be checked.");
+  const size = v.rosterSize.trim();
+  if (size && !(/^\d+$/.test(size) && Number(size) <= 21)) throw new Error("Roster size: enter a whole number up to 21.");
   return {
+    standard_players: size ? Number(size) : null,
     first_apron_room_mm: v.apronRoom.trim() ? parseAmount(v.apronRoom, "Apron room", true) : null,
     hard_cap: v.hardCap || null,
     cap_room_mm: v.capRoom.trim() ? parseAmount(v.capRoom, "Cap room") : null,
@@ -73,7 +78,7 @@ export function CapToolsInput({
 
   return (
     <fieldset className="mt-5">
-      <legend className="text-sm font-medium text-ink2">Cap room and exceptions {team} can use</legend>
+      <legend className="text-sm font-medium text-ink2">Cap room, exceptions and roster size for {team}</legend>
       {value.sheet && (
         <p className="mt-1.5 text-xs leading-relaxed text-muted">
           Filled in from public estimates by{" "}
@@ -117,6 +122,16 @@ export function CapToolsInput({
           value={value.capRoom}
           onChange={(e) => onChange({ ...value, capRoom: e.target.value })}
           placeholder="none"
+          className={`${field} w-24 font-mono`}
+        />
+      </label>
+      <label className="mt-2 flex items-center gap-3 text-sm text-ink2">
+        Players on standard contracts (limit 15)
+        <input
+          inputMode="numeric"
+          value={value.rosterSize}
+          onChange={(e) => onChange({ ...value, rosterSize: e.target.value })}
+          placeholder="unknown"
           className={`${field} w-24 font-mono`}
         />
       </label>
