@@ -48,6 +48,8 @@ export type TeamCap = {
     amount_mm: number;
     prior_season: boolean;
     note: string;
+    /** The player whose trade made it; trade exceptions only */
+    player?: string;
     /** Stays the same as the amount changes. Send it to /api/analyze to see which exception a rule used. */
     id?: string;
     /** Last day to use it (YYYY-MM-DD); null when not known */
@@ -77,6 +79,16 @@ export type SalaryRule = {
   limit_mm: number | null;
   /** The exception this rests on; null when it used none, or one sent without an id */
   exception_id?: string | null;
+};
+
+/** Where one exception stands in a trade, in the order they were sent. */
+export type ExceptionState = {
+  id: string | null;
+  kind: string;
+  /** null when a missing salary leaves it undecided */
+  state: "used" | "available" | "blocked" | null;
+  /** Why it is blocked or undecided; null otherwise */
+  reason: string | null;
 };
 
 type PickFacts = {
@@ -198,6 +210,8 @@ type ApronFields = {
 } & {
   /** True when the team was placed below the first apron only because no apron room was sent */
   [K in `${TeamKey}_tier_assumed`]?: boolean;
+} & {
+  [K in `${TeamKey}_exceptions`]?: ExceptionState[];
 };
 
 export type BalanceSuggestion = {
