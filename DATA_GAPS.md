@@ -85,6 +85,8 @@ owner has to choose or do something first. *Costs money* means only a paid sourc
 | 38 | Whether draft rights from more than three drafts ago count in a trade depends on the league's view of the player | Trades that rest on them are shown as undecided | None: no public list exists | Accept |
 | 39 | Cash and draft rights have no trade value in the app | A recent pick playing abroad is worth something, so a team sending one looks slightly better off than it is | Value recent rights from their draft slot, tested on real trades | Open |
 | 40 | Contract length (`contract_years_remaining`) differs from jjnba.com for 19 players, mostly by one season for team options. Trevon Brazile (1 against 4) and Karl-Anthony Towns (2 against 5) differ most | Trade value ignores it, but it decides whether a minimum deal counts as a one-year one | `python -m data_update` sets it only when a salary changes. Check the 19 against a second source, then let the command update it | Partly fixed |
+| 41 | The cap sheet has no expiry date for mid-level, bi-annual and room exceptions | The API returns `expires: null` for them, so an exception list cannot say when they run out. Trade exceptions have their dates | Find a source that states the dates for the season, then add a column to `data/team_caps.csv` | Open |
+| 42 | The exact protections and swap terms on first-round picks are not recorded. 29 may not convey, 42 depend on a swap, and 4 could come from any of several teams | The API lists every possible team in `original_teams` and gives the pick's status with a general reason, not the exact terms | Itemise the terms in `picks.py` from RealGM | Open |
 
 ## Resolved
 

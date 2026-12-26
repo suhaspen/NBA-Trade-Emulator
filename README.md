@@ -81,6 +81,26 @@ scripts/experimental/        Archived notebook exports; nothing imports them
 5. ML trade value, when `data/ml_player_scores.csv` exists: sum of per-player
    `ml_value_score`; picks still use the catalog. The API returns both verdicts.
 
+### Fields for building an interface
+
+All of these are additions. A value that is not known is `null`, never 0 or a guess.
+
+| Route | Fields | Unknown when |
+|---|---|---|
+| `/api/players` | `age`, `contract_years_remaining` (this season included) | Not on file. Contract length is also unknown when the salary is |
+| `/api/team-cap` | `first_apron_mm`, `second_apron_mm` | The season's aprons are not in `cba_rules.py` |
+| `/api/team-cap` | `id` and `expires` on each exception | `expires`: always for mid-level, bi-annual and room exceptions, whose dates are not in the data |
+| `/api/analyze` | `team_a_apron_before_mm`, `team_a_apron_after_mm` in `salary` | No `first_apron_room_mm` was sent, or no published apron. After: also when a salary is unknown |
+| `/api/analyze` | `team_a_tier_assumed`: true if the tier was `auto` with no apron room to work from | |
+| `/api/analyze` | `exception_id` on each salary rule | It used no exception, or the exception was sent without its `id` |
+| `/api/picks` | `year`, `round`, `original_teams`, `holder`, `status`, `status_reason` | Generic picks have no holder or original team; swaps have no round |
+
+- The apron figures come from the calculation that sets the tier, so they leave out trade bonuses.
+- To see which exception a rule used, send each exception to `/api/analyze` with the `id` from `/api/team-cap`. The form does not send it yet.
+- A pick's `status` is `clear`, `swap`, `uncertain`, `frozen` or `generic`. Frozen picks are listed apart, under `frozen`,
+  because the API refuses a trade that includes one.
+- A balancing tip that names exact picks has an `action`: `{"kind": "add_picks", "from": "DET", "to": "OKC", "pick_ids": [...]}`.
+
 ### Trades with three or more teams
 
 Use "Add another team" in the app and choose where each player and pick goes. In the API, teams three

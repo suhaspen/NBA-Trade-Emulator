@@ -15,11 +15,13 @@ from __future__ import annotations
 
 import csv
 import os
+import re
+import unicodedata
 from datetime import date
 from pathlib import Path
 from typing import Any
 
-from cba_rules import first_apron_mm
+from cba_rules import APRONS_MM, first_apron_mm
 from picks import normalize_team
 
 # The tests point this at a fixed copy, so that updating the data cannot break them.
@@ -36,6 +38,12 @@ def _rows(path: Path) -> list[dict[str, str]]:
 
 def _number(text: str) -> float | None:
     return float(text) if text.strip() else None
+
+
+def _slug(name: str) -> str:
+    """"Vít Krejčí" -> "vit_krejci"."""
+    text = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode("ascii")
+    return re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_")
 
 
 def team_cap_inputs(
@@ -57,11 +65,14 @@ def team_cap_inputs(
             continue
         exceptions.append(
             {
+                # Built from what does not change as the exception is used up.
+                "id": f"{code}_trade_exception_{_slug(e['player'])}",
                 "kind": "trade_exception",
                 "amount_mm": round(float(e["amount_mm"]), 3),
                 # They last one year, so this one was made before the league year began on 1 July.
                 "prior_season": expires < date(league_year, 7, 1),
                 "note": f"{e['player']}, to {expires.isoformat()}",
+                "expires": expires.isoformat(),
             }
         )
         dates.append(e["as_of"])
@@ -73,9 +84,22 @@ def team_cap_inputs(
         ("room_exception", "room_exception_mm"),
     ):
         if amount := _number(row[column]):
-            exceptions.append({"kind": kind, "amount_mm": amount, "prior_season": False, "note": ""})
+            exceptions.append(
+                {
+                    "id": f"{code}_{kind}_{league_year}",
+                    "kind": kind,
+                    "amount_mm": amount,
+                    "prior_season": False,
+                    "note": "",
+                    "expires": None,  # not in the data
+                }
+            )
+    # None for a season without published aprons.
+    first, second = APRONS_MM.get(league_year, (None, None))
     return {
         "team": code,
+        "first_apron_mm": first,
+        "second_apron_mm": second,
         "first_apron_room_mm": round(first_apron_mm(league_year) - float(row["apron_salary_mm"]), 3),
         "hard_cap": row["hard_cap"] or None,
         "cap_room_mm": _number(row["cap_room_mm"]),

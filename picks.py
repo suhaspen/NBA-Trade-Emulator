@@ -177,6 +177,16 @@ _CONDITION_TEXT = {
 }
 
 
+# What the API calls each status, and why a pick has it.
+STATUS_INFO = {
+    CLEAR: ("clear", "Held outright: no protection, swap or freeze was found."),
+    SWAP: ("swap", "The team will have a first that year, but a swap decides which one."),
+    UNSURE: ("uncertain", "Protections or conflicting reports: the team may end up with no first."),
+    FROZEN: ("frozen", "Held, but the league does not allow it to be traded."),
+}
+_GENERIC_INFO = ("generic", "A generic pick: this app does not track who owns it.")
+
+
 OUTLOOK_CSV = Path(__file__).resolve().parent / "data" / "pick_outlook.csv"
 
 
@@ -220,6 +230,7 @@ def _build_team_picks() -> dict[str, dict]:
                 1,
             ),
             "holder": holder,
+            "original_teams": original.split("/"),
             "status": status,
         }
     return out
@@ -242,7 +253,21 @@ def _first_open_draft(league_year: int, today: date | None) -> int:
 
 def _as_option(pick_id: str, league_year: int, today: date | None) -> dict:
     r = resolve_pick(pick_id, league_year=league_year, today=today)
-    return {k: r[k] for k in ("id", "label", "trade_value")}
+    return {**{k: r[k] for k in ("id", "label", "trade_value")}, **_pick_facts(pick_id)}
+
+
+def _pick_facts(pick_id: str) -> dict:
+    """Which pick it is and who holds it. ``original_teams`` has several where the source names several."""
+    p = _any_pick(pick_id)
+    status, reason = STATUS_INFO.get(p.get("status"), _GENERIC_INFO)
+    return {
+        "year": p["draft_year"],
+        "round": p["round"],  # None for a swap
+        "original_teams": p.get("original_teams", []),
+        "holder": p.get("holder"),
+        "status": status,
+        "status_reason": reason,
+    }
 
 
 def list_pick_options(
@@ -263,6 +288,16 @@ def list_pick_options(
     ids += [k for k, v in PICK_CATALOG.items() if not (code and v["round"] == 1)]
     every = {**PICK_CATALOG, **TEAM_PICKS}
     return [_as_option(k, league_year, today) for k in ids if every[k]["draft_year"] >= start]
+
+
+def list_frozen_picks(league_year: int, team: str | None, *, today: date | None = None) -> list[dict]:
+    """Firsts the team holds but may not trade. Kept out of ``list_pick_options``, which holds only tradable picks."""
+    code, start = normalize_team(team), _first_open_draft(league_year, today)
+    return [
+        {"id": k, "label": p["label"], **_pick_facts(k)}
+        for k, p in TEAM_PICKS.items()
+        if p["holder"] == code and p["status"] == FROZEN and p["draft_year"] >= start
+    ]
 
 
 def resolve_pick(pick_id: str, *, league_year: int = 2025, today: date | None = None) -> dict:
