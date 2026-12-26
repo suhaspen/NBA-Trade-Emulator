@@ -50,59 +50,59 @@
   "forecast_test": [
     {
       "horizon_seasons": 1,
-      "n_test": 1431,
+      "n_test": 1427,
       "from_real_ratings": {
         "mae": 1.5458,
         "bias": -0.1023,
         "r2": 0.5368
       },
       "from_estimated_ratings": {
-        "mae": 1.7571,
-        "bias": -0.2456,
-        "r2": 0.4203
+        "mae": 1.7563,
+        "bias": -0.2412,
+        "r2": 0.4218
       },
       "three_season_average_of_estimates": {
-        "mae": 1.8014,
-        "bias": -0.2582,
-        "r2": 0.3825
+        "mae": 1.7992,
+        "bias": -0.2591,
+        "r2": 0.3843
       }
     },
     {
       "horizon_seasons": 2,
-      "n_test": 1219,
+      "n_test": 1215,
       "from_real_ratings": {
         "mae": 1.6444,
         "bias": -0.1138,
         "r2": 0.4761
       },
       "from_estimated_ratings": {
-        "mae": 1.7932,
-        "bias": -0.2669,
-        "r2": 0.3779
+        "mae": 1.7917,
+        "bias": -0.2646,
+        "r2": 0.3793
       },
       "three_season_average_of_estimates": {
-        "mae": 1.8984,
+        "mae": 1.8975,
         "bias": -0.2645,
-        "r2": 0.3034
+        "r2": 0.3052
       }
     },
     {
       "horizon_seasons": 3,
-      "n_test": 1053,
+      "n_test": 1050,
       "from_real_ratings": {
         "mae": 1.708,
         "bias": -0.1631,
         "r2": 0.4545
       },
       "from_estimated_ratings": {
-        "mae": 1.8687,
-        "bias": -0.3264,
-        "r2": 0.3521
+        "mae": 1.8683,
+        "bias": -0.3261,
+        "r2": 0.3547
       },
       "three_season_average_of_estimates": {
-        "mae": 2.0149,
-        "bias": -0.3132,
-        "r2": 0.2375
+        "mae": 2.0131,
+        "bias": -0.3142,
+        "r2": 0.2406
       }
     }
   ]

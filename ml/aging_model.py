@@ -13,8 +13,8 @@ over few minutes is mostly noise. The model is compared with two baselines: "sam
 season", and a straight-line fit on the weighted average of the last three seasons, tuned
 the same way as the model so that it is a fair opponent.
 
-Nothing in the web app reads the output. RAPTOR ends in 2021-22 and the app rates players
-on PIE, so these forecasts cannot be applied to today's players as they are.
+Nothing in the web app reads the output. RAPTOR ends in 2021-22, so forecasts for today's
+players start from estimated ratings: see ml/pie_bridge.py and ml/forecast_current.py.
 
 Run from the repo root (after python -m history.sources):
   python -m ml.aging_model

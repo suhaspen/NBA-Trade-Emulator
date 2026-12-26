@@ -40,7 +40,7 @@
     "TwoWay": "0"
   };
   const out = {};
-  for (let end = 1997; end <= 2022; end++) {
+  for (let end = 1997; end <= 2026; end++) {
     const Season = `${end - 1}-${String(end % 100).padStart(2, "0")}`;
     const query = new URLSearchParams({ ...base, Season });
     const reply = await fetch(`https://stats.nba.com/stats/leaguedashplayerstats?${query}`);

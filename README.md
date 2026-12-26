@@ -26,6 +26,8 @@ salary_data.py               Basketball-Reference contract parsing used by the a
 history/                     Free player history (RAPTOR, Wikidata) and data checks
 DATA_GAPS.md                 Known holes and inaccuracies in the data
 ml/aging_model.py            Offline experiment: forecast ratings 1 to 3 seasons ahead
+ml/pie_bridge.py             Offline experiment: estimate RAPTOR from the app's stats
+ml/forecast_current.py       Offline experiment: forecasts for current players
 ml/train_predict_pie.py      Offline training; writes scores CSV, metrics JSON, joblib
 tests/                       163 pytest cases across 13 files
 frontend/                    React + Vite UI (built to frontend/dist)
@@ -300,9 +302,28 @@ Feeding estimates instead of real ratings into the aging model costs accuracy:
 The estimates lean on on-court ratings, so they favour players on strong teams. The app does
 not use them. Known problems are in [DATA_GAPS.md](DATA_GAPS.md).
 
+### Forecasts for current players
+
+`ml/forecast_current.py` estimates every season to 2025-26, then forecasts 2026-27 to 2028-29
+for the 344 current players with 500+ minutes last season. The results are in
+`data/history/current_forecasts.csv`. This season's stats are not an input, so they can check
+the forecast. Average error against **estimated** ratings, in seasons the model never saw:
+
+| Season | Players | Same as last season | **Model** |
+|---|---|---|---|
+| 2022-23 | 288 | 1.25 | **1.10** |
+| 2023-24 | 293 | 1.30 | **1.19** |
+| 2024-25 | 288 | 1.31 | **1.14** |
+| 2025-26 | 289 | 1.51 | **1.32** |
+| 2026-27, to 21 December | 177 | 1.57 | **1.54** |
+
+These look better than the 1.76 above because estimates are easier to predict than real RAPTOR.
+Expect a true error of about 1.8 points or more.
+
 ```bash
 python -m history.nba_pie     # from a home computer; NBA.com ignores cloud servers
 python -m ml.pie_bridge       # writes artifacts/pie_bridge_metrics.json
+python -m ml.forecast_current # writes data/history/current_forecasts.csv
 ```
 
 NBA.com limits its stats to news or private, non-commercial use, so the downloads go to

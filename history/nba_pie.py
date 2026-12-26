@@ -7,7 +7,7 @@ Do not commit or publish them.
 
 NBA.com does not answer from cloud servers, so run this on a home computer:
 
-  python -m history.nba_pie                       # 1996-97 to 2021-22, one request each
+  python -m history.nba_pie                       # 1996-97 to 2025-26, one request each
   python -m history.nba_pie --seasons 2022        # one season, by the year it ends in
   python -m history.nba_pie --import-json pie_seasons.json
 
@@ -30,7 +30,7 @@ from history.sources import IDS_CSV, RAPTOR_CSV, ROOT
 
 NBA_DIR = ROOT / "data" / "nba_com"
 URL = "https://stats.nba.com/stats/leaguedashplayerstats"
-FIRST_SEASON, LAST_SEASON = 1997, 2022  # PIE starts in 1996-97, RAPTOR ends in 2021-22
+FIRST_SEASON, LAST_SEASON = 1997, 2026  # PIE starts in 1996-97; raise LAST_SEASON each summer
 PAUSE_SECONDS = 3.0
 HEADERS = {
     "User-Agent": "Mozilla/5.0",
