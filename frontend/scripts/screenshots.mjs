@@ -17,6 +17,7 @@ const picks = (page) => page.getByRole("region", { name: "Draft picks" });
 const draft = (page, year) => picks(page).getByRole("region", { name: String(year), exact: true });
 const sendPick = (page, label) =>
   picks(page).getByRole("button", { name: new RegExp(`^Send( to [A-Z]+)? ?: ${label}$`) }).click();
+const dealMap = (page) => page.getByRole("region", { name: "Deal map" });
 const bar = (page) => page.getByRole("region", { name: "The deal" });
 // A fixed day, so that the trade deadline and signing dates never change the answer.
 const TRADE_DATE = "2026-12-26";
@@ -243,6 +244,43 @@ const STATES = {
     return ladder(page);
   },
   three: (page) => tradeAround(page, 3),
+  async map(page) {
+    await mixedTrade(page);
+    return dealMap(page);
+  },
+  /** An item sent to the third team from the list, and on a wide screen back again from the map. */
+  async mapChosen(page) {
+    const { teams, name } = await mixedTrade(page);
+    await showTeam(page, teams[0]);
+    const gets = (team) => dealMap(page).getByRole("region", { name: `${team} gets` });
+    await gets(teams[1]).getByRole("button", { name }).click();
+    await gets(teams[1]).getByRole("button", { name: `Send to ${teams[2]}` }).click();
+    await gets(teams[2]).getByRole("button", { name }).waitFor();
+    await expectText(row(page, teams[0], name), `Going to ${teams[2]}`);
+    if (page.viewportSize().width >= 1024) {
+      await dealMap(page).locator(`[data-node="${teams[1]}"]`).click();
+      await gets(teams[1]).getByRole("button", { name }).waitFor();
+      await expectText(row(page, teams[0], name), `Going to ${teams[1]}`);
+    }
+    await verdict(page, "");
+    return dealMap(page);
+  },
+  /** A typed name has no "Send" button, so its form leads to the map. */
+  async mapChange(page) {
+    await tradeAround(page, 3);
+    await showTeam(page, "OKC");
+    await page.getByText("Can't find a player?").first().click();
+    await page.getByLabel(/^Type the players OKC sends/).fill("Kenrich Williams");
+    const change = page.getByRole("button", { name: "Change where Kenrich Williams goes" });
+    await change.click();
+    const item = dealMap(page).getByRole("button", { name: /Kenrich Williams/ });
+    if (!(await item.evaluate((el) => el === document.activeElement))) throw new Error("Focus did not go to the map.");
+    return item;
+  },
+  async mapEight(page) {
+    await tradeAround(page, 8);
+    return dealMap(page);
+  },
   eight: (page) => tradeAround(page, 8),
 };
 
@@ -392,6 +430,26 @@ async function tradeAround(page, count) {
   await toTop(page);
   const gets = await bar(page).innerText();
   if (/Nothing yet/.test(gets) || /gets\s+0\b/.test(gets)) throw new Error("A team in the bar gets nothing.");
+}
+
+/** Three teams, in which the first two swap picks as well, and the second gets cash from both others. */
+async function mixedTrade(page) {
+  await tradeAround(page, 3);
+  const teams = await page.getByRole("group", { name: "Team to edit", includeHidden: true }).locator("button").allInnerTexts();
+  await showTeam(page, teams[0]);
+  const name = (await rows(page, teams[0]).filter({ hasText: "Going to" }).locator("button").first().textContent()).split(": ")[1];
+  await page.getByLabel(`Cash from ${teams[0]} to ${teams[1]} ($M)`).fill("1.1");
+  await showTeam(page, teams[2]);
+  await page.getByLabel(`Cash from ${teams[2]} to ${teams[1]} ($M)`).fill("2");
+  const send = picks(page).getByRole("button", { name: /^Send ?: (OKC|DEN) \d{4} 1st$/ });
+  const labels = await send.evaluateAll((all) => all.map((b) => b.textContent.split(": ")[1]));
+  for (const [team, to] of [[teams[0], teams[1]], [teams[1], teams[0]]]) {
+    const label = labels.find((l) => l.startsWith(team));
+    await picks(page).getByRole("button", { name: new RegExp(`^Send ?: ${label}$`) }).click();
+    await page.getByRole("menu").getByRole("menuitem", { name: new RegExp(`^${to}`) }).click();
+  }
+  await verdict(page, "");
+  return { teams, name };
 }
 
 /** The bar's verdict, once it starts with this text and answers the trade in the form. */

@@ -11,7 +11,9 @@ import {
 import { apronScale } from "./apron";
 import { apronRoomId } from "./capTools";
 import { sentCash, type DealAsset } from "./dealAssets";
+import { assetId } from "./mapAssets";
 import { DealBar, type DealTeam } from "./DealBar";
+import { DealMap, mapItemId } from "./DealMap";
 import { EMPTY_FACE, nextFace, readForm, type Progress } from "./dealState";
 import type { WalletCheck } from "./ExceptionWallet";
 import type { PickSheet } from "./pickTimeline";
@@ -60,6 +62,9 @@ export default function App({ shared, linkError }: { shared: SharedTrade | null;
   const nextId = useRef(drafts.length);
   /** What each team sends, named, by draft id. The team forms know the names. */
   const [sent, setSent] = useState<Record<number, DealAsset[]>>({});
+  /** The asset highlighted in the deal map. */
+  const [mapped, setMapped] = useState<string | null>(null);
+  const mapHeading = useRef<HTMLHeadingElement>(null);
   /** The team whose form shows on a small screen. */
   const [shownId, setShownId] = useState(0);
   const [exceptionTypes, setExceptionTypes] = useState<ExceptionType[]>([]);
@@ -213,6 +218,17 @@ export default function App({ shared, linkError }: { shared: SharedTrade | null;
     reasons.current?.focus({ preventScroll: true });
   };
 
+  const showMap = () => {
+    mapHeading.current?.scrollIntoView();
+    mapHeading.current?.focus({ preventScroll: true });
+  };
+
+  /** Selects one of a team's assets in the deal map and moves focus to it. */
+  const changeInMap = (id: string) => {
+    flushSync(() => setMapped(id));
+    document.getElementById(mapItemId(id))?.focus();
+  };
+
   /** The field is behind "Edit figures", and a small screen may hide the whole form. */
   const enterRoom = (draft: TeamDraft) => {
     flushSync(() => setShownId(draft.id));
@@ -267,6 +283,15 @@ export default function App({ shared, linkError }: { shared: SharedTrade | null;
                 Add another team
               </button>
             )}
+            {drafts.length > 2 && (
+              <button
+                type="button"
+                onClick={showMap}
+                className="min-h-11 px-2 text-base font-semibold text-accent underline underline-offset-4"
+              >
+                See the deal map
+              </button>
+            )}
           </div>
           {dataNote && (
             <p className="mt-2 text-sm text-wait" role="status">
@@ -285,6 +310,7 @@ export default function App({ shared, linkError }: { shared: SharedTrade | null;
                 picks={picksOf(pickSheets[d.label])}
                 onChange={(c) => change(d.id, c)}
                 onAssets={(assets) => setSent((all) => ({ ...all, [d.id]: assets }))}
+                onChangeInMap={(key) => changeInMap(assetId(d.id, key))}
                 onTeam={(code) => {
                   if (code !== d.label) change(d.id, { ...emptyTeam(d.id, code), bracket: d.bracket });
                 }}
@@ -312,6 +338,18 @@ export default function App({ shared, linkError }: { shared: SharedTrade | null;
           change={change}
           onReload={reloadPicks}
         />
+
+        {drafts.length > 2 && (
+          <DealMap
+            drafts={drafts}
+            sent={sent}
+            colors={colors}
+            selected={mapped}
+            onSelect={setMapped}
+            change={change}
+            heading={mapHeading}
+          />
+        )}
 
         {done && (
           <div className="mt-12">

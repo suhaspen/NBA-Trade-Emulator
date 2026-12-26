@@ -17,6 +17,7 @@ export function TeamPanel({
   onRemove,
   picks,
   onAssets,
+  onChangeInMap,
   shown,
   teamOptions,
   teamsLoading,
@@ -35,6 +36,8 @@ export function TeamPanel({
   picks: PickOption[];
   /** Told what the team sends, by name, whenever that changes. */
   onAssets: (assets: DealAsset[]) => void;
+  /** Shows one of its assets in the deal map, by key. */
+  onChangeInMap: (key: string) => void;
   /** On a small screen only one team shows at a time. */
   shown: boolean;
   teamOptions: string[];
@@ -117,7 +120,12 @@ export function TeamPanel({
 
         <TeamRights value={value} onChange={onChange} rights={rights} />
         <TeamCash value={value} onChange={onChange} others={others} limits={cashLimits} />
-        <TeamDestinations value={value} onChange={onChange} others={others} assets={assets.filter((a) => !elsewhere.has(a.key))} />
+        <TeamDestinations
+          others={others}
+          assets={assets.filter((a) => !elsewhere.has(a.key))}
+          colors={colors}
+          onChangeInMap={onChangeInMap}
+        />
       </div>
     </div>
   );
