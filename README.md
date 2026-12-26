@@ -92,13 +92,20 @@ All of these are additions. A value that is not known is `null`, never 0 or a gu
 | `/api/team-cap` | `id` and `expires` on each exception | `expires`: always for mid-level, bi-annual and room exceptions, whose dates are not in the data |
 | `/api/analyze` | `team_a_apron_before_mm`, `team_a_apron_after_mm` in `salary` | No `first_apron_room_mm` was sent, or no published apron. After: also when a salary is unknown |
 | `/api/analyze` | `team_a_tier_assumed`: true if the tier was `auto` with no apron room to work from | |
+| `/api/analyze` | `team_a_tier_chosen`: true if the tier sent was not `auto`, or was left out | |
+| `/api/analyze` | `first_apron_mm`, `second_apron_mm` in `salary` | The season's aprons are not in `cba_rules.py` |
+| `/api/analyze` | `team_a_hard_cap_before`: `first` or `second`, as sent | No hard cap was sent |
+| `/api/analyze` | `team_a_hard_cap_after`: the strictest one if the trade happens, from the one sent, the salary rules used and sending cash | None is known. With an unknown salary, the salary rules are left out |
+| `/api/team-cap` | `player` on each trade exception: whose trade made it | Absent for other kinds |
+| `/api/analyze` | `team_a_exceptions` in `salary`: the `state` of each exception sent (`used`, `available` or `blocked`) and the `reason` it is blocked | `state`: a salary is unknown |
 | `/api/analyze` | `exception_id` on each salary rule | It used no exception, or the exception was sent without its `id` |
 | `/api/analyze` | `stepien` in `trade_rules`, by team: the `years`, `status` and `detail` of each pair of drafts its picks may leave without a first; `[]` if none | `null`: the team sends no picks, so the rule was not run |
 | `/api/picks` | `drafts`: the drafts whose firsts are tracked for the team; `as_of`: the day ownership was checked | `drafts` is empty: ownership is not on file, which does not mean the team has no first |
 | `/api/picks` | `year`, `round`, `original_teams`, `holder`, `status`, `status_reason` | Generic picks have no holder or original team; swaps have no round |
 
 - The apron figures come from the calculation that sets the tier, so they leave out trade bonuses.
-- To see which exception a rule used, send each exception to `/api/analyze` with the `id` from `/api/team-cap`. The form does not send it yet.
+- To see which exception a rule used, send each exception to `/api/analyze` with the `id` from `/api/team-cap`.
+- Send its `expires` too: an exception that expires before the trade date is not used. Without it, the exception never expires.
 - A pick's `status` is `clear`, `swap`, `uncertain`, `frozen` or `generic`. Frozen picks are listed apart, under `frozen`,
   because the API refuses a trade that includes one.
 - A balancing tip that names exact picks has an `action`: `{"kind": "add_picks", "from": "DET", "to": "OKC", "pick_ids": [...]}`.
@@ -306,6 +313,18 @@ estimates by [jjnba.com](https://jjnba.com/), licensed
 elsewhere, as their `source` or `check` column says, and amounts were converted to $M.
 [One command](#updating-the-data) updates them. Expired exceptions drop out by themselves, and
 `check` marks rows where sources disagree.
+
+**Apron ladder.** The Salary section draws every team on one scale against both aprons: hollow before the trade,
+filled after it, with a hard cap as a solid bar. Each zone says what it means for a trade, and a sentence under each
+team gives the same facts as text. The deal bar has a small version. All positions come from the `salary` fields of
+`/api/analyze`. A team with an unknown salary has no marker after the trade, and an assumed tier or one set in the form
+is hatched. There are no salary cap or tax lines, because the data has no totals for them.
+
+**Exception wallet.** Each team lists its exceptions with the amount left, where each came from, when it expires and
+what the last check said about it: used here, available, or blocked with the reason. An exception that expires before the
+trade date is blocked. Nothing is said about a trade that has not been checked. "Edit figures" holds the amounts, apron room,
+hard cap, cap room and roster size. An edited figure is marked, shows what the cap sheet says, and can be reset alone or
+with the rest.
 
 **Roster board.** Each team lists its players with age, salary, years left and trade value, plus tags for anything that
 can hold up a trade: a veto, a recent signing or a salary that is not on file. Search ignores accents, and the list

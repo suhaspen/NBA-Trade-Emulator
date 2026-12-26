@@ -8,10 +8,12 @@ import {
   type AnalysisResult,
   type ExceptionType,
 } from "./api";
-import { apronRoomId } from "./CapToolsInput";
+import { apronScale } from "./apron";
+import { apronRoomId } from "./capTools";
 import { sentCash, type DealAsset } from "./dealAssets";
 import { DealBar, type DealTeam } from "./DealBar";
 import { EMPTY_FACE, nextFace, readForm, type Progress } from "./dealState";
+import type { WalletCheck } from "./ExceptionWallet";
 import type { PickSheet } from "./pickTimeline";
 import { PickTimeline } from "./PickTimeline";
 import { headline, teamResults } from "./results";
@@ -159,6 +161,7 @@ export default function App({ shared, linkError }: { shared: SharedTrade | null;
   }, [isEmpty, settled, done, isLinked]);
 
   const results = done && teamResults(done.result);
+  const aprons = done && apronScale(done.result.salary, results!.map((t) => t.apron));
   const assumed = done ? assumedTeams(done.request) : [];
   const verdict = done && {
     status: done.result.trade_rules.status,
@@ -187,20 +190,35 @@ export default function App({ shared, linkError }: { shared: SharedTrade | null;
               out: result.sendsMm,
               outUnknown: result.sendsUnknown.length > 0,
               muted: !settled,
+              apron: aprons ? { ...result.apron, scale: aprons } : undefined,
             }
           : undefined,
     };
   });
+
+  /** What the check says about a team's exceptions. Nothing unless it answers this trade, or the one just before it. */
+  const walletCheck = (team: string): WalletCheck | undefined => {
+    const result = results?.find((t) => t.label === team);
+    if (!done || !result || !(settled || progress.kind === "checking")) return;
+    return {
+      states: done.result.salary[`${result.key}_exceptions`] ?? [],
+      rules: result.rules,
+      assumed: assumed.includes(team),
+      muted: !settled,
+    };
+  };
 
   const showReasons = () => {
     reasons.current?.scrollIntoView();
     reasons.current?.focus({ preventScroll: true });
   };
 
-  /** The field may be in a team's form that a small screen hides. */
+  /** The field is behind "Edit figures", and a small screen may hide the whole form. */
   const enterRoom = (draft: TeamDraft) => {
     flushSync(() => setShownId(draft.id));
-    document.getElementById(apronRoomId(draft.label))?.focus();
+    const field = document.getElementById(apronRoomId(draft.label));
+    field?.closest("details")?.setAttribute("open", "");
+    field?.focus();
   };
 
   return (
@@ -277,6 +295,7 @@ export default function App({ shared, linkError }: { shared: SharedTrade | null;
                 brackets={brackets}
                 exceptionTypes={exceptionTypes}
                 leagueYear={leagueYear}
+                walletCheck={walletCheck(d.label)}
               />
             ))}
           </div>

@@ -32,6 +32,10 @@ const CONDITIONAL = { OKC: "Kenrich Williams", DEN: "Kris Dunn" };
 const DEN_2031 = "DEN 2031 1st";
 const VETO = CONDITIONAL.OKC;
 
+/** Fits Isaiah Joe's exception, and OKC is over the first apron, so it can't use the one made in an earlier season. */
+const INTO_EXCEPTION = { DEN: "Kris Dunn" };
+const wallet = (page, team) => page.getByRole("region", { name: `${team} exceptions` });
+
 /** Each state puts the page in place and returns what to bring into view, if the app has not done so. */
 const STATES = {
   async empty(page) {
@@ -147,6 +151,29 @@ const STATES = {
     await box.waitFor();
     return box;
   },
+  async wallet(page) {
+    await trade(page, INTO_EXCEPTION);
+    await verdict(page, "");
+    await showTeam(page, "OKC");
+    const okc = wallet(page, "OKC");
+    await expectText(okc, "Used here");
+    await expectText(okc, "Takes on Kris Dunn, $5.7M.");
+    await expectText(okc, "Made in an earlier season, so not available over the first apron.");
+    return okc;
+  },
+  async figures(page) {
+    await trade(page, INTO_EXCEPTION);
+    await showTeam(page, "OKC");
+    const okc = wallet(page, "OKC");
+    await okc.getByText("Edit figures").click();
+    await okc.getByLabel("Isaiah Joe trade exception, amount left ($M)").fill("4");
+    await okc.getByRole("button", { name: "Remove Aaron Wiggins trade exception" }).click();
+    await okc.getByLabel("Room under the first apron").fill("2");
+    await verdict(page, "");
+    await expectText(okc, "Edited, cap sheet says $11.3M");
+    await expectText(okc, "3 figures differ from the cap sheet.");
+    return okc.getByText("Edit figures");
+  },
   async blocked(page) {
     if (page.viewportSize().width >= 1024) await expectTwoClicks(page);
     await trade(page, BLOCKED);
@@ -195,6 +222,25 @@ const STATES = {
     await page.getByLabel("Trade date").fill(TRADE_DATE);
     await page.getByRole("combobox", { name: /^Season/ }).waitFor();
     await expectText(page, `dated ${TRADE_DATE}`);
+  },
+  async ladder(page) {
+    await STATES.blocked(page);
+    await expectText(page, "OKC's apron salary goes up $30.6M, from $217.6M to $248.2M, over the second apron.");
+    return ladder(page);
+  },
+  async ladderAssumed(page) {
+    await STATES.assumed(page);
+    await expectText(page, "The check assumes OKC is below the first apron.");
+    return ladder(page);
+  },
+  async ladderUnknown(page) {
+    await STATES.undecided(page);
+    await expectText(page, "Where it ends is unknown, because there is no salary on file for Alex Caruso.");
+    return ladder(page);
+  },
+  async ladderEight(page) {
+    await tradeAround(page, 8);
+    return ladder(page);
   },
   three: (page) => tradeAround(page, 3),
   eight: (page) => tradeAround(page, 8),
@@ -250,6 +296,27 @@ async function shoot([width, height], theme) {
     await page.close();
   }
   await context.close();
+}
+
+/** The chart of every team against the aprons. None of its amounts may be cut off or run into another. */
+async function ladder(page) {
+  const chart = page.locator("[data-apron-ladder]");
+  const problem = await chart.evaluate((el) => {
+    const boxes = [...el.querySelectorAll("[data-amount]")].map((a) => ({
+      text: a.textContent, box: a.getBoundingClientRect(), column: a.closest("[data-column]").getBoundingClientRect(),
+    }));
+    const cut = boxes.find(({ box, column }) => box.right > column.right + 1 || box.top < column.top || box.bottom > column.bottom);
+    if (cut) return `${cut.text} is cut off`;
+    for (const [i, a] of boxes.entries()) {
+      const b = boxes.slice(i + 1).find(
+        ({ box }) => box.left < a.box.right && a.box.left < box.right && box.top < a.box.bottom - 1 && a.box.top < box.bottom - 1,
+      );
+      if (b) return `${a.text} runs into ${b.text}`;
+    }
+    return "";
+  });
+  if (problem) throw new Error(`In the apron ladder, ${problem}.`);
+  return chart;
 }
 
 /** Opens the app and waits until the rosters and cap figures are in. */
@@ -429,6 +496,7 @@ function withoutSalary(data, name) {
   Object.assign(data.salary, {
     trade_legal: null, team_a_ok: null, team_a_rules: [], team_b_ok: null, team_b_rules: [],
     team_a_outgoing_mm: 0, team_b_incoming_mm: 0, team_a_max_incoming_mm: null, team_a_unknown_salaries: [name],
+    team_a_apron_after_mm: null, team_b_apron_after_mm: null,
   });
   data.trade_rules.status = "undecided";
   data.balance_suggestions = [{ title: "Salary check not possible", detail: `No salary on file for ${name}.` }];
