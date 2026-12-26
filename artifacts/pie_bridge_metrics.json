@@ -4,30 +4,83 @@
   "n_val": 1408,
   "n_test": 1790,
   "chosen": {
-    "features": "pie_and_ratings",
+    "features": "with_teammates",
     "model": "ridge",
-    "val_mae": 1.2468
+    "first_season": 2001,
+    "val_mae": 1.1685
   },
   "validation_trials": [
     {
       "features": "pie_only",
       "model": "ridge",
+      "first_season": 1997,
       "val_mae": 1.7353
     },
     {
       "features": "pie_only",
+      "model": "ridge",
+      "first_season": 2001,
+      "val_mae": 1.7348
+    },
+    {
+      "features": "pie_only",
       "model": "boosting",
+      "first_season": 1997,
       "val_mae": 1.7283
+    },
+    {
+      "features": "pie_only",
+      "model": "boosting",
+      "first_season": 2001,
+      "val_mae": 1.7342
     },
     {
       "features": "pie_and_ratings",
       "model": "ridge",
+      "first_season": 1997,
       "val_mae": 1.2468
     },
     {
       "features": "pie_and_ratings",
+      "model": "ridge",
+      "first_season": 2001,
+      "val_mae": 1.241
+    },
+    {
+      "features": "pie_and_ratings",
       "model": "boosting",
+      "first_season": 1997,
       "val_mae": 1.2597
+    },
+    {
+      "features": "pie_and_ratings",
+      "model": "boosting",
+      "first_season": 2001,
+      "val_mae": 1.2587
+    },
+    {
+      "features": "with_teammates",
+      "model": "ridge",
+      "first_season": 1997,
+      "val_mae": 1.1809
+    },
+    {
+      "features": "with_teammates",
+      "model": "ridge",
+      "first_season": 2001,
+      "val_mae": 1.1685
+    },
+    {
+      "features": "with_teammates",
+      "model": "boosting",
+      "first_season": 1997,
+      "val_mae": 1.2096
+    },
+    {
+      "features": "with_teammates",
+      "model": "boosting",
+      "first_season": 2001,
+      "val_mae": 1.1954
     }
   ],
   "test": {
@@ -42,9 +95,9 @@
       "r2": 0.4569
     },
     "model": {
-      "mae": 1.2584,
-      "bias": -0.1442,
-      "r2": 0.7001
+      "mae": 1.2186,
+      "bias": -0.1315,
+      "r2": 0.7195
     }
   },
   "forecast_test": [
@@ -57,14 +110,14 @@
         "r2": 0.5368
       },
       "from_estimated_ratings": {
-        "mae": 1.7563,
-        "bias": -0.2412,
-        "r2": 0.4218
+        "mae": 1.7421,
+        "bias": -0.2573,
+        "r2": 0.4291
       },
       "three_season_average_of_estimates": {
-        "mae": 1.7992,
-        "bias": -0.2591,
-        "r2": 0.3843
+        "mae": 1.7793,
+        "bias": -0.251,
+        "r2": 0.3942
       }
     },
     {
@@ -76,14 +129,14 @@
         "r2": 0.4761
       },
       "from_estimated_ratings": {
-        "mae": 1.7917,
-        "bias": -0.2646,
-        "r2": 0.3793
+        "mae": 1.7784,
+        "bias": -0.2805,
+        "r2": 0.3888
       },
       "three_season_average_of_estimates": {
-        "mae": 1.8975,
-        "bias": -0.2645,
-        "r2": 0.3052
+        "mae": 1.8722,
+        "bias": -0.2519,
+        "r2": 0.3195
       }
     },
     {
@@ -95,14 +148,14 @@
         "r2": 0.4545
       },
       "from_estimated_ratings": {
-        "mae": 1.8683,
-        "bias": -0.3261,
-        "r2": 0.3547
+        "mae": 1.8447,
+        "bias": -0.301,
+        "r2": 0.3673
       },
       "three_season_average_of_estimates": {
-        "mae": 2.0131,
-        "bias": -0.3142,
-        "r2": 0.2406
+        "mae": 1.9887,
+        "bias": -0.2999,
+        "r2": 0.2543
       }
     }
   ]

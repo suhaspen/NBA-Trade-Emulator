@@ -1,4 +1,4 @@
-import type { AnalysisResult, SalaryRule } from "./api";
+import type { AnalysisResult, PlayerForecast, SalaryRule } from "./api";
 import { ChartsBlock } from "./ChartsBlock";
 
 export function ResultsView({
@@ -150,7 +150,9 @@ export function ResultsView({
                     <td className="px-3 py-2">{p.team != null ? String(p.team) : ""}</td>
                     <td className="px-3 py-2">{fmt(p.age, 1)}</td>
                     <td className="px-3 py-2">
-                      {p.salary_known === false ? (
+                      {p.two_way ? (
+                        "Two-way"
+                      ) : p.salary_known === false ? (
                         <span className="text-amber-300">Unknown</span>
                       ) : (
                         fmt(p.salary_mm, 2)
@@ -180,6 +182,8 @@ export function ResultsView({
         </div>
       </section>
 
+      <Forecasts data={data} note={meta?.forecast_note} />
+
       <ChartsBlock data={data} />
 
       <section className="rounded-2xl border border-white/[0.06] bg-surface/80 p-5 shadow-card backdrop-blur-sm">
@@ -200,6 +204,74 @@ export function ResultsView({
       </section>
     </div>
   );
+}
+
+function Forecasts({ data, note }: { data: AnalysisResult; note: unknown }) {
+  const players = data.profiles.filter((p) => p.asset_type !== "pick");
+  const seasons = players
+    .map((p) => p.forecast as PlayerForecast | null)
+    .find((f) => f != null)
+    ?.seasons.map((s) => s.season);
+  if (!seasons) return null;
+  return (
+    <section className="rounded-2xl border border-white/[0.06] bg-surface/80 p-5 shadow-card backdrop-blur-sm">
+      <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">Experimental forecast</h3>
+      <p className="mt-2 text-xs leading-relaxed text-muted">{String(note ?? "")}</p>
+      <div className="mt-4 overflow-x-auto rounded-xl border border-white/[0.05]">
+        <table className="w-full min-w-[640px] border-collapse text-left text-sm">
+          <thead>
+            <tr className="border-b border-line bg-elevated text-xs font-semibold text-muted">
+              <th className="px-3 py-2.5">Side</th>
+              <th className="px-3 py-2.5">Player</th>
+              {seasons.map((s) => (
+                <th key={s} className="px-3 py-2.5">{s} impact</th>
+              ))}
+              {seasons.map((s) => (
+                <th key={s} className="px-3 py-2.5">Plays 500+ min in {s}</th>
+              ))}
+              <th className="px-3 py-2.5">Based on play through</th>
+            </tr>
+          </thead>
+          <tbody className="text-ink2">
+            {players.map((p, i) => {
+              const f = p.forecast as PlayerForecast | null;
+              return (
+                <tr key={i} className="border-b border-white/[0.04]">
+                  <td className="px-3 py-2">{String(p.side)}</td>
+                  <td className="px-3 py-2">{String(p.player_name)}</td>
+                  {f ? (
+                    <>
+                      {f.seasons.map((s) => (
+                        <td key={s.season} className="px-3 py-2">{signed(s.rating)}</td>
+                      ))}
+                      {f.seasons.map((s) => (
+                        <td key={s.season} className="px-3 py-2">{chance(s.chance_of_regular_role)}</td>
+                      ))}
+                      <td className="px-3 py-2">{f.starts_from}</td>
+                    </>
+                  ) : (
+                    <td className="px-3 py-2 text-muted" colSpan={seasons.length * 2 + 1}>
+                      No forecast: too few minutes this season and last
+                    </td>
+                  )}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+function signed(v: number | null): string {
+  return v == null ? "—" : `${v > 0 ? "+" : ""}${v.toFixed(1)}`;
+}
+
+/** Tested chances above 95% came true less often than claimed, so stop there. */
+function chance(v: number | null): string {
+  if (v == null) return "—";
+  return v > 0.95 ? "Over 95%" : `${Math.round(v * 100)}%`;
 }
 
 function TeamRules({ team, ok, rules, notes }: { team: string; ok: boolean | null; rules: unknown; notes: unknown }) {

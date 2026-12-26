@@ -84,6 +84,39 @@ def load_ml_score_lookup() -> pd.DataFrame | None:
     return m[keep]
 
 
+def load_forecasts() -> pd.DataFrame | None:
+    """Experimental forecasts from ml/forecast_current.py, by player_id; None if missing.
+
+    Shown beside a trade only. Nothing here may feed a value, total or verdict.
+    """
+    env = os.environ.get("TRADE_EMULATOR_FORECASTS")
+    path = Path(env) if env else Path(__file__).resolve().parent / "data" / "player_forecasts.csv"
+    if not path.is_file():
+        return None
+    df = pd.read_csv(path)
+    return df.set_index("nba_id") if "nba_id" in df.columns else None
+
+
+def _forecast(forecasts: pd.DataFrame | None, player_id: Any) -> dict[str, Any] | None:
+    """One player's forecast seasons, or None if there is no forecast for him."""
+    if forecasts is None or player_id is None or pd.isna(player_id) or int(player_id) not in forecasts.index:
+        return None
+    row = forecasts.loc[int(player_id)]
+    years = sorted(int(c.removeprefix("forecast_")) for c in row.index if c.startswith("forecast_"))
+    seasons = [
+        {
+            "season": f"{y - 1}-{y % 100:02d}",
+            "rating": _finite_or_none(row[f"forecast_{y}"]),
+            "chance_of_regular_role": _finite_or_none(row.get(f"plays_{y}")),
+        }
+        for y in years
+    ]
+    if all(s["rating"] is None for s in seasons):
+        return None
+    start = int(row["starts_from"])
+    return {"starts_from": f"{start - 1}-{start % 100:02d}", "seasons": seasons}
+
+
 def enrich_player_pool(raw: pd.DataFrame) -> pd.DataFrame:
     """
     Add salary_mm, health, age curve, contract_efficiency, trade_value_score.
@@ -197,7 +230,20 @@ def load_player_pool(csv_path: Path | str | None = None) -> pd.DataFrame:
     raw = pd.read_csv(path)
     if "player_name" not in raw.columns:
         raise ValueError("CSV must include player_name column")
-    return enrich_player_pool(raw)
+    return mark_two_way(enrich_player_pool(raw), path.with_name("unknown_salaries.csv"))
+
+
+def mark_two_way(pool: pd.DataFrame, unknown_path: Path) -> pd.DataFrame:
+    """Flag players that merge_bref_salaries.py found on a two-way contract."""
+    pool = pool.copy()
+    pool["two_way"] = False
+    if unknown_path.is_file():
+        u = pd.read_csv(unknown_path)
+        u = u[u["reason"].astype(str).str.startswith("two-way")]
+        found = set(zip(u["player_name"], u["team"]))
+        listed = pd.Series([k in found for k in zip(pool["player_name"], pool["team"])], index=pool.index)
+        pool["two_way"] = listed & pool["salary_mm"].isna()
+    return pool
 
 
 def find_player_row(
@@ -273,7 +319,11 @@ def _apply_salary(row: dict[str, Any], match_salary_mm: float | None) -> None:
     """Set cap hit and matching salary on a resolved player; None means unknown."""
     base_mm = _finite_or_none(row.get("salary_mm"))
     row["salary_mm"] = base_mm
-    row["aggregation_salary_mm"] = float(match_salary_mm) if match_salary_mm is not None else base_mm
+    # A two-way contract has no cap hit, so it needs no matching salary or exception:
+    # https://www.hoopsrumors.com/2023/08/hoops-rumors-glossary-two-way-contract.html
+    row["two_way"] = base_mm is None and bool(row.get("two_way"))
+    default_mm = 0.0 if row["two_way"] else base_mm
+    row["aggregation_salary_mm"] = float(match_salary_mm) if match_salary_mm is not None else default_mm
     if base_mm is None:
         # Contract length comes from the same source row, so it is unknown too.
         row["contract_years_remaining"] = None
@@ -859,6 +909,8 @@ def analyze_trade(
         unknown_salary_players=unknown_salary_players,
     )
 
+    forecasts = load_forecasts()
+
     return {
         "team_a_label": label_a,
         "team_b_label": label_b,
@@ -872,6 +924,8 @@ def analyze_trade(
                 "aggregation_salary_mm": round(p["aggregation_salary_mm"], 3)
                 if p.get("aggregation_salary_mm") is not None
                 else None,
+                "two_way": bool(p.get("two_way")),
+                "forecast": _forecast(forecasts, p.get("player_id")),
                 "salary_known": p.get("asset_type") == "pick" or p.get("salary_mm") is not None,
                 "contract_years_remaining": p.get("contract_years_remaining"),
                 "trade_value_score": round(float(p.get("trade_value_score", 0)), 2),
@@ -938,6 +992,11 @@ def analyze_trade(
                 "ml_value_score is from an offline model predicting PIE (NBA.com Player Impact Estimate) from "
                 "box/minutes/salary features, pulled toward replacement level for low-minute players; "
                 "see artifacts/ml_metrics.json. Not live inference."
+            ),
+            "forecast_note": (
+                "Experimental, and not part of any value or verdict above. Impact in points per 100 possessions, "
+                "where 0 is average. In tests on past seasons the typical miss was about 1.8 points, so small "
+                "differences mean little. Players on strong teams may still look too good."
             ),
             "trade_value_hybrid_note": (
                 "trade_value_hybrid = 50% heuristic trade_value_score + 50% ml_value_score when ML row exists."

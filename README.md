@@ -24,14 +24,15 @@ fetch_nba_league_stats.py    Build data/players.csv from the NBA Stats API
 merge_bref_salaries.py       Merge contract dollars into that CSV
 salary_data.py               Basketball-Reference contract parsing used by the above
 history/                     Free player history (RAPTOR, Wikidata) and data checks
-DATA_GAPS.md                 Known holes and inaccuracies in the data
+DATA_GAPS.md                 Known problems in the data, with a solution for each
 ml/aging_model.py            Offline experiment: forecast ratings 1 to 3 seasons ahead
 ml/pie_bridge.py             Offline experiment: estimate RAPTOR from the app's stats
 ml/forecast_current.py       Offline experiment: forecasts for current players
 ml/train_predict_pie.py      Offline training; writes scores CSV, metrics JSON, joblib
 tests/                       163 pytest cases across 13 files
 frontend/                    React + Vite UI (built to frontend/dist)
-data/                        players.csv, unknown_salaries.csv, season.json, ml_player_scores.csv
+data/                        players.csv, unknown_salaries.csv, season.json, ml_player_scores.csv,
+                             player_forecasts.csv
 artifacts/                   ml_metrics.json, ml_pie_model.joblib
 scripts/experimental/        Archived notebook exports; nothing imports them
 .github/workflows/ci.yml     Three CI jobs: backend, frontend, docker
@@ -61,6 +62,7 @@ scripts/experimental/        Archived notebook exports; nothing imports them
    A salary that is not on file is unknown, not $0. The API returns `salary_mm: null`, and
    `trade_legal` is `null` (neither passed nor failed) with the players named in
    `team_a_unknown_salaries` / `team_b_unknown_salaries`. `match_salary_mm` settles it.
+   Players on two-way contracts are the exception: they have no cap hit, so they count as $0.
 4. Heuristic trade value: sum of `trade_value_score` (62% talent, 38% contract) plus pick values.
 5. ML trade value, when `data/ml_player_scores.csv` exists: sum of per-player
    `ml_value_score`; picks still use the catalog. The API returns both verdicts.
@@ -256,7 +258,7 @@ attributions, which is why permutation importance is reported alongside them.
 `salary_mm` contributes almost nothing once box stats are present, and `stl` and `blk`
 barely register, so the model is close to blind on defense.
 
-## Aging model (experiment, not used by the app)
+## Aging model (experiment)
 
 ```bash
 python -m history.sources     # download RAPTOR and birth dates into data/history/
@@ -279,51 +281,61 @@ each distance. Most of it comes from using the inputs better; age adds 1% to 3%.
 with 500+ minutes in both seasons are scored. `data/history/aging_curve.csv` has the average
 yearly change by age: players improve until about 24 and decline from about 26.
 
+The forecasts assume the player keeps his place, so the same script also gives the chance that he
+plays 500+ minutes. On the test seasons:
+
+| Chance given (one season ahead) | How often it happened |
+|---|---|
+| 32% | 30% |
+| 51% | 48% |
+| 71% | 73% |
+| 86% | 84% |
+| 95% | 94% |
+
 ### Estimating RAPTOR for today's players
 
 RAPTOR stops in 2021-22. `ml/pie_bridge.py` learns to estimate it from stats the app already
-has (PIE, offensive and defensive rating, true shooting and minutes), using the 26 seasons
-that have both. On 2017-18 to 2021-22, which it did not train on:
+has (PIE, offensive and defensive rating, true shooting, minutes and teammates' ratings), using
+seasons that have both. On 2017-18 to 2021-22, which it did not train on:
 
 | Estimate | Test error | R² |
 |---|---|---|
 | League average for everyone | 2.26 | 0.00 |
 | PIE alone | 1.72 | 0.46 |
-| **PIE, ratings, shooting and minutes** | **1.26** | **0.70** |
+| **Full estimate** | **1.22** | **0.72** |
 
 Feeding estimates instead of real ratings into the aging model costs accuracy:
 
 | Seasons ahead | From real RAPTOR | From estimates | Three-season average of estimates |
 |---|---|---|---|
-| 1 | 1.55 | 1.76 | 1.80 |
-| 2 | 1.64 | 1.79 | 1.90 |
-| 3 | 1.71 | 1.87 | 2.01 |
-
-The estimates lean on on-court ratings, so they favour players on strong teams. The app does
-not use them. Known problems are in [DATA_GAPS.md](DATA_GAPS.md).
+| 1 | 1.55 | 1.74 | 1.78 |
+| 2 | 1.64 | 1.78 | 1.87 |
+| 3 | 1.71 | 1.84 | 1.99 |
 
 ### Forecasts for current players
 
-`ml/forecast_current.py` estimates every season to 2025-26, then forecasts 2026-27 to 2028-29
-for the 344 current players with 500+ minutes last season. The results are in
-`data/history/current_forecasts.csv`. This season's stats are not an input, so they can check
-the forecast. Average error against **estimated** ratings, in seasons the model never saw:
+`ml/forecast_current.py` forecasts 2027-28 and 2028-29 for the 419 current players with 250+
+minutes this season or last, and writes `data/player_forecasts.csv`. The app shows them under
+"Experimental forecast". **They are not part of any trade value or verdict.** They start from this
+season so far, or from last season for players with under 250 minutes yet.
+
+One-season forecasts against **estimated** ratings, in seasons the model never saw:
 
 | Season | Players | Same as last season | **Model** |
 |---|---|---|---|
-| 2022-23 | 288 | 1.25 | **1.10** |
-| 2023-24 | 293 | 1.30 | **1.19** |
-| 2024-25 | 288 | 1.31 | **1.14** |
-| 2025-26 | 289 | 1.51 | **1.32** |
-| 2026-27, to 21 December | 177 | 1.57 | **1.54** |
+| 2022-23 | 313 | 1.47 | **1.25** |
+| 2023-24 | 307 | 1.48 | **1.30** |
+| 2024-25 | 311 | 1.49 | **1.25** |
+| 2025-26 | 319 | 1.67 | **1.41** |
+| 2026-27, to 21 December | 183 | 1.71 | **1.65** |
 
-These look better than the 1.76 above because estimates are easier to predict than real RAPTOR.
-Expect a true error of about 1.8 points or more.
+Estimates are easier to predict than real RAPTOR, so expect a true error of about 1.8 points or
+more. Known problems and their solutions are in [DATA_GAPS.md](DATA_GAPS.md).
 
 ```bash
 python -m history.nba_pie     # from a home computer; NBA.com ignores cloud servers
 python -m ml.pie_bridge       # writes artifacts/pie_bridge_metrics.json
-python -m ml.forecast_current # writes data/history/current_forecasts.csv
+python -m ml.forecast_current # writes data/player_forecasts.csv
 ```
 
 NBA.com limits its stats to news or private, non-commercial use, so the downloads go to
@@ -345,12 +357,12 @@ Data holes and inaccuracies are tracked in [DATA_GAPS.md](DATA_GAPS.md).
   current one. The bundled snapshot is 2026-27, taken on 21 December 2026.
 - Only players who have appeared in a game this season are in it, so injured players such as
   Jimmy Butler are missing until they play.
-- 85 of the 500 bundled players have no salary on file, most of them on two-way deals. They
-  are listed with the reason in `data/unknown_salaries.csv`. The app flags them as unknown,
-  and ML training fills them with the median.
+- 85 of the 500 bundled players have no salary on file, listed with the
+  reason in `data/unknown_salaries.csv`. The 75 on two-way deals have no cap hit, so they need no
+  matching salary. The app flags the other 10 as unknown. ML training fills all 85 with the median.
 - The ML model behind the app is a single-season cross-section with a random split, so it
-  measures within-season fit, not forecasting. `ml/aging_model.py` does forecast, but the app
-  does not use it yet.
+  measures within-season fit, not forecasting. The separate experimental forecast looks
+  ahead, but it does not feed any trade value.
 - PIE and net rating are not BPM or VORP. PIE gives little credit for defense, and net
   rating reflects teammates, so role players on strong teams score high.
 - PIE is itself built from box-score stats, so the model partly reconstructs its target.

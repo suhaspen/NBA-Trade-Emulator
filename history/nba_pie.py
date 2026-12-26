@@ -41,6 +41,7 @@ HEADERS = {
 COLUMNS = {
     "PLAYER_ID": "nba_id",
     "PLAYER_NAME": "player_name",
+    "TEAM_ID": "team",  # his last team that season
     "AGE": "age",
     "GP": "games_played",
     "MIN": "min_per_game",
