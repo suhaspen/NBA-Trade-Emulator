@@ -24,13 +24,16 @@ The app only takes two teams, so for the 13 larger trades the salary rule was ap
 
 Nine teams are still rejected because no source confirmed how they took the salary on: Charlotte (Dieng, Tyus Jones, Tillman), the Clippers (Broome, Strus, Gordon), Chicago (Šarić), Washington (Davis) and Dallas (Risacher). One is undecided because Gary Harris's salary was not found.
 
-**Illegal trades.** 20 hand-built examples in `illegal.json`, each breaking one rule. This is a checklist of rules, not a sample, so it is not an error rate.
+**Illegal trades (rerun 26 December 2026).** 21 hand-built examples in `illegal.json`, each breaking one rule. This is a checklist of rules, not a sample, so it is not an error rate.
 
 | Rule broken | Caught |
 |---|---|
 | Salary matching | 4 of 7, and 1 undecided |
 | Cap room and exceptions | 7 of 7 |
-| Other: no-trade clause, recent signing, recombining too soon, back-to-back firsts, same player on both sides, wrong team | 0 of 6 |
+| No-trade clause, recent signing, roster over 15, back-to-back firsts | 4 of 4 |
+| Other: recombining too soon, same player on both sides, wrong team | 0 of 3 |
+
+The four rules in the third row were added with these examples in mind, and the examples now use 2026-27 players, because the lists behind the rules cover that season only. For a no-trade clause or a full roster, "caught" means the app says what must happen first.
 
 The two salary misses are a team left on the default tier and a sign-and-trade salary that should count half. The undecided one involves a player with no salary on file, which the app reports as unknown.
 
@@ -38,6 +41,7 @@ The two salary misses are a team left on the default tier and a sign-and-trade s
 
 - Two league years only. The repo has no salaries for earlier seasons, and `cba_rules.py` has no allowance figure for them either.
 - Every team was run as "below first apron", the app's default. For most accepted teams that needed that tier, a source lists the team as hard-capped at the first apron. The rest are Brooklyn (mostly using cap room), Denver (Valančiūnas) and Minnesota (Dosunmu). Minnesota was [reported below the apron](https://x.com/DaneMooreNBA/status/2019483736644243857).
+- The real trades test salary rules only. The veto, signing and roster lists describe late December 2026, after these trades, so they cannot show how often those rules would wrongly block a real one.
 - Cap room figures are published estimates near the trade date.
 - The app now starts from a cap sheet (`cap_sheet.py`), but that sheet describes 25 December 2026, after these trades. It cannot be tested on them, and these runs do not check hard caps.
 - Deals with only picks, draft rights or cash are left out, because the salary rule has nothing to check.
