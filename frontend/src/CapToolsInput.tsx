@@ -32,7 +32,7 @@ export function fromSheet(row: TeamCap): CapTools {
   };
 }
 
-function parseAmount(text: string, what: string, allowNegative = false): number {
+export function parseAmount(text: string, what: string, allowNegative = false): number {
   const n = Number(text.replace(/[$,\s]/g, ""));
   if (!Number.isFinite(n) || (n < 0 && !allowNegative)) throw new Error(`${what}: enter an amount in $M, such as 14.1.`);
   return n;

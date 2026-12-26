@@ -23,7 +23,13 @@ const ATL: TeamDraft = {
   },
 };
 const CHI: TeamDraft = { ...emptyTeam(1, "CHI"), pickIds: ["CHI_2028_1st"], to: { "pick:CHI_2028_1st": "ATL" } };
-const BOS: TeamDraft = { ...emptyTeam(2, "BOS"), rosterIds: [31], to: { "id:31": "ATL" } };
+const BOS: TeamDraft = {
+  ...emptyTeam(2, "BOS"),
+  rosterIds: [31],
+  rightsIds: ["rights_2021_2_15"],
+  cash: { ATL: "1.1", CHI: " " },
+  to: { "id:31": "ATL", "rights:rights_2021_2_15": "CHI" },
+};
 
 const bodies = (drafts: TeamDraft[]) =>
   drafts.map((d) => teamBody(d, drafts.map((x) => x.label).filter((l) => l !== d.label), []));
@@ -67,6 +73,28 @@ test("a link brings back every input", async () => {
   const shared = await readShareHash(await shareHash(request(), RESULT));
   expect(bodies(draftsFrom(shared!))).toEqual(bodies([ATL, CHI, BOS]));
   expect(shared!.trade.league_year).toBe(2027);
+});
+
+test("cash and draft rights go to the team chosen for each", () => {
+  const { cash, draft_rights } = bodies([ATL, CHI, BOS])[2]!;
+  expect(cash).toEqual([{ amount_mm: 1.1, to: "ATL" }]);
+  expect(draft_rights).toEqual([{ id: "rights_2021_2_15", to: "CHI" }]);
+  expect(() => bodies([ATL, CHI, { ...BOS, cash: { ATL: "1100000" } }])).toThrow(/in \$M/);
+});
+
+test("a link made before cash and draft rights existed still opens", async () => {
+  // Made with the version of the app before them (main at 4ace112).
+  const old = await readShareHash("#trade=1.fZLNThwxEITfpc69aMb8hPhG4JBIkXJIbghZveOGWLu2B9sjZbWaMyfeigeLPDMsrIS4WXJVd9Vn71ESW4HeYyv8MIjZCSdo1agvNN8Zy0WgoRp1sWrVSl2AUIS94cnGa9lC4-rPTxAybzntzDpxt5ECjXuXcjHcpxhA6Le8k5Shb_fL2TgL3bYEfkgi2ZRolkQlDUIoERrX339gpGOLIngXnB-86WIoibty5Pn26_fkeRwk7aBxE8PLs3t5WsIfEr-J7wi5cLCcrDkEbc_ofQeTYvTGe-jV6ck54W8Vd9y_NgWh4_5N1RDkXyd9cTHMtTcuWOgF7eEOBPZxCGVynZ0oQp9cTCYL5xjmZuPduJBfvydf6XxAnocSK3LXbebNFVsVG9WoS9NOYaf2FcQ028ckpi6YDa8LKp1PFnz8pqft8fQ6P4uEmrwWOv5PuXAZMjSGYKVzViwIQUqu8jpBr77S1FQ34zj-Bw");
+  const [okc, den] = bodies(draftsFrom(old!));
+  expect(okc).toMatchObject({ label: "ATL", picks: [], cash: [], draft_rights: [] });
+  expect(den).toMatchObject({ picks: [{ id: "CHI_2028_1st", to: "ATL" }], cash: [], draft_rights: [] });
+});
+
+test("the saved page lists cash without a salary or value", () => {
+  const cash = { player_name: "$1.1M in cash", side: "ATL", to: "CHI", asset_type: "cash", salary_mm: null, trade_value_score: null };
+  const report = reportFrom({ ...RESULT, profiles: [cash] } as unknown as AnalysisResult);
+  expect(report.assets).toEqual([{ name: "$1.1M in cash", from: "ATL", to: "CHI", pay: "", value: null }]);
+  expect(tradeHtml(report, "")).toContain("<strong>$1.1M in cash</strong> <span>to CHI</span>");
 });
 
 test("a link fixes a blank trade date and records the answer, zero values included", async () => {

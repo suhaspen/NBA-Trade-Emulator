@@ -7,8 +7,8 @@ Update rosters, salaries, cap room, exceptions, roster sizes and trade restricti
     python -m data_update --pages DIR        # read kept pages instead of the site
 
 It downloads 35 pages, two seconds apart. If a page cannot be read in full, or the result breaks a
-rule in ``check.py``, nothing is written. Player stats, draft picks and trade bonus terms are not
-covered: see "Updating the data" in README.md.
+rule in ``check.py``, nothing is written. Player stats, draft picks, draft rights, cash and trade
+bonus terms are not covered: see "Updating the data" in README.md.
 """
 
 from __future__ import annotations
@@ -56,7 +56,7 @@ def report(update: Update, league: League, blocked: list[str]) -> str:
         lines += ["", "No changes."]
     if update.by_hand:
         lines += ["", "## Check by hand", *(f"- {c}" for c in update.by_hand)]
-    lines += ["", f"Not covered: player stats, and draft picks (picks.py, last checked {OWNERSHIP_AS_OF})."]
+    lines += ["", f"Not covered: player stats, cash sent, draft rights, and draft picks (picks.py, last checked {OWNERSHIP_AS_OF})."]
     if blocked:
         lines += ["", "## Cannot be written", *(f"- {b}" for b in blocked)]
     return "\n".join(lines)
