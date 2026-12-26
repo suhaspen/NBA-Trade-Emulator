@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import {
   analyzeTrade,
@@ -29,6 +29,8 @@ import { TradeSettings } from "./TradeSettings";
 import { assumedTeams, capState, stillMatches, waitingFor } from "./tradeState";
 import { usePicks } from "./usePicks";
 import { useTradeCheck } from "./useTradeCheck";
+import { VersionCompare } from "./VersionCompare";
+import { answerFrom, versions, type Version } from "./versions";
 
 /** The API takes at most this many. */
 const MAX_TEAMS = 8;
@@ -43,7 +45,22 @@ const COLUMNS: Record<number, string> = {
   8: "lg:grid-cols-3",
 };
 
-export default function App({ shared, linkError }: { shared: SharedTrade | null; linkError: string }) {
+/** Kept with the address. `own` when this app put the trade there, `version` when it is a saved one, by name. */
+export type AddressState = { own?: true; version?: string } | null;
+
+export default function App({
+  shared,
+  linkError,
+  onOpenVersion,
+  arriving = false,
+}: {
+  shared: SharedTrade | null;
+  linkError: string;
+  /** Starts the app again on a saved version. */
+  onOpenVersion: (version: Version) => void;
+  /** The page was just replaced by opening a version. */
+  arriving?: boolean;
+}) {
   const [leagueYear, setLeagueYear] = useState(shared?.trade.league_year ?? 2025);
   /** The season and the list of teams. Until they are in, a check could be for the wrong season. */
   const [start, setStart] = useState<{ state: "loading" | "ready" | "failed"; try: number }>({ state: "loading", try: 0 });
@@ -68,8 +85,9 @@ export default function App({ shared, linkError }: { shared: SharedTrade | null;
 
   /** Today's answer to the trade exactly as the link has it, even if the form can no longer offer all of it. */
   const [linked, setLinked] = useState<{ now: AnalysisResult | null; error: string }>({ now: null, error: "" });
-  /** The address as it was opened. `own` when this app put the trade there, so that a reload is not taken for a link. */
-  const [opened] = useState(() => ({ hash: window.location.hash, own: window.history.state?.own === true }));
+  /** The address as it was opened. Its state tells a reload or a saved version from a link. */
+  const [opened] = useState(() => ({ hash: window.location.hash, state: window.history.state as AddressState }));
+  const saved = useSyncExternalStore(versions.subscribe, versions.get);
   const reasons = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
@@ -148,13 +166,13 @@ export default function App({ shared, linkError }: { shared: SharedTrade | null;
   // Keep the checked trade in the address, so reloading the page or copying the address keeps it too.
   const isEmpty = form.kind === "empty";
   useEffect(() => {
-    const put = (hash: string, own: boolean) =>
-      window.history.replaceState(own ? { own } : null, "", hash || window.location.pathname + window.location.search);
-    if (isEmpty && !linkError) put("", false);
+    const put = (hash: string, state: AddressState) =>
+      window.history.replaceState(state, "", hash || window.location.pathname + window.location.search);
+    if (isEmpty && !linkError) put("", null);
     if (!settled || !done) return;
-    if (isLinked) return put(opened.hash, opened.own);
+    if (isLinked) return put(opened.hash, opened.state);
     let stale = false;
-    void shareHash(done.request, done.result).then((hash) => !stale && put(hash, true));
+    void shareHash(done.request, done.result).then((hash) => !stale && put(hash, { own: true }));
     return () => {
       stale = true;
     };
@@ -221,6 +239,21 @@ export default function App({ shared, linkError }: { shared: SharedTrade | null;
     field?.focus();
   };
 
+  // A saved trade always has a date. A blank one in the form means the day of the check.
+  const day = tradeDate || done?.result.trade_rules.trade_date || "";
+  const compareVersions = (
+    <VersionCompare
+      {...saved}
+      inForm={saved.versions.find((v) => stillMatches(v.trade, drafts, leagueYear, day))?.number}
+      now={settled && done ? answerFrom(done.request, done.result) : null}
+      state={settled ? "ready" : progress.kind === "checking" ? "checking" : progress.kind === "empty" ? "empty" : "unanswered"}
+      onSave={(replaces) => versions.save(done!.request, done!.result, replaces)}
+      onOpen={onOpenVersion}
+      onRemove={versions.remove}
+      onRestore={versions.restore}
+    />
+  );
+
   return (
     <div className="min-h-screen">
       <header className="border-b border-line">
@@ -241,8 +274,8 @@ export default function App({ shared, linkError }: { shared: SharedTrade | null;
             {linkError}
           </p>
         )}
-        {shared && (!opened.own || (isLinked && linked.now && !sameAsLink)) && (
-          <SeenThen seen={shared.seen} {...linked} same={sameAsLink} changed={!isLinked} />
+        {shared && (!opened.state?.own || (isLinked && linked.now && !sameAsLink)) && (
+          <SeenThen seen={shared.seen} {...linked} same={sameAsLink} changed={!isLinked} version={opened.state?.version} focus={arriving} />
         )}
 
         <section>
@@ -313,6 +346,7 @@ export default function App({ shared, linkError }: { shared: SharedTrade | null;
           onReload={reloadPicks}
         />
 
+        {!done && <div className="mt-12">{compareVersions}</div>}
         {done && (
           <div className="mt-12">
             <ResultsView
@@ -336,7 +370,12 @@ export default function App({ shared, linkError }: { shared: SharedTrade | null;
                   onEnter: draft && (() => enterRoom(draft)),
                 };
               })}
-              share={<SharePanel request={done.request} result={done.result} />}
+              share={
+                <>
+                  <SharePanel request={done.request} result={done.result} />
+                  <div className="mt-8">{compareVersions}</div>
+                </>
+              }
             />
           </div>
         )}

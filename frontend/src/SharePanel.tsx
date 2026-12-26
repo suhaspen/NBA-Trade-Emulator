@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { AnalysisResult } from "./api";
 import { reportFrom, viewLink } from "./report";
 import { shareHash, type LinkedTrade, type Seen, type TradeRequest } from "./share";
@@ -88,13 +88,15 @@ export function sameAnswer(seen: Seen, now: AnalysisResult): boolean {
   return now.trade_rules.status === seen.status && netText(netValues(now)) === netText(seen.nets);
 }
 
-/** What a link said when it was made, and whether the answer is still the same. */
+/** What a link or a saved version said when it was made, and whether the answer is still the same. */
 export function SeenThen({
   seen,
   now,
   same,
   error,
   changed,
+  version,
+  focus = false,
 }: {
   seen: Seen;
   /** Today's answer to the trade in the link; null until it is in. */
@@ -105,28 +107,39 @@ export function SeenThen({
   error: string;
   /** The form no longer holds the trade in the link. */
   changed: boolean;
+  /** The saved version it was opened from, by name. Absent for a link. */
+  version?: string;
+  /** Take focus, when opening a version replaced the page that had it. */
+  focus?: boolean;
 }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (focus) heading.current!.focus();
+  }, []);
+  const source = version ? "version" : "link";
   return (
     <section className="mb-6 border-b border-line pb-6 text-base">
-      <h2 className="font-semibold text-ink">This trade came from a link made on {seen.on}.</h2>
+      <h2 ref={heading} tabIndex={-1} className="font-semibold text-ink">
+        {version ? `This is ${version}, saved on ${seen.on}.` : `This trade came from a link made on ${seen.on}.`}
+      </h2>
       <p className="mt-1 text-ink2">
-        Answer in the link: {VERDICTS[seen.status]}. Value, received minus sent: {netText(seen.nets)}.
+        {version ? "Answer when saved" : "Answer in the link"}: {VERDICTS[seen.status]}. Value, received minus sent: {netText(seen.nets)}.
       </p>
       {now && (
         <p className={`mt-1 ${same ? "text-ink2" : "text-wait"}`}>
           {same
             ? "The answer is the same with the data loaded now."
-            : `The answer is now: ${VERDICTS[now.trade_rules.status]}. Value: ${netText(netValues(now))}. The player data, values or rules have changed since, or the link was edited.`}
+            : `The answer is now: ${VERDICTS[now.trade_rules.status]}. Value: ${netText(netValues(now))}. The player data, values or rules have changed since${version ? "" : ", or the link was edited"}.`}
         </p>
       )}
       {error && (
         <p className="mt-1 text-bad" role="alert">
-          This shared trade cannot be checked any more. {error}
+          This {version ? "saved" : "shared"} trade cannot be checked any more. {error}
         </p>
       )}
       {changed && (
         <p className="mt-1 text-wait">
-          The form now holds a different trade. It was edited, or part of the linked trade is no longer in the data.
+          The form now holds a different trade. It was edited, or part of the trade in the {source} is no longer in the data.
         </p>
       )}
     </section>
