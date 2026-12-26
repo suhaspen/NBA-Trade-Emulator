@@ -156,7 +156,7 @@ constant. Scores use the adjusted values; the API returns the raw `net_rating` a
 
 ### Trade value
 
-`trade_value_score` is ((talent + growth) × age)^2.5 × contract, scaled so that the best player is 100. The power
+`trade_value_score` is ((talent + scoring + growth) × age)^2.5 × contract, scaled so that the best player is 100. The power
 makes value rise faster than talent: teams pay far more for one star than for several role players. Bench
 players keep a small value.
 
@@ -165,9 +165,14 @@ players keep a small value.
   as the next, and 600 minutes of low-minutes play are mixed in. `ml/player_impact.py` writes the ratings
   to `data/player_impact.csv`. Once a season is complete the 0.5 becomes 0.3.
   Half of the rating comes from an estimate that also uses defensive stats. Using it in full predicts
-  slightly better still (0.636 against 0.629), but moved well-known players further from expert lists.
-  A player missing from that file gets a rough rating from PIE and net rating.
+  slightly better still, but moved well-known players further from expert lists. Within that half, steals
+  and deflections count half as much as RAPTOR would have them, which cost a little prediction (0.621
+  against 0.629) and moved the ranking closer to those lists.
+  A player missing from the ratings file gets a rough rating from PIE and net rating.
   Minutes per game count too: a player short of 36 is rated as if a minimum-contract player filled the rest.
+- **Scoring** adds 0.1 points of impact for each point scored above the league average per 36 minutes, and
+  takes off the same below it. It is a judgement call that narrows the gap to expert lists. It cannot be
+  tested on past seasons, whose files have no points, and on real trades it made no clear difference.
 - **Growth** adds 0.3 points of impact for each year a player is under 24, up to five years, because young
   players go on to do more than their rating says. On 5,107 player-seasons from 2010-11 on, which it was not
   chosen on, it raised the rank correlation with the next three seasons' production from 0.71 to 0.74
@@ -185,7 +190,7 @@ came next like this (`artifacts/player_impact_test.json`):
 
 | | Old score, without points | Impact |
 |---|---|---|
-| Player's RAPTOR the next season | 0.56 | 0.63 |
+| Player's RAPTOR the next season | 0.56 | 0.62 |
 | Team's net rating, ratings weighted by minutes | 0.76 | 0.81 |
 
 The old score also used points, which the past-season files do not have. The dollar pricing, the
@@ -197,7 +202,7 @@ raised the rank correlation with next-season production slightly (`counting_minu
 `python -m backtest.values` values the 57 two-team trades in `backtest/trades.json`, picks included, and
 divides the average gap by the gap between random sides (0 is even, 1 is no better than chance). The power
 and the pick values (35% of the numbers in `picks.py`) were chosen on these trades. In cross-validation they
-moved the gap from 0.66 to 0.50, or from 0.75 to 0.58 on square roots, which stop star trades from
+moved the gap from 0.64 to 0.52, or from 0.74 to 0.59 on square roots, which stop star trades from
 dominating. The smaller contract penalty also fit slightly better. Values still explain only part of what
 teams pay. The model score (`ml_value_score`) is not curved.
 
