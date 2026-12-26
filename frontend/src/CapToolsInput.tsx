@@ -11,6 +11,8 @@ export type CapTools = {
   exceptions: ExceptionRow[];
   /** Where the values came from; absent when the cap sheet does not cover the team. */
   sheet?: Pick<TeamCap, "as_of" | "doubts" | "credit">;
+  /** Season end year of the shared link these came from; absent when they did not come from one. */
+  fromLink?: number;
 };
 
 export const EMPTY_CAP_TOOLS: CapTools = { apronRoom: "", hardCap: "", capRoom: "", rosterSize: "", exceptions: [] };
@@ -91,6 +93,11 @@ export function CapToolsInput({
               Check: {d}.
             </span>
           ))}
+        </p>
+      )}
+      {value.fromLink != null && (
+        <p className="mt-1.5 text-xs leading-relaxed text-muted">
+          Filled in from the shared link. The figures may have changed since it was made.
         </p>
       )}
       <label className="mt-2 flex items-center gap-3 text-sm text-ink2">

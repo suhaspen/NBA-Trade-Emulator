@@ -39,6 +39,8 @@ jobs:
         run: |
           npm ci
           npm run build
+          npm run build:viewer
+          npm test
 
   docker:
     runs-on: ubuntu-latest
