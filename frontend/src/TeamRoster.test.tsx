@@ -207,7 +207,7 @@ test("a roster that did not load keeps the players sent, and loading it again sh
 test("the box for typed names is closed until it has some, and clearing them leaves it open", async () => {
   await open(["DEN"]);
   const box = page.querySelector("details")!;
-  expect(box.querySelector("summary")!.textContent).toBe("Can't find a player?");
+  expect(box.querySelector("summary")!.textContent).toBe("Can't find a player? OKC");
   expect(box.open).toBe(false);
   await act(async () => change({ manualText: "James|LAL" }));
   expect(box.open).toBe(true);

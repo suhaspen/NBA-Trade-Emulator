@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import type { AnalysisResult, RuleCheck, SalaryRule } from "./api";
-import { chance, comparison, forecastAxis, headline, mainObstacle, teamResults } from "./results";
+import { chance, comparison, forecastAxis, gapText, headline, mainObstacle, teamResults } from "./results";
+import { signed } from "./verdict";
 
 const check = (status: RuleCheck["status"], detail: string) => ({ status, detail, rule: "Rule", source: "" }) as RuleCheck;
 
@@ -68,4 +69,13 @@ test("a missing salary is given as the reason when no other rule is in the way",
   const data = result({ status: "undecided" });
   Object.assign(data.salary, { team_a_ok: null, team_a_unknown_salaries: ["Reaves"] });
   expect(mainObstacle(data, teamResults(data))).toBe("No salary on file for Reaves.");
+});
+
+test("a gap too small to round is never $0.0M", () => {
+  expect(gapText(0.048)).toBe("less than $0.1M");
+  expect(gapText(0.05)).toBe("$0.1M");
+});
+
+test("a net value that rounds to zero has no sign", () => {
+  expect([-0.04, 0.04, -0.05, 0.05].map((v) => signed(v))).toEqual(["0.0", "0.0", "-0.1", "+0.1"]);
 });

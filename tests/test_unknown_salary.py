@@ -115,3 +115,12 @@ def test_bundled_pool_has_only_tradable_players_with_known_pay():
     assert (paid | pool["two_way"]).all()
     pay = pool.set_index("player_name")["salary_mm"]
     assert (pay["Quenton Jackson"], pay["Dylan Cardwell"], pay["Blake Wesley"]) == (2.58, 2.15, 1.6)
+
+
+def test_unknown_salary_leaves_no_note_on_the_tier_after_the_trade(pool):
+    exceptions = [{"id": "old", "kind": "trade_exception", "amount_mm": 5.0, "prior_season": True}]
+    over = {"salary_bracket": "auto", "first_apron_room_mm": -5.0, "exceptions": exceptions}
+    out = analyze_trade(pool, _side("AAA", ALICE) | over, _side("BBB", BOB) | over, league_year=2027)
+    assert out["salary"]["team_a_notes"] == out["salary"]["team_b_notes"] == []
+    known = analyze_trade(pool, _side("AAA", CARL) | over, _side("BBB", BOB) | over, league_year=2027)
+    assert "Tier: about" in known["salary"]["team_a_notes"][0]

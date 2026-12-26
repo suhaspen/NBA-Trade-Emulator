@@ -22,6 +22,7 @@ const answer = (team: string) => ({
 let page: HTMLElement;
 let root: Root;
 let drafts: TeamDraft[];
+const dropped = vi.fn<(names: string[]) => void>();
 let respond: (team: string) => Response;
 
 function Form({ start, check, year }: { start: TeamDraft[]; check: PickCheck; year: number }) {
@@ -29,7 +30,7 @@ function Form({ start, check, year }: { start: TeamDraft[]; check: PickCheck; ye
   drafts = value;
   const change = (id: number, c: Partial<TeamDraft> | ((t: TeamDraft) => Partial<TeamDraft>)) =>
     setValue((all) => all.map((d) => (d.id === id ? { ...d, ...(typeof c === "function" ? c(d) : c) } : d)));
-  const { sheets, reload } = usePicks(value, year, change);
+  const { sheets, reload } = usePicks(value, year, change, dropped);
   return <PickTimeline drafts={value} sheets={sheets} colors={{}} check={check} change={change} onReload={reload} />;
 }
 
@@ -120,6 +121,7 @@ test("a pick the new season no longer offers leaves the trade, even when that se
   await click("Send to OKC: DEN 2027 1st");
   await open([], NOT_CHECKED, 2028);
   expect(drafts[1]!.pickIds).toEqual([]);
+  expect(dropped.mock.calls).toEqual([[["DEN 2027 1st"]]]);
 });
 
 test("a generic pick is marked, and both teams can send one", async () => {

@@ -14,6 +14,8 @@
   --ink2: 51 58 71;
   --muted: 86 94 109;
   --line: 213 217 225;
+  /* The edge of a field, which has to stand out more than a divider. */
+  --control: 125 133 148;
   --accent: 0 98 156;
   --action: 18 21 28;
   --onaction: 255 255 255;
@@ -44,6 +46,7 @@
   --ink2: 212 216 224;
   --muted: 169 176 189;
   --line: 65 72 86;
+  --control: 116 125 142;
   --accent: 107 190 242;
   --action: 241 243 246;
   --onaction: 23 26 32;
@@ -52,12 +55,13 @@
   --bad: 255 141 128;
 }
 
-/* Keeps whatever has focus clear of the team switcher above and the deal bar below, whose height DealBar.tsx sets. */
+/* Keeps whatever has focus clear of the team switcher above and the deal bar below, which set their heights. */
 html {
-  scroll-padding-block: 4.5rem calc(var(--deal-bar, 0px) + 0.75rem);
+  scroll-padding-block: calc(var(--team-switcher, 3.75rem) + 0.75rem) calc(var(--deal-bar, 0px) + 0.75rem);
 }
 
-@media (min-width: 1024px) {
+/* With the height of `short` in tailwind.config.js, where the switcher scrolls away. */
+@media (min-width: 1024px), (max-height: 30rem) {
   html {
     scroll-padding-top: 1rem;
   }

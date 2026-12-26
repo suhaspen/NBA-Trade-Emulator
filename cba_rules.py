@@ -364,6 +364,20 @@ def _matching_rule(outgoing: Sequence[float], matched: Sequence[float], band: Sa
     return "expanded_tpe"
 
 
+def _matching_limit(
+    rule: str, outgoing: Sequence[float], matched: Sequence[float], band: SalaryBand, limit: float
+) -> float:
+    """What the rule named by ``_matching_rule`` allows. Only to show; whether the trade fits is decided before."""
+    if rule == "expanded_tpe":
+        return limit
+    cushion = CUSHION_MM if band.expanded else 0.0
+    one = max(outgoing) + cushion
+    if rule == "standard_tpe" and sum(matched) <= one + _EPS:
+        return one
+    # Several players, each under a salary of his own, or salaries combined.
+    return sum(outgoing) + (cushion if rule == "aggregated_tpe" else 0.0)
+
+
 def check_side(
     outgoing: Sequence[float],
     incoming: Sequence[float],
@@ -423,7 +437,8 @@ def check_side(
         if matched:
             salaries = [needs[k] for k in matched]
             rule = _matching_rule(outgoing, salaries, band)
-            routes.append(Route(rule, tuple(todo[k] for k in matched), sum(salaries), limit))
+            most = _matching_limit(rule, outgoing, salaries, band, limit)
+            routes.append(Route(rule, tuple(todo[k] for k in matched), sum(salaries), most))
         for j, (rule, capacity) in enumerate(buckets):
             inside = [k for k, b in enumerate(placed) if b == j]
             if rule != "match" and inside:

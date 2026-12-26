@@ -9,7 +9,7 @@ import {
   type ExceptionType,
 } from "./api";
 import { apronScale } from "./apron";
-import { apronRoomId } from "./capTools";
+import { apronRoomId, type CapTools } from "./capTools";
 import { sentCash, type DealAsset } from "./dealAssets";
 import { DealBar, type DealTeam } from "./DealBar";
 import { DealMap, mapItemId } from "./DealMap";
@@ -24,12 +24,13 @@ import { ResultsView } from "./ResultsView";
 import { draftsFrom, shareHash, type SharedTrade } from "./share";
 import { sameAnswer, SeenThen, SharePanel } from "./SharePanel";
 import { teamColors } from "./teamColors";
-import { emptyTeam, reloadCap, type TeamDraft } from "./teamDraft";
+import { afterTeamChange, emptyTeam, focusTeam, reloadCap, type TeamDraft } from "./teamDraft";
 import { TeamPanel } from "./TeamPanel";
 import { TeamSwitcher } from "./TeamSwitcher";
 import { currentTheme, setTheme } from "./theme";
-import { TradeSettings } from "./TradeSettings";
+import { seasonName, TradeSettings } from "./TradeSettings";
 import { assumedTeams, capState, stillMatches, waitingFor } from "./tradeState";
+import { useKeepFocusInView } from "./useKeepFocusInView";
 import { usePicks } from "./usePicks";
 import { useTradeCheck } from "./useTradeCheck";
 import { VersionCompare } from "./VersionCompare";
@@ -48,23 +49,32 @@ const COLUMNS: Record<number, string> = {
   8: "lg:grid-cols-3",
 };
 
-/** Kept with the address. `own` when this app put the trade there, `version` when it is a saved one, by name. */
-export type AddressState = { own?: true; version?: string } | null;
+/** A form without an answer yet, which no link can hold. */
+export type KeptForm = { drafts: TeamDraft[]; leagueYear: number; tradeDate: string };
+
+/**
+ * Kept with the address. `own` when this app put the trade there, `version` when it is a saved one, by name,
+ * and `form` when a saved version was opened before the trade in the form had its answer.
+ */
+export type AddressState = { own?: true; version?: string; form?: KeptForm } | null;
 
 export default function App({
   shared,
   linkError,
+  kept,
   onOpenVersion,
   arriving = false,
 }: {
   shared: SharedTrade | null;
   linkError: string;
+  /** The form to go on with, when going back to one that had no answer yet. */
+  kept?: KeptForm;
   /** Starts the app again on a saved version. */
   onOpenVersion: (version: Version) => void;
   /** The page was just replaced by opening a version. */
   arriving?: boolean;
 }) {
-  const [leagueYear, setLeagueYear] = useState(shared?.trade.league_year ?? 2025);
+  const [leagueYear, setLeagueYear] = useState(shared?.trade.league_year ?? kept?.leagueYear ?? 2025);
   /** The season and the list of teams. Until they are in, a check could be for the wrong season. */
   const [start, setStart] = useState<{ state: "loading" | "ready" | "failed"; try: number }>({ state: "loading", try: 0 });
   const [currentYear, setCurrentYear] = useState<number | null>(null);
@@ -75,18 +85,23 @@ export default function App({
   const [teams, setTeams] = useState<string[]>([]);
 
   const [drafts, setDrafts] = useState<TeamDraft[]>(() =>
-    shared ? draftsFrom(shared) : [emptyTeam(0, "OKC"), emptyTeam(1, "DEN")],
+    shared ? draftsFrom(shared) : kept ? draftsKept(kept) : [emptyTeam(0, "OKC"), emptyTeam(1, "DEN")],
   );
-  const nextId = useRef(drafts.length);
+  const nextId = useRef(Math.max(...drafts.map((d) => d.id)) + 1);
   /** What each team sends, named, by draft id. The team forms know the names. */
   const [sent, setSent] = useState<Record<number, DealAsset[]>>({});
   /** The asset highlighted in the deal map. */
   const [mapped, setMapped] = useState<string | null>(null);
   const mapHeading = useRef<HTMLHeadingElement>(null);
   /** The team whose form shows on a small screen. */
-  const [shownId, setShownId] = useState(0);
+  const [shownId, setShownId] = useState(drafts[0]!.id);
+  /** What the app itself took out of the trade, and why. */
+  const [notice, setNotice] = useState("");
+  const build = useRef<HTMLHeadingElement>(null);
+  const main = useRef<HTMLElement>(null);
+  useKeepFocusInView(main);
   const [exceptionTypes, setExceptionTypes] = useState<ExceptionType[]>([]);
-  const [tradeDate, setTradeDate] = useState(shared?.trade.trade_date ?? "");
+  const [tradeDate, setTradeDate] = useState(shared?.trade.trade_date ?? kept?.tradeDate ?? "");
   const [dateUnfinished, setDateUnfinished] = useState(false);
 
   /** Today's answer to the trade exactly as the link has it, even if the form can no longer offer all of it. */
@@ -108,7 +123,7 @@ export default function App({
     Promise.all([getSeasonConfig(), getTeams()])
       .then(([c, { teams: list }]) => {
         if (stale) return;
-        if (!shared) setLeagueYear(c.league_year_end);
+        if (!shared && !kept) setLeagueYear(c.league_year_end);
         setCurrentYear(c.league_year_end);
         setDataNote(staleDataNote(c));
         setTeams(list);
@@ -147,14 +162,49 @@ export default function App({
   const change = (id: number, c: Partial<TeamDraft> | ((t: TeamDraft) => Partial<TeamDraft>)) =>
     setDrafts((ds) => ds.map((d) => (d.id === id ? { ...d, ...(typeof c === "function" ? c(d) : c) } : d)));
 
-  const { sheets: pickSheets, reload: reloadPicks } = usePicks(drafts, leagueYear, change);
+  const { sheets: pickSheets, reload: reloadPicks } = usePicks(drafts, leagueYear, change, (names) =>
+    setNotice(`${listed(names)} ${names.length > 1 ? "are" : "is"} not offered in the ${seasonName(leagueYear)} season, so no longer in the trade.`),
+  );
 
   const addTeam = () => {
     const code = unused[0];
     if (!code) return;
     const id = nextId.current++;
-    setDrafts((ds) => [...ds, emptyTeam(id, code)]);
-    setShownId(id);
+    flushSync(() => {
+      setNotice("");
+      setDrafts((ds) => [...ds, emptyTeam(id, code)]);
+      setShownId(id);
+    });
+    // The button is gone once no other team can join.
+    if (drafts.length + 1 >= MAX_TEAMS || unused.length === 1) focusTeam(code);
+  };
+
+  /** What the other teams have to do with one that leaves the trade or is swapped for `next`. */
+  const withoutTeam = (ds: TeamDraft[], gone: string, next: string | null) =>
+    ds.map((d) =>
+      d.label === gone ? d : afterTeamChange(d, ds.map((x) => x.label).filter((l) => l !== d.label), gone, next),
+    );
+  const swapTeam = (d: TeamDraft, code: string) => {
+    if (code === d.label) return;
+    setNotice("");
+    setDrafts((ds) =>
+      withoutTeam(ds, d.label, code).map((x) => (x.id === d.id ? { ...emptyTeam(d.id, code), bracket: d.bracket } : x)),
+    );
+  };
+  const removeTeam = (d: TeamDraft) => {
+    const lost = drafts.flatMap((from) =>
+      from.id === d.id
+        ? []
+        : [...(sent[from.id] ?? []), ...sentCash(from, labels.filter((l) => l !== from.label))].filter((a) => a.to === d.label),
+    );
+    const names = lost.map((a) => a.name);
+    setNotice(
+      names.length > 0
+        ? `${listed(names)} ${names.length > 1 ? "were" : "was"} going to ${d.label}, so no longer in the trade.`
+        : "",
+    );
+    setDrafts((ds) => withoutTeam(ds, d.label, null).filter((x) => x.id !== d.id));
+    build.current?.focus();
   };
 
   const form = readForm(drafts, {
@@ -267,7 +317,7 @@ export default function App({
   const undoFix = (fix: AppliedFix) => {
     change(fix.draftId, (t) => removeFix(t, fix));
     setApplied((all) => all.filter((f) => f.id !== fix.id));
-    reasons.current?.focus({ preventScroll: true });
+    reasons.current?.focus();
   };
 
   /** The field is behind "Edit figures", and a small screen may hide the whole form. */
@@ -287,7 +337,14 @@ export default function App({
       now={settled && done ? answerFrom(done.request, done.result) : null}
       state={settled ? "ready" : progress.kind === "checking" ? "checking" : progress.kind === "empty" ? "empty" : "unanswered"}
       onSave={(replaces) => versions.save(done!.request, done!.result, replaces)}
-      onOpen={onOpenVersion}
+      onOpen={(version) => {
+        // The address only follows trades that have an answer, so keep any other form with it for "Back".
+        if (!settled && !isEmpty) {
+          const state: AddressState = { ...(window.history.state as AddressState), form: { drafts, leagueYear, tradeDate } };
+          window.history.replaceState(state, "");
+        }
+        onOpenVersion(version);
+      }}
       onRemove={versions.remove}
       onRestore={versions.restore}
     />
@@ -307,7 +364,7 @@ export default function App({
         </div>
       </header>
 
-      <main className="mx-auto max-w-[90rem] px-4 pt-5 sm:px-8" style={{ paddingBottom: "calc(var(--deal-bar, 0px) + 2rem)" }}>
+      <main ref={main} className="mx-auto max-w-[90rem] px-4 pt-5 sm:px-8" style={{ paddingBottom: "calc(var(--deal-bar, 0px) + 2rem)" }}>
         {linkError && (
           <p className="mb-6 text-base text-bad" role="alert">
             {linkError}
@@ -319,11 +376,14 @@ export default function App({
 
         <section>
           <div className="flex flex-wrap items-start gap-x-8 gap-y-1">
-            <h2 className="heading !leading-[2.75rem]">Build a trade</h2>
+            <h2 id="build-a-trade" ref={build} tabIndex={-1} className="heading !leading-[2.75rem]">Build a trade</h2>
             <TradeSettings
               leagueYear={leagueYear}
               currentYear={currentYear}
-              onLeagueYear={setLeagueYear}
+              onLeagueYear={(year) => {
+                setNotice("");
+                setLeagueYear(year);
+              }}
               tradeDate={tradeDate}
               onTradeDate={(date, unfinished) => {
                 setTradeDate(date);
@@ -349,6 +409,7 @@ export default function App({
               </button>
             )}
           </div>
+          {notice && <p className="mt-2 text-base font-semibold text-wait">{notice}</p>}
           {dataNote && (
             <p className="mt-2 text-sm text-wait" role="status">
               {dataNote}
@@ -367,10 +428,8 @@ export default function App({
                 onChange={(c) => change(d.id, c)}
                 onAssets={(assets) => setSent((all) => ({ ...all, [d.id]: assets }))}
                 onChangeInMap={(key) => changeInMap(assetId(d.id, key))}
-                onTeam={(code) => {
-                  if (code !== d.label) change(d.id, { ...emptyTeam(d.id, code), bracket: d.bracket });
-                }}
-                onRemove={drafts.length > 2 ? () => setDrafts((ds) => ds.filter((x) => x.id !== d.id)) : undefined}
+                onTeam={(code) => swapTeam(d, code)}
+                onRemove={drafts.length > 2 ? () => removeTeam(d) : undefined}
                 teamOptions={teams.filter((t) => t === d.label || !labels.includes(t))}
                 teamsLoading={start.state === "loading"}
                 others={labels.filter((l) => l !== d.label)}
@@ -451,11 +510,19 @@ export default function App({
         </footer>
       </main>
 
-      <DealBar face={face} teams={dealTeams} onReasons={showReasons} onRetry={retry} />
+      <DealBar face={face} pending={progress.kind === "checking" || progress.kind === "waiting"} teams={dealTeams} onReasons={showReasons} onRetry={retry} />
       <p className="sr-only" role="status">
         {settled || face.canRetry ? [face.text, face.detail].filter(Boolean).join(". ") : ""}
       </p>
     </div>
+  );
+}
+
+/** The kept form, with its own cap figures where it had them. They load again where it did not. */
+function draftsKept({ drafts, leagueYear }: KeptForm): TeamDraft[] {
+  const typed = (c: CapTools) => Boolean(c.apronRoom || c.hardCap || c.capRoom || c.rosterSize || c.exceptions.length);
+  return drafts.map((d) =>
+    typed(d.capTools) ? { ...d, capTools: { ...d.capTools, fromLink: leagueYear } } : { ...d, capLoad: undefined },
   );
 }
 
