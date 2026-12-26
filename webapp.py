@@ -29,7 +29,8 @@ from cba_rules import BRACKETS, EXCEPTION_MM, RULES
 from picks import list_pick_options
 from season_utils import nba_season_end_calendar_year, nba_season_id, season_label
 from trade_logic import MAX_TEAMS, analyze_trade, load_player_pool
-from trade_rules import CONSENT, active_restrictions, load_restrictions
+from trade_rules import CONSENT, SHEET_SEASON_END, active_restrictions, load_restrictions
+from trade_salary import is_one_year_minimum
 
 BASE_DIR = Path(__file__).resolve().parent
 FRONTEND_DIST = BASE_DIR / "frontend" / "dist"
@@ -92,7 +93,8 @@ class PlayerSpec(BaseModel):
     )
     minimum_contract: bool = Field(
         False,
-        description="On a one- or two-year minimum contract, so any team can take the player on",
+        description="On a one- or two-year minimum contract, so any team can take the player on. "
+        "One-year minimum deals are recognised from the salary, so this is needed only for two-year ones",
     )
     agrees_to_trade: bool = Field(False, description="A player who can veto the trade has agreed to it")
     to: str | None = Field(None, description="Label of the team that gets the player. Required with 3+ teams")
@@ -306,6 +308,8 @@ def api_players(
                 entry["can_veto"] = True
         if r.get("two_way"):
             entry["two_way"] = True
+        if is_one_year_minimum(r["salary_mm"], r.get("contract_years_remaining"), SHEET_SEASON_END):
+            entry["one_year_minimum"] = True
         if isinstance(r.get("stats_season"), str):
             entry["stats_season"] = r["stats_season"]
         if "player_id" in r.index and pd.notna(r["player_id"]):

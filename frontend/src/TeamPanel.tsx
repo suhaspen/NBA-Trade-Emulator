@@ -174,9 +174,9 @@ export function TeamPanel({
     [roster],
   );
 
-  // Only cheap contracts can be minimum deals; the data does not say which ones are.
+  // The app recognises one-year minimum deals from the salary. Two-year ones have to be marked by hand.
   const maybeMinimum = rosterWithIds.filter(
-    (p) => value.rosterIds.includes(p.player_id!) && p.salary_mm != null && p.salary_mm < 4,
+    (p) => value.rosterIds.includes(p.player_id!) && !p.one_year_minimum && p.salary_mm != null && p.salary_mm < 4,
   );
 
   const canVeto = rosterWithIds.filter((p) => p.can_veto && value.rosterIds.includes(p.player_id!));
@@ -283,7 +283,7 @@ export function TeamPanel({
         )}
         {maybeMinimum.length > 0 && (
           <fieldset className="mt-3 text-xs text-ink2">
-            <legend className="text-muted">On a one- or two-year minimum contract?</legend>
+            <legend className="text-muted">On a two-year minimum contract?</legend>
             {maybeMinimum.map((p) => (
               <label key={p.player_id} className="mt-1.5 flex items-center gap-2">
                 <input

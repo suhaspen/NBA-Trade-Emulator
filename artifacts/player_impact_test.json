@@ -4,96 +4,96 @@
     {
       "decay": 0.0,
       "prior_minutes": 100.0,
-      "player_correlation": 0.547,
-      "team_correlation": 0.817,
-      "n_players": 1139,
-      "n_teams": 120
-    },
-    {
-      "decay": 0.0,
-      "prior_minutes": 300.0,
-      "player_correlation": 0.551,
+      "player_correlation": 0.587,
       "team_correlation": 0.821,
       "n_players": 1139,
       "n_teams": 120
     },
     {
       "decay": 0.0,
+      "prior_minutes": 300.0,
+      "player_correlation": 0.589,
+      "team_correlation": 0.825,
+      "n_players": 1139,
+      "n_teams": 120
+    },
+    {
+      "decay": 0.0,
       "prior_minutes": 600.0,
-      "player_correlation": 0.554,
+      "player_correlation": 0.59,
+      "team_correlation": 0.826,
+      "n_players": 1139,
+      "n_teams": 120
+    },
+    {
+      "decay": 0.3,
+      "prior_minutes": 100.0,
+      "player_correlation": 0.606,
       "team_correlation": 0.822,
       "n_players": 1139,
       "n_teams": 120
     },
     {
       "decay": 0.3,
-      "prior_minutes": 100.0,
-      "player_correlation": 0.563,
-      "team_correlation": 0.82,
-      "n_players": 1139,
-      "n_teams": 120
-    },
-    {
-      "decay": 0.3,
       "prior_minutes": 300.0,
-      "player_correlation": 0.565,
-      "team_correlation": 0.824,
+      "player_correlation": 0.606,
+      "team_correlation": 0.826,
       "n_players": 1139,
       "n_teams": 120
     },
     {
       "decay": 0.3,
       "prior_minutes": 600.0,
-      "player_correlation": 0.567,
-      "team_correlation": 0.825,
+      "player_correlation": 0.606,
+      "team_correlation": 0.829,
       "n_players": 1139,
       "n_teams": 120
     },
     {
       "decay": 0.5,
       "prior_minutes": 100.0,
-      "player_correlation": 0.56,
-      "team_correlation": 0.816,
+      "player_correlation": 0.603,
+      "team_correlation": 0.818,
       "n_players": 1139,
       "n_teams": 120
     },
     {
       "decay": 0.5,
       "prior_minutes": 300.0,
-      "player_correlation": 0.561,
-      "team_correlation": 0.819,
+      "player_correlation": 0.603,
+      "team_correlation": 0.821,
       "n_players": 1139,
       "n_teams": 120
     },
     {
       "decay": 0.5,
       "prior_minutes": 600.0,
-      "player_correlation": 0.561,
-      "team_correlation": 0.82,
+      "player_correlation": 0.602,
+      "team_correlation": 0.823,
       "n_players": 1139,
       "n_teams": 120
     },
     {
       "decay": 0.7,
       "prior_minutes": 100.0,
-      "player_correlation": 0.551,
-      "team_correlation": 0.809,
-      "n_players": 1139,
-      "n_teams": 120
-    },
-    {
-      "decay": 0.7,
-      "prior_minutes": 300.0,
-      "player_correlation": 0.552,
+      "player_correlation": 0.595,
       "team_correlation": 0.811,
       "n_players": 1139,
       "n_teams": 120
     },
     {
       "decay": 0.7,
+      "prior_minutes": 300.0,
+      "player_correlation": 0.595,
+      "team_correlation": 0.814,
+      "n_players": 1139,
+      "n_teams": 120
+    },
+    {
+      "decay": 0.7,
       "prior_minutes": 600.0,
-      "player_correlation": 0.551,
-      "team_correlation": 0.812,
+      "player_correlation": 0.593,
+      "team_correlation": 0.815,
       "n_players": 1139,
       "n_teams": 120
     }
@@ -110,8 +110,8 @@
       "n_teams": 270
     },
     "impact": {
-      "player_correlation": 0.606,
-      "team_correlation": 0.802,
+      "player_correlation": 0.629,
+      "team_correlation": 0.809,
       "n_players": 1418,
       "n_teams": 270
     }
@@ -119,38 +119,38 @@
   "part_season": {
     "through_2015_16": {
       "n_players": 74,
-      "decay_0.3": 0.644,
-      "decay_0.5": 0.649,
-      "decay_0.7": 0.638
+      "decay_0.3": 0.653,
+      "decay_0.5": 0.656,
+      "decay_0.7": 0.646
     },
     "since_2016_17": {
       "n_players": 54,
-      "decay_0.3": 0.713,
-      "decay_0.5": 0.726,
-      "decay_0.7": 0.723
+      "decay_0.3": 0.68,
+      "decay_0.5": 0.699,
+      "decay_0.7": 0.7
     }
   },
   "counting_minutes": {
     "validation": {
       "n_players": 1139,
       "impact": {
-        "production": 0.573,
-        "impact_rate": 0.512
+        "production": 0.607,
+        "impact_rate": 0.548
       },
       "with_minutes": {
-        "production": 0.584,
-        "impact_rate": 0.511
+        "production": 0.612,
+        "impact_rate": 0.542
       }
     },
     "test": {
       "n_players": 1418,
       "impact": {
-        "production": 0.581,
-        "impact_rate": 0.534
+        "production": 0.603,
+        "impact_rate": 0.558
       },
       "with_minutes": {
-        "production": 0.587,
-        "impact_rate": 0.528
+        "production": 0.608,
+        "impact_rate": 0.549
       }
     }
   }

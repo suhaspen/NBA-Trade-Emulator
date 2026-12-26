@@ -27,11 +27,12 @@ import pandas as pd
 
 import picks
 import trade_logic
+from history.nba_defense import load as load_defense
 from history.nba_pie import load
 from history.sources import IDS_CSV, RAPTOR_CSV, ROOT
 from ml.forecast_current import with_snapshot
 from ml.pie_bridge import METRICS_JSON, estimated_history
-from ml.player_impact import DECAY, PART_SEASON_DECAY, PRIOR_MINUTES, low_minutes_level, weighted_impact
+from ml.player_impact import DECAY, DEFENSE_SHARE, PART_SEASON_DECAY, PRIOR_MINUTES, low_minutes_level, weighted_impact
 from salary_data import normalize_name, split_suffix
 
 OUT_JSON = ROOT / "artifacts" / "real_trade_values.json"
@@ -98,7 +99,13 @@ def main() -> None:
     now = pd.read_csv(ROOT / "data" / "players.csv")
     pie = with_snapshot(load(), now, max(t["league_year"] for t in trades))
     est = estimated_history(
-        pie, raptor, ids, json.loads(METRICS_JSON.read_text())["chosen"], int(raptor["season"].max())
+        pie,
+        raptor,
+        ids,
+        json.loads(METRICS_JSON.read_text())["chosen"],
+        int(raptor["season"].max()),
+        load_defense(),
+        DEFENSE_SHARE,
     )
     level = low_minutes_level(est)
     in_progress = weighted_impact(est, level, PART_SEASON_DECAY, PRIOR_MINUTES)
