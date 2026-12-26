@@ -242,8 +242,11 @@ export type BalanceSuggestion = {
   category: string;
   title: string;
   detail: string;
-  /** Set when the idea names exact picks: add them to what `from` sends, going to `to` (team labels). */
-  action?: { kind: "add_picks"; from: string; to: string; pick_ids: string[] };
+  /** Set when the idea names exact assets: add them to what `from` sends, going to `to` (team labels). */
+  action?: { from: string; to: string } & (
+    | { kind: "add_picks"; pick_ids: string[] }
+    | { kind: "add_players"; players: Array<{ player_id: number; player_name: string }> }
+  );
 };
 
 /** Loosely typed API response */

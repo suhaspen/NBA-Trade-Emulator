@@ -31,6 +31,9 @@ const CONDITIONAL = { OKC: "Kenrich Williams", DEN: "Kris Dunn" };
 /** DEN has no first in 2032, so it can't send this one. */
 const DEN_2031 = "DEN 2031 1st";
 const VETO = CONDITIONAL.OKC;
+/** OKC takes back too much, and one more small contract fixes it. */
+const FIXABLE = { OKC: "Alex Caruso", DEN: "Christian Braun" };
+const ADDED = "Jaylin Williams";
 
 /** Fits Isaiah Joe's exception, and OKC is over the first apron, so it can't use the one made in an earlier season. */
 const INTO_EXCEPTION = { DEN: "Kris Dunn" };
@@ -180,6 +183,35 @@ const STATES = {
     await expectBlocked(page);
     await expectFocusClear(page);
     await toTop(page);
+  },
+  async fixes(page) {
+    await trade(page, FIXABLE);
+    await verdict(page, "Not allowed");
+    const heading = page.getByRole("heading", { name: "Ways to fix it" });
+    await page.getByRole("button", { name: `Send ${ADDED} to DEN` }).waitFor();
+    return heading;
+  },
+  async fixed(page) {
+    await STATES.fixes(page);
+    await page.getByRole("button", { name: `Send ${ADDED} to DEN` }).click();
+    await verdict(page, "Allowed only if certain steps happen");
+    const undo = page.getByRole("button", { name: `Undo: OKC now also sends ${ADDED} to DEN.` });
+    if (!(await undo.evaluate((el) => el === document.activeElement))) throw new Error("Undo does not have focus.");
+    await undo.click();
+    await verdict(page, "Not allowed");
+    await page.getByRole("button", { name: `Send ${ADDED} to DEN` }).click();
+    await verdict(page, "Allowed only if certain steps happen");
+    return undo;
+  },
+  async balance(page) {
+    await trade(page, BLOCKED);
+    await expectBlocked(page);
+    const send = page.getByRole("button", { name: /^Send .*picks? to DEN$|^Send OKC \d+ 1st to DEN$/ });
+    await send.click();
+    const undo = page.getByRole("button", { name: /^Undo: OKC now also sends/ });
+    await undo.waitFor();
+    await expectBlocked(page);
+    return undo;
   },
   async assumed(page) {
     await page.route("**/api/team-cap?*team=OKC*", (route) => route.fulfill({ status: 500, json: { detail: "Down" } }));

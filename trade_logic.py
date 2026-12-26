@@ -60,6 +60,11 @@ MAX_TEAMS = len(PACKAGE_COLORS)
 # A gap in trade value smaller than this is treated as even.
 EVEN_MARGIN = 5.0
 
+# Players offered to fix a salary problem are small additions: a modest salary, and a trade value that
+# would not tip an even trade by itself. The salary limit is a judgement call, about a mid-level deal.
+MAX_FIXES = 3
+MAX_FIX_SALARY_MM = 15.0
+
 # Contract surplus counts up to this much either way, so one extreme deal does not squeeze
 # everyone else's contract score together.
 MAX_SURPLUS_MM = 50.0
@@ -1040,6 +1045,105 @@ def build_balance_suggestions(
     return out
 
 
+def _conditions(result: dict[str, Any]) -> list[str]:
+    """What must still happen for the trade to be allowed, from an ``analyze_trade`` result."""
+    rules = result["trade_rules"]
+    checks = [*rules["general"], *(c for t in result["teams"] for c in rules[t["key"]])]
+    return [c["detail"] for c in checks if c["status"] == "condition"]
+
+
+def _fix_suggestion(row: pd.Series, sender: str, to: str, before: dict[str, Any], after: dict[str, Any]) -> dict[str, Any]:
+    """Describe one confirmed addition, using the full check of the trade with it and without it."""
+    name, salary = str(row["player_name"]), float(row["salary_mm"])
+    known, steps = _conditions(before), _conditions(after)
+    new = [d for d in steps if d not in known]
+    if not steps:
+        detail = "The trade then passes the rules checked."
+    elif new:
+        detail = f"The trade then passes the salary rules, on a condition: {' '.join(new)}"
+    else:
+        detail = "The trade then passes the salary rules."
+    if len(steps) > len(new):
+        detail += " The conditions it already has still apply."
+    # The size in the verdict is the largest change of any team, which can be a loss.
+    nets = {t["label"]: after["trade_value"][f"{t['key']}_net"] for t in after["teams"]}
+    winner = after["verdict"]["verdict_team"]
+    if winner in nets:
+        detail += f" Trade value would favor {winner} by {nets[winner]:.1f} points."
+    else:
+        detail += " Trade value would be roughly even."
+    return {
+        "category": "salary_fix",
+        "title": f"{sender} also sends {to} {name} (${salary:.1f}M)",
+        "detail": detail,
+        "action": {
+            "kind": "add_players",
+            "from": sender,
+            "to": to,
+            "players": [{"player_id": int(row["player_id"]), "player_name": name}],
+        },
+    }
+
+
+def suggest_salary_fixes(
+    pool: pd.DataFrame,
+    teams: list[dict[str, Any]],
+    sides: list[_Side],
+    result: dict[str, Any],
+    league_year: int,
+    trade_date: date | None,
+) -> list[dict[str, Any]]:
+    """
+    Up to MAX_FIXES players the team over its salary limit could each add to make the trade work.
+
+    Every one is confirmed by running ``analyze_trade`` on the whole trade with him in it. Those that
+    pass outright come before those that pass on a condition, then smaller salaries first. Empty if
+    nothing works.
+    """
+    failing = [i for i, s in enumerate(sides) if s.ok is False]
+    # One more player changes only what his team sends and another gets. That cannot help a second
+    # failing team or fill in an unknown salary.
+    if len(failing) != 1 or any(s.ok is None for s in sides):
+        return []
+    # Nor can it undo a missed deadline.
+    if "player_id" not in pool.columns or any(c["status"] == "fail" for c in result["trade_rules"]["general"]):
+        return []
+    index = failing[0]
+    sender = sides[index]
+    sent = {r.get("player_id") for s in sides for r in s.players}
+    small = pool[
+        (pool["team"].map(_team_key) == _team_key(sender.label))
+        & pool["player_id"].notna()
+        & ~pool["player_id"].isin(sent)
+        & (pool["salary_mm"] <= MAX_FIX_SALARY_MM)
+        & (pool["trade_value_score"] <= EVEN_MARGIN)
+    ].sort_values(["salary_mm", "trade_value_score"])
+
+    found: dict[str, list[dict[str, Any]]] = {"allowed": [], "conditional": []}
+    for _, row in small.iterrows():
+        best: tuple[str, dict[str, Any]] | None = None
+        for to in (s.label for s in sides if s is not sender):
+            player = {"player_id": int(row["player_id"]), "to": to}
+            spec = {**teams[index], "players": [*(teams[index].get("players") or []), player]}
+            team_a, team_b, *more = [*teams[:index], spec, *teams[index + 1 :]]
+            try:
+                after = analyze_trade(pool, team_a, team_b, league_year, trade_date, more, salary_fixes=False)
+            except ValueError:
+                # With one more player there can be too many combinations to check, so it cannot be confirmed.
+                break
+            status = after["trade_rules"]["status"]
+            if status in found and (best is None or (status, best[0]) == ("allowed", "conditional")):
+                best = status, _fix_suggestion(row, sender.label, to, result, after)
+            # Who gets him makes no difference to his own team's salary check.
+            if status == "allowed" or after["salary"][f"{sender.key}_ok"] is False:
+                break
+        if best:
+            found[best[0]].append(best[1])
+        if len(found["allowed"]) == MAX_FIXES:
+            break
+    return [*found["allowed"], *found["conditional"]][:MAX_FIXES]
+
+
 def build_verdict(sides: list[_Side], trade_legal: bool | None, column: str = "trade_value_score") -> dict[str, Any]:
     net = {s.key: _net_value(s, column) for s in sides}
     best = max(sides, key=lambda s: net[s.key])
@@ -1190,12 +1294,15 @@ def analyze_trade(
     league_year: int | None = None,
     trade_date: date | None = None,
     more_teams: Sequence[dict[str, Any]] = (),
+    salary_fixes: bool = True,
 ) -> dict[str, Any]:
     """
     ``trade_date`` (today if omitted) decides which signing, consent and deadline rules apply, and
     which exceptions have expired.
     ``more_teams`` holds the third team onward. The result names teams team_a, team_b, team_c and
     so on, and lists them under ``teams``.
+    ``salary_fixes`` adds players who would fix a failed salary check to ``balance_suggestions``. Each one
+    offered takes another run of this function.
 
     team_* keys: label, salary_bracket (auto|below_first_apron|first_apron|second_apron),
     players (query, team?, player_id?, to?, match_salary_mm? for BYC/poison-pill,
@@ -1253,7 +1360,7 @@ def analyze_trade(
     forecasts = load_forecasts()
     first_apron, second_apron = APRONS_MM.get(ly, (None, None))
 
-    return {
+    result = {
         "teams": [{"key": s.key, "label": s.label} for s in sides],
         **{f"{s.key}_label": s.label for s in sides},
         "profiles": [
@@ -1338,3 +1445,6 @@ def analyze_trade(
         "verdict_ml": build_verdict(sides, trade_legal, "ml_value_score") if ml_scores_loaded else None,
         "balance_suggestions": build_balance_suggestions(sides, ly, pick_day),
     }
+    if salary_fixes and trade_legal is False:
+        result["balance_suggestions"] += suggest_salary_fixes(pool, teams, sides, result, ly, trade_date)
+    return result
