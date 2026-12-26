@@ -109,6 +109,9 @@ All of these are additions. A value that is not known is `null`, never 0 or a gu
 - A pick's `status` is `clear`, `swap`, `uncertain`, `frozen` or `generic`. Frozen picks are listed apart, under `frozen`,
   because the API refuses a trade that includes one.
 - A balancing tip that names exact picks has an `action`: `{"kind": "add_picks", "from": "DET", "to": "OKC", "pick_ids": [...]}`.
+- When one team's salary check fails, up to three suggestions have the category `salary_fix` and the action
+  `{"kind": "add_players", "from": "CLE", "to": "DET", "players": [{"player_id": ..., "player_name": ...}]}`. They are
+  alternatives: each one alone makes the trade allowed, or allowed on the condition its `detail` states.
 
 ### Trades with three or more teams
 
@@ -426,6 +429,10 @@ generic second-round and swap presets. Without `team` it lists generic presets o
 - **Balancing tips** suggest picks from the team that gains most. They name only clean firsts that the sending team holds and that are not
   already in the deal, and never leave the team without a sure first in two drafts in a row
   (the Stepien rule). If nothing fits, the tip says so.
+- **One-click fixes** sit under a verdict that fails or favors one team. A button adds the picks a tip names, or a player who
+  makes a failing salary check pass, then the trade is checked again and "Undo" takes the addition out. When exactly one team takes back
+  too much, the app tries adding each of its players on at most $15M with a trade value of 5 or less, and offers up to three
+  that pass a full check of the whole trade. Those limits are a judgment call. If no single player works, it offers none.
 
 Not modeled: who owns second-round picks and swap rights, and how trades made after the stats
 snapshot change a team's outlook. How the league treats years in which the Clippers and Bucks forfeited their

@@ -51,8 +51,9 @@ const ASSUMED = {
   verdict: {},
 } as unknown as AnalysisResult;
 
+const NO_FIXES = { names: () => "", onApply: () => {}, applied: [] };
 const page = (props: Partial<Parameters<typeof ResultsView>[0]> = {}) =>
-  renderToStaticMarkup(createElement(ResultsView, { data: ASSUMED, share: null, ...props })).replace(/<[^>]+>/g, " ");
+  renderToStaticMarkup(createElement(ResultsView, { data: ASSUMED, share: null, fixes: NO_FIXES, ...props })).replace(/<[^>]+>/g, " ");
 
 test("a team whose cap figures have not arrived holds the check back", () => {
   const { capLoad, ...late } = OKC;

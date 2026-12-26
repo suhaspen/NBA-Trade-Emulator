@@ -2,7 +2,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { AnalysisResult, TeamCap } from "./api";
+import type { AnalysisResult, BalanceSuggestion, TeamCap } from "./api";
 import App from "./App";
 import { readShareHash, type SharedTrade, type TradeRequest } from "./share";
 import { CHECK_DELAY, SLOW_DELAY } from "./useTradeCheck";
@@ -11,6 +11,7 @@ import { CHECK_DELAY, SLOW_DELAY } from "./useTradeCheck";
 // what it sends. Without that figure the API assumes OKC is below the apron and allows it $9.1M more.
 const CARUSO = 1627936;
 const MURRAY = 1627750;
+const JOE = 1630198;
 const RIGHT = "Not allowed: OKC takes back $30.6M too much";
 const ASSUMED = "Not allowed: OKC takes back $21.5M too much";
 const OUT_OF_DATE = "Out of date. You changed the trade after this check.";
@@ -20,7 +21,7 @@ const FAILED = "The check failed";
 const NO_ANSWER = "No answer came back from the server.";
 const SERVER_ERROR = "The server ran into a problem.";
 
-const ROOM: Record<string, number> = { OKC: -8.634, DEN: -4.647 };
+const ROOM: Record<string, number> = { OKC: -8.634, DEN: -4.647, BOS: 5 };
 const figures = (team: string, room = ROOM[team]): TeamCap => ({ available: true, first_apron_room_mm: room });
 
 type CapAnswer = (leagueYear: number) => Promise<TeamCap>;
@@ -33,6 +34,8 @@ let checks: Array<{ request: TradeRequest; signal: AbortSignal }>;
 let respond: (request: TradeRequest) => Response | Promise<Response>;
 /** Answers arrive even when their request was aborted, as one already on its way can. */
 let ignoreSignal: boolean;
+/** The suggestions in every answer. */
+let ideas: BalanceSuggestion[];
 
 const answer = (request: TradeRequest) => Response.json(analysis(request));
 
@@ -67,8 +70,27 @@ function analysis({ team_a: okc, trade_date }: TradeRequest): AnalysisResult {
     trade_value: { team_a_total: 7.64, team_a_net: 16.37, team_b_total: 24.02, team_b_net: -16.37 },
     charts: { bar: { labels: [], colors: [], metrics: {} }, radar: { labels: [], series: [] } },
     verdict: { verdict_team: "OKC", reason: "" },
+    balance_suggestions: ideas,
   };
 }
+
+const ROSTERS: Record<string, object[]> = {
+  OKC: [
+    { player_name: "Alex Caruso", player_id: CARUSO, salary_mm: 19.55 },
+    { player_name: "Isaiah Joe", player_id: JOE, salary_mm: 11.32 },
+  ],
+  DEN: [{ player_name: "Jamal Murray", player_id: MURRAY, salary_mm: 50.11 }],
+};
+const PICKS = [2028, 2030].map((year) => ({
+  id: `OKC_${year}`,
+  label: `OKC ${year} 1st`,
+  year,
+  round: 1,
+  original_teams: ["OKC"],
+  holder: "OKC",
+  status: "clear",
+  trade_value: 5,
+}));
 
 async function api(path: string): Promise<unknown> {
   const url = new URL(path, "http://test");
@@ -79,13 +101,11 @@ async function api(path: string): Promise<unknown> {
     case "/api/cba-brackets":
       return { brackets: [], exceptions: [] };
     case "/api/teams":
-      return { teams: ["DEN", "OKC"] };
-    case "/api/players": {
-      const player = team === "OKC" ? { player_name: "Alex Caruso", player_id: CARUSO } : { player_name: "Jamal Murray", player_id: MURRAY };
-      return { players: [{ ...player, team, salary_mm: team === "OKC" ? 19.55 : 50.11, trade_value_score: 1 }] };
-    }
+      return { teams: ["BOS", "DEN", "OKC"] };
+    case "/api/players":
+      return { players: (ROSTERS[team] ?? []).map((p) => ({ ...p, team, trade_value_score: 1 })) };
     case "/api/picks":
-      return { picks: [], frozen: [], drafts: [], as_of: "2026-12-21" };
+      return { picks: team === "OKC" ? PICKS : [], frozen: [], drafts: [], as_of: "2026-12-21" };
     case "/api/cash-and-rights":
       return { draft_rights: [], cash: null };
     case "/api/team-cap":
@@ -120,7 +140,7 @@ const tick = () => act(() => new Promise<void>((done) => void realTimeout(done, 
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-  capSheet = { OKC: async () => figures("OKC"), DEN: async () => figures("DEN") };
+  capSheet = { OKC: async () => figures("OKC"), DEN: async () => figures("DEN"), BOS: async () => figures("BOS") };
   seasonConfig = async () => ({
     nba_season_id: "2026-27",
     league_year_end: 2027,
@@ -131,6 +151,7 @@ beforeEach(async () => {
   checks = [];
   respond = answer;
   ignoreSignal = false;
+  ideas = [];
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("fetch", fakeFetch);
   // jsdom's Blob cannot be streamed, which packing the trade into the address needs. Use Node's.
@@ -205,7 +226,7 @@ const type = (input: HTMLInputElement | HTMLSelectElement, value: string) =>
     input.dispatchEvent(new Event(input instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }));
   });
 
-const NAMES: Record<number, string> = { [CARUSO]: "Alex Caruso", [MURRAY]: "Jamal Murray" };
+const NAMES: Record<number, string> = { [CARUSO]: "Alex Caruso", [MURRAY]: "Jamal Murray", [JOE]: "Isaiah Joe" };
 const choosePlayer = (team: string, id: number, chosen = true) =>
   click(`${chosen ? `Send to ${team === "OKC" ? "DEN" : "OKC"}` : "Undo"}: ${NAMES[id]}`);
 
@@ -631,4 +652,132 @@ test("a season that did not load is a failure that sends no check until it is lo
   await checked();
   expectRightVerdict();
   expect(checks[0]!.request.league_year).toBe(2027);
+});
+
+const idea = (category: string, action?: BalanceSuggestion["action"]): BalanceSuggestion => ({
+  category,
+  title: `Idea: ${category}`,
+  detail: "",
+  action,
+});
+const ADD_JOE = idea("salary_fix", {
+  kind: "add_players",
+  from: "OKC",
+  to: "DEN",
+  players: [{ player_id: JOE, player_name: "Isaiah Joe" }],
+});
+const SEND_JOE = "Send Isaiah Joe to DEN";
+const undoButton = () => page.querySelector('[aria-label^="Undo: OKC now also sends"]');
+
+/** An answer to a trade that is allowed and even. */
+const allowed = (request: TradeRequest) => {
+  const data = analysis(request);
+  return Response.json({
+    ...data,
+    salary: { ...data.salary, trade_legal: true, team_a_ok: true, team_a_rules: [] },
+    trade_rules: { ...data.trade_rules, status: "allowed" },
+    verdict: { verdict_team: "Even", reason: "" },
+  });
+};
+
+test("a suggestion's button adds its player and moves focus to Undo, which restores the earlier trade", async () => {
+  ideas = [ADD_JOE];
+  await openWithTrade();
+  await checked();
+  const before = checks[0]!.request;
+  const [caruso] = before.team_a.players!;
+
+  button(SEND_JOE).focus();
+  await click(SEND_JOE);
+  expect(document.activeElement).toBe(undoButton());
+  ideas = [];
+  await checked();
+  expect(checks[1]!.request).toEqual({
+    ...before,
+    team_a: { ...before.team_a, players: [caruso, { ...caruso, player_id: JOE, to: "DEN" }] },
+  });
+  expect(hasButton(SEND_JOE)).toBe(false);
+  expect(text()).toContain("OKC now also sends Isaiah Joe to DEN.");
+  expect(document.activeElement).toBe(undoButton());
+
+  await act(async () => (undoButton() as HTMLButtonElement).click());
+  expect(undoButton()).toBeNull();
+  expect(document.activeElement).toBe(headlineAbove());
+  await checked();
+  expect(checks[2]!.request).toEqual(before);
+});
+
+test("a suggestion's picks go to the team it names, not to the first other team", async () => {
+  ideas = [idea("value", { kind: "add_picks", from: "OKC", to: "BOS", pick_ids: ["OKC_2028", "OKC_2030"] })];
+  await openWithTrade();
+  await click("Add another team");
+  await until(() => !text().includes("Loading roster"));
+  await checked();
+  const before = checks[0]!.request;
+
+  await click("Send 2 picks to BOS");
+  await checked();
+  const picks = [
+    { id: "OKC_2028", to: "BOS" },
+    { id: "OKC_2030", to: "BOS" },
+  ];
+  expect(checks[1]!.request).toEqual({ ...before, team_a: { ...before.team_a, picks } });
+});
+
+test("while a check is running the suggestion buttons do nothing", async () => {
+  ideas = [ADD_JOE];
+  await openWithTrade();
+  await checked();
+  expect(button(SEND_JOE).getAttribute("aria-disabled")).toBe("false");
+
+  const release = holdAnswers();
+  await type(field<HTMLInputElement>("Trade date"), "2027-01-05");
+  const expectPaused = async () => {
+    expect(button(SEND_JOE).getAttribute("aria-disabled")).toBe("true");
+    await click(SEND_JOE);
+    expect(undoButton()).toBeNull();
+  };
+  await expectPaused();
+  await wait(CHECK_DELAY);
+  await expectPaused();
+  await wait(1000);
+  expect(checks).toHaveLength(2);
+  expect(checks[1]!.request.team_a).toEqual(checks[0]!.request.team_a);
+
+  await release[0]!();
+  expect(button(SEND_JOE).getAttribute("aria-disabled")).toBe("false");
+});
+
+test.each<[string, typeof answer, string[]]>([
+  ["before the share buttons when the trade fails", answer, ["Ways to fix it", "Copy link", "What changes hands"]],
+  ["after the assets when it is allowed and even", allowed, ["Copy link", "What changes hands", "Ways to balance it"]],
+])("suggestions come %s", async (_, answerWith, order) => {
+  respond = answerWith;
+  ideas = [ADD_JOE];
+  await openWithTrade();
+  await checked();
+  const places = order.map((part) => text().indexOf(part));
+  expect(places).not.toContain(-1);
+  expect(places).toEqual([...places].sort((a, b) => a - b));
+});
+
+test("suggestions that name no assets have no button", async () => {
+  ideas = [idea("salary"), idea("value")];
+  await openWithTrade();
+  await checked();
+  const section = [...page.querySelectorAll("section")].find((s) => s.textContent!.startsWith("Ways to fix it"))!;
+  expect(section.textContent).toContain("Idea: salary");
+  expect(section.textContent).toContain("Idea: value");
+  expect(section.querySelector("button")).toBeNull();
+});
+
+test("a suggestion taken out by hand does not offer Undo again when its player is sent again", async () => {
+  ideas = [ADD_JOE];
+  await openWithTrade();
+  await checked();
+  await click(SEND_JOE);
+  await choosePlayer("OKC", JOE, false);
+  expect(undoButton()).toBeNull();
+  await choosePlayer("OKC", JOE);
+  expect(undoButton()).toBeNull();
 });

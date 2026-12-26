@@ -3,9 +3,11 @@ import type { AnalysisResult, RuleCheck } from "./api";
 import { apronScale } from "./apron";
 import { AssetTable } from "./AssetTable";
 import { ComparisonChart } from "./ComparisonChart";
+import type { FixAction } from "./fixes";
 import { ForecastChart } from "./ForecastChart";
 import { comparison, forecastRows, headline, mainObstacle, teamResults, valueLine } from "./results";
 import { SalaryCheck } from "./SalaryCheck";
+import { AppliedFixes, needsFixing, Suggestions, type UndoLine } from "./Suggestions";
 import { teamColors } from "./teamColors";
 import { TradeStage } from "./TradeStage";
 import { STATUS_FILL } from "./VerdictLine";
@@ -24,6 +26,7 @@ export function ResultsView({
   assumed = [],
   outdated,
   reasons,
+  fixes,
 }: {
   data: AnalysisResult;
   share: ReactNode;
@@ -32,6 +35,8 @@ export function ResultsView({
   outdated?: { note: string } | null;
   /** The headline above the reasons, which the deal bar leads to. */
   reasons?: Ref<HTMLHeadingElement>;
+  /** Adds what a suggestion names to the trade, and takes it out again. */
+  fixes: { names: (action: FixAction) => string; onApply: (action: FixAction) => void; applied: UndoLine[] };
 }) {
   const teams = teamResults(data);
   const colors = teamColors(teams.map((t) => t.label));
@@ -42,6 +47,16 @@ export function ResultsView({
     .map((p) => String(p.player_name));
   const obstacle = mainObstacle(data, teams);
   const { trade_rules: rules, balance_suggestions: ideas = [] } = data;
+  const urgent = needsFixing(rules.status, ideas);
+  const suggestions = ideas.length > 0 && (
+    <Suggestions
+      ideas={ideas}
+      failing={rules.status === "not_allowed"}
+      names={fixes.names}
+      onApply={fixes.onApply}
+      paused={Boolean(outdated)}
+    />
+  );
 
   return (
     <div className="space-y-14">
@@ -81,7 +96,13 @@ export function ResultsView({
             on {rules.trade_date}.
           </p>
         </div>
-        <div className="mt-5">{share}</div>
+        {fixes.applied.length > 0 && (
+          <div className="mt-3">
+            <AppliedFixes lines={fixes.applied} />
+          </div>
+        )}
+        {urgent && <div className="mt-8">{suggestions}</div>}
+        <div className={urgent ? "mt-10" : "mt-5"}>{share}</div>
       </div>
 
       <RuleList data={data} />
@@ -109,19 +130,7 @@ export function ResultsView({
 
       <AssetTable assets={data.profiles} colors={colors} />
 
-      {ideas.length > 0 && (
-        <section>
-          <h2 className="heading">Ways to balance it</h2>
-          <ul className="mt-5 grid gap-x-16 gap-y-6 lg:grid-cols-2">
-            {ideas.map((s, i) => (
-              <li key={i}>
-                <h3 className="text-lg font-semibold">{s.title}</h3>
-                <p className="mt-1 max-w-prose text-ink2">{s.detail}</p>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      {!urgent && suggestions}
 
       <ValueNotes data={data} />
     </div>
