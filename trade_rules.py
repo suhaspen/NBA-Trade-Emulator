@@ -11,7 +11,7 @@ Each check has a status:
 - ``note``: worth knowing, but it does not affect the result
 
 Checks that pass are left out. Who can veto a trade, and who signed too recently, comes from
-data/trade_restrictions.csv, which is kept by hand like the cap sheet. ``ends`` is the first day the
+data/trade_restrictions.csv, which ``python -m data_update`` updates like the cap sheet. ``ends`` is the first day the
 restriction no longer applies; blank means it lasts the season. Roster sizes are the
 ``standard_players`` column of data/team_caps.csv.
 """

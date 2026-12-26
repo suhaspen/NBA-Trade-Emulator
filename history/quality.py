@@ -76,7 +76,9 @@ def birth_checks(r: pd.DataFrame, b: pd.DataFrame) -> dict:
 def current_pool_checks(
     r: pd.DataFrame, b: pd.DataFrame, pool: pd.DataFrame, pairs: pd.DataFrame
 ) -> dict:
-    reasons = pd.read_csv(ROOT / "data" / "unknown_salaries.csv")["reason"]
+    noted = pd.read_csv(ROOT / "data" / "unknown_salaries.csv")
+    # Players in absent_players.csv can be listed there too, but are not counted here.
+    reasons = noted.loc[noted["player_name"].isin(pool["player_name"]), "reason"]
     p = pool.rename(columns={"player_id": "nba_id"}).merge(pairs, on="nba_id", how="left")
     p = p.merge(b.loc[b["birth_date"] != "", ["player_id", "birth_date"]], on="player_id", how="left")
     return {
@@ -151,20 +153,32 @@ def updated_document(text: str, table: str) -> str:
     return f"{before}{START}\n{table}\n{END}{rest.split(END)[1]}"
 
 
+STATS_AS_OF = "2026-12-21"  # the date data/players.csv was taken
+
+
+def measured_document(as_of: str = STATS_AS_OF) -> tuple[str, str]:
+    """DATA_GAPS.md as it is, and as it should be."""
+    births = pd.read_csv(BIRTHS_CSV, dtype=str, keep_default_na=False)
+    pool = pd.read_csv(ROOT / "data" / "players.csv")
+    table = render(pd.read_csv(RAPTOR_CSV), births, pool, pd.read_csv(IDS_CSV), as_of)
+    old = GAPS_MD.read_text(encoding="utf-8")
+    return old, updated_document(old, table)
+
+
+def refresh(as_of: str = STATS_AS_OF) -> None:
+    GAPS_MD.write_text(measured_document(as_of)[1], encoding="utf-8")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="Refresh the measured section of DATA_GAPS.md")
     ap.add_argument("--check", action="store_true")
-    ap.add_argument("--as-of", default="2026-12-21", help="date data/players.csv was taken")
+    ap.add_argument("--as-of", default=STATS_AS_OF, help="date data/players.csv was taken")
     args = ap.parse_args()
-    births = pd.read_csv(BIRTHS_CSV, dtype=str, keep_default_na=False)
-    pool = pd.read_csv(ROOT / "data" / "players.csv")
-    table = render(pd.read_csv(RAPTOR_CSV), births, pool, pd.read_csv(IDS_CSV), args.as_of)
-    old = GAPS_MD.read_text(encoding="utf-8")
-    new = updated_document(old, table)
+    old, new = measured_document(args.as_of)
     if args.check:
         sys.exit("DATA_GAPS.md is out of date: run python -m history.quality" if new != old else 0)
-    GAPS_MD.write_text(new, encoding="utf-8")
-    print(table)
+    refresh(args.as_of)
+    print(new.split(START)[1].split(END)[0].strip())
 
 
 if __name__ == "__main__":

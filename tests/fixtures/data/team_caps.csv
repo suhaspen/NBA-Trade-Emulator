@@ -1,0 +1,31 @@
+season_end,team,apron_salary_mm,hard_cap,cap_room_mm,non_taxpayer_mle_mm,bi_annual_mm,room_exception_mm,standard_players,as_of,source,check
+2027,ATL,199.648,first,,0.944,5.477,,15,2026-12-25,https://jjnba.com/cba/hard-cap/,
+2027,BOS,198.722,first,,,5.477,,14,2026-12-25,https://jjnba.com/cba/hard-cap/,
+2027,BKN,169.045,,0.166,,,9.366,15,2026-12-25,https://jjnba.com/cba/hard-cap/,Cap room is before $4.4M of cap holds
+2027,CHA,171.492,first,,0.847026,,,15,2026-12-25,https://jjnba.com/cba/hard-cap/,
+2027,CHI,168.516,first,,,,9.366,14,2026-12-25,https://jjnba.com/cba/hard-cap/,
+2027,CLE,208.97,first,,,,,14,2026-12-25,https://jjnba.com/cba/hard-cap/,Fanspo puts them over the first apron by about $2M
+2027,DAL,190.675,first,,12.044,0.278017,,15,2026-12-25,https://jjnba.com/cba/hard-cap/,
+2027,DEN,213.662,,,,,,15,2026-12-25,https://jjnba.com/cba/hard-cap/,
+2027,DET,194.498,first,,3.720994,,,15,2026-12-25,https://jjnba.com/cba/hard-cap/,
+2027,GSW,221.338,second,,,,,15,2026-12-25,https://jjnba.com/cba/hard-cap/,
+2027,HOU,200.351,second,,8.98,5.477,,14,2026-12-25,https://jjnba.com/cba/hard-cap/,
+2027,IND,208.385,first,,6.994,5.477,,15,2026-12-25,https://jjnba.com/cba/hard-cap/,
+2027,LAC,195.012,first,,1.044,5.477,,14,2026-12-25,https://jjnba.com/cba/hard-cap/,
+2027,LAL,200.897,first,,,,,15,2026-12-25,https://jjnba.com/cba/hard-cap/,
+2027,MEM,163.589,first,,4.694,5.477,,15,2026-12-25,https://jjnba.com/cba/hard-cap/,"Shown as $3.7M under the cap, but its exceptions use up that room"
+2027,MIA,206.449,first,,3.379,5.477,,14,2026-12-25,https://jjnba.com/cba/hard-cap/,
+2027,MIL,192.412,first,,15.044,5.477,,14,2026-12-25,https://jjnba.com/cba/hard-cap/,"Fanspo puts them over the first apron, which their hard cap rules out"
+2027,MIN,217.151,second,,,,,14,2026-12-25,https://jjnba.com/cba/hard-cap/,
+2027,NOP,195.33,first,,7.044,5.477,,15,2026-12-25,https://jjnba.com/cba/hard-cap/,
+2027,NYK,220.877,,,,,,14,2026-12-25,https://jjnba.com/cba/hard-cap/,
+2027,OKC,217.649,,,,,,15,2026-12-25,https://jjnba.com/cba/hard-cap/,
+2027,ORL,221.622,,,,,,15,2026-12-25,https://jjnba.com/cba/hard-cap/,"Within $0.1M of the second apron, so any change can flip the tier"
+2027,PHI,207.186,first,,0.044,2.077,,14,2026-12-25,https://jjnba.com/cba/hard-cap/,
+2027,PHX,212.746,second,,,,,14,2026-12-25,https://jjnba.com/cba/hard-cap/,
+2027,POR,193.614,first,,15.044,5.477,,15,2026-12-25,https://jjnba.com/cba/hard-cap/,
+2027,SAC,200.744,first,,15.044,,,14,2026-12-25,https://jjnba.com/cba/hard-cap/,
+2027,SAS,200.98,first,,,5.477,,14,2026-12-25,https://jjnba.com/cba/hard-cap/,
+2027,TOR,208.051,first,,13.686237,5.477,,14,2026-12-25,https://jjnba.com/cba/hard-cap/,Mid-level amount from Hoops Rumors (part used); jjnba.com shows it unused
+2027,UTA,190.142,first,,3.044,,,15,2026-12-25,https://jjnba.com/cba/hard-cap/,
+2027,WAS,194.463,first,,15.044,,,15,2026-12-25,https://jjnba.com/cba/hard-cap/,
