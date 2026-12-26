@@ -65,7 +65,7 @@ scripts/experimental/        Archived notebook exports; nothing imports them
    `trade_legal` is `null` (neither passed nor failed) with the players named in
    `team_a_unknown_salaries` / `team_b_unknown_salaries`. `match_salary_mm` settles it.
    Players on two-way contracts are the exception: they have no cap hit, so they count as $0.
-4. Heuristic trade value: sum of `trade_value_score` (62% talent, 38% contract) plus pick values.
+4. Heuristic trade value: sum of `trade_value_score` (talent, adjusted for age and contract) plus pick values.
 5. ML trade value, when `data/ml_player_scores.csv` exists: sum of per-player
    `ml_value_score`; picks still use the catalog. The API returns both verdicts.
 
@@ -103,16 +103,19 @@ constant. Scores use the adjusted values; the API returns the raw `net_rating` a
 
 ### Trade value
 
-`trade_value_score` is 62% talent and 38% contract, each on a 0 to 100 scale.
+`trade_value_score` is talent × age × contract, scaled so that the best player is 100.
 
 - **Talent** is the player's impact: estimated RAPTOR (see [Aging model](#aging-model-experiment))
   over this season and the two before it. Each earlier season counts 0.3 times as much per minute
   as the next, and 600 minutes of low-minutes play are mixed in. `ml/player_impact.py` writes the ratings
   to `data/player_impact.csv`. A player missing from that file gets a rough rating from PIE and net rating.
-- **Contract** is 55% surplus and 45% age and availability. Surplus is what his production is worth
-  minus his salary, in $M, counted up to $50M either way. Worth is priced so that all production above a
-  minimum-contract player costs what teams pay above the minimum. Pay below $2.3M counts as $2.3M.
-  Contract length is not used.
+- **Age** runs from +15% at 22 or younger down to about -19% at 41.
+- **Contract** adds up to 15% or takes off up to 50%. It rests on surplus: what the player's production
+  is worth minus his salary, in $M, counted up to $50M either way. Worth is priced so that all production
+  above a minimum-contract player costs what teams pay above the minimum. Pay below $2.3M counts as
+  $2.3M. `contract_value_score` is 50 for a fair deal, plus or minus the surplus. Contract length is not used.
+
+A contract only scales talent, so a cheap deal cannot make a role player outrank a star.
 
 On seasons 2017-18 onward, which it was not fitted on, last season's rating correlates with what
 came next like this (`artifacts/player_impact_test.json`):
@@ -122,8 +125,8 @@ came next like this (`artifacts/player_impact_test.json`):
 | Player's RAPTOR the next season | 0.56 | 0.61 |
 | Team's net rating, ratings weighted by minutes | 0.76 | 0.80 |
 
-The old score also used points, which the past-season files do not have. The dollar pricing and the
-62/38 split are judgement calls, not tested against real trades. Players on strong teams still rate
+The old score also used points, which the past-season files do not have. The dollar pricing, the
+age scale and the contract limits are judgement calls, not tested against real trades. Players on strong teams still rate
 somewhat too high, and defense is still weakly measured.
 
 ### Salary matching
