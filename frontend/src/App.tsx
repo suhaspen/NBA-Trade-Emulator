@@ -10,13 +10,15 @@ import {
   type ExceptionType,
 } from "./api";
 import { ResultsView } from "./ResultsView";
+import { draftsFrom, shareHash, type LinkedTrade, type Seen, type SharedTrade, type TradeRequest } from "./share";
+import { SeenThen, SharePanel } from "./SharePanel";
 import { emptyTeam, teamBody, TeamPanel, type TeamDraft } from "./TeamPanel";
 
 /** The API takes at most this many. */
 const MAX_TEAMS = 8;
 
-export default function App() {
-  const [leagueYear, setLeagueYear] = useState(2025);
+export default function App({ shared, linkError }: { shared: SharedTrade | null; linkError: string }) {
+  const [leagueYear, setLeagueYear] = useState(shared?.trade.league_year ?? 2025);
   const [dataNote, setDataNote] = useState("");
   const [brackets, setBrackets] = useState<
     Array<{ id: string; short_label: string; rule: string }>
@@ -24,14 +26,18 @@ export default function App() {
   const [teams, setTeams] = useState<string[]>([]);
   const [teamsLoading, setTeamsLoading] = useState(true);
 
-  const [drafts, setDrafts] = useState<TeamDraft[]>([emptyTeam(0, "OKC"), emptyTeam(1, "DEN")]);
-  const nextId = useRef(2);
+  const [drafts, setDrafts] = useState<TeamDraft[]>(() =>
+    shared ? draftsFrom(shared) : [emptyTeam(0, "OKC"), emptyTeam(1, "DEN")],
+  );
+  const nextId = useRef(drafts.length);
   const [exceptionTypes, setExceptionTypes] = useState<ExceptionType[]>([]);
-  const [tradeDate, setTradeDate] = useState("");
+  const [tradeDate, setTradeDate] = useState(shared?.trade.trade_date ?? "");
 
   const [status, setStatus] = useState("");
-  const [error, setError] = useState("");
-  const [result, setResult] = useState<AnalysisResult | null>(null);
+  const [error, setError] = useState(linkError);
+  /** The last analysis, with the request it answers: the form may have changed since. */
+  const [done, setDone] = useState<{ request: TradeRequest | LinkedTrade; result: AnalysisResult } | null>(null);
+  const [seen, setSeen] = useState<Seen | null>(shared?.seen ?? null);
   const [mlMetricsAvailable, setMlMetricsAvailable] = useState(false);
 
   useEffect(() => {
@@ -43,7 +49,7 @@ export default function App() {
   useEffect(() => {
     getSeasonConfig()
       .then((c) => {
-        setLeagueYear(c.league_year_end);
+        if (!shared) setLeagueYear(c.league_year_end);
         setDataNote(staleDataNote(c));
       })
       .catch(() => {});
@@ -68,6 +74,26 @@ export default function App() {
       .catch(() => setTeams([]))
       .finally(() => setTeamsLoading(false));
   }, []);
+
+  /** Answer a shared trade as the link has it, even if the form can no longer offer all of it. */
+  useEffect(() => {
+    if (!shared) return;
+    let stale = false;
+    setStatus("Running…");
+    analyzeTrade(shared.trade)
+      .then((result) => {
+        if (!stale) setDone({ request: shared.trade, result });
+      })
+      .catch((e: Error) => {
+        if (!stale) setError(`This shared trade cannot be checked any more. ${e.message}`);
+      })
+      .finally(() => {
+        if (!stale) setStatus("");
+      });
+    return () => {
+      stale = true;
+    };
+  }, [shared]);
 
   const labels = drafts.map((d) => d.label);
   const unused = teams.filter((t) => !labels.includes(t));
@@ -98,17 +124,21 @@ export default function App() {
     }
     setError("");
     setStatus("Running…");
-    setResult(null);
+    setDone(null);
+    setSeen(null);
     try {
       const [team_a, team_b, ...more_teams] = sides;
-      const out = await analyzeTrade({
+      const request: TradeRequest = {
         league_year: leagueYear,
         trade_date: tradeDate || null,
-        team_a,
-        team_b,
+        team_a: team_a!,
+        team_b: team_b!,
         more_teams,
-      });
-      setResult(out);
+      };
+      const result = await analyzeTrade(request);
+      setDone({ request, result });
+      // Keep the trade in the address, so reloading the page or copying the address keeps it too.
+      window.history.replaceState(null, "", await shareHash(request, result));
       setStatus("");
     } catch (e) {
       setStatus("");
@@ -129,16 +159,6 @@ export default function App() {
       setError(e instanceof Error ? e.message : String(e));
       setStatus("");
     }
-  };
-
-  const downloadJson = () => {
-    if (!result) return;
-    const blob = new Blob([JSON.stringify(result, null, 2)], { type: "application/json" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = "trade_analysis.json";
-    a.click();
-    URL.revokeObjectURL(a.href);
   };
 
   return (
@@ -288,14 +308,19 @@ export default function App() {
           </div>
         </section>
 
-        {result && (
+        {seen && <SeenThen seen={seen} result={done?.result ?? null} />}
+
+        {done && (
           <div className="mt-12">
             <div className="mb-6 flex items-center gap-3">
               <span className="h-px flex-1 bg-gradient-to-r from-transparent via-line to-transparent" />
               <h2 className="text-xs font-semibold uppercase tracking-[0.2em] text-muted">Analysis</h2>
               <span className="h-px flex-1 bg-gradient-to-r from-transparent via-line to-transparent" />
             </div>
-            <ResultsView data={result} onDownloadJson={downloadJson} />
+            <SharePanel request={done.request} result={done.result} />
+            <div className="mt-6">
+              <ResultsView data={done.result} />
+            </div>
           </div>
         )}
 

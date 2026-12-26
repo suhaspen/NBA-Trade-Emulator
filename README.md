@@ -101,6 +101,26 @@ fields start with its key: `team_a_ok`, `team_b_ok`, `team_c_ok` and so on.
   cash also count, but the app cannot add them, so it says what is missing instead of failing the trade.
 - **Trade value** shows what each team gets minus what it sends (`team_a_net`).
 
+### Sharing a trade
+
+Above each result:
+
+- **Copy link** is for sending to other people. It opens a read-only page with the verdict, the rules behind it,
+  salaries and trade value. The page is static, on GitHub Pages, and the report travels in the link after `#`, so no
+  server stores or sees the trade.
+- **Copy editable link** opens the trade in the app. It fills in the form, runs the analysis again and compares the
+  answer with the one from the day the link was made. A blank trade date becomes that day's date. It opens only where
+  the app is running, so a `localhost` link works on one computer.
+- **Save as page** writes the read-only page as one HTML file, which opens in any browser.
+
+The read-only page leaves out player statistics, because NBA.com limits how they may be republished. Anyone can edit
+a link, and the page says so. It shows edited text as plain text, and links only to the sites listed in `CITED`.
+
+The page is in `frontend/viewer` (`npm run build:viewer`), and `.github/workflows/pages.yml` publishes it after each
+frontend change on `main`. This needs Settings > Pages > Source set to "GitHub Actions" once. A fork must change
+`VIEWER_URL` in `frontend/src/report.ts`. Links start with a version number (`#view=1.`, `#trade=1.`): links already
+sent must keep working, so raise it, and still read the old one, when the format changes.
+
 ### Value stats
 
 The bundled data comes from NBA.com, which does not publish BPM, VORP or win shares.
@@ -565,7 +585,9 @@ uvicorn webapp:app --host 127.0.0.1 --port 8000   # http://127.0.0.1:8000
 pytest tests/ -q
 ```
 
-They cover salary-matching limits for each apron tier, cap room and exceptions, pick ownership, expiry and
+Links and saved pages have their own tests: `cd frontend && npm test`.
+
+The Python tests cover salary-matching limits for each apron tier, cap room and exceptions, pick ownership, expiry and
 decay, season rollover, player resolution including duplicate names and Unicode fallback,
 HTTP 400 paths, the ML CSV merge, and a full offline training run against
 `tests/fixtures/ml_training_tiny.csv` with schema assertions on the baselines, the
@@ -621,7 +643,7 @@ from a test failure.
 | Job | What it does |
 |---|---|
 | `backend` | Python 3.12, pip cache, `pytest tests/ -q`. |
-| `frontend` | Node 20, npm cache, `npm ci` and `npm run build`. |
+| `frontend` | Node 20, npm cache, `npm ci`, `npm run build`, `npm run build:viewer` and `npm test`. |
 | `docker` | Builds the image via `docker/build-push-action` with buildx and GitHub Actions layer cache, starts the container, polls `/api/health` for up to 30s, then asserts `GET /` and `POST /api/analyze` both return 200 and that the analyze body is well formed. Container logs are printed on both success and failure. |
 
 The Docker smoke test reads two teams and two player IDs from the running API rather than
