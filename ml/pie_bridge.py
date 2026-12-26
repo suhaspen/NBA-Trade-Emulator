@@ -42,16 +42,28 @@ FEATURE_SETS = {
     "pie_only": ["pie"],
     "pie_and_ratings": ["pie", "off_rating", "def_rating", "ts_pct", "min_per_game"],
 }
+FEATURE_SETS["with_teammates"] = FEATURE_SETS["pie_and_ratings"] + ["team_off_rating", "team_def_rating"]
 RATINGS = ["pie", "off_rating", "def_rating", "ts_pct"]
+# RAPTOR used box scores alone before 2000-01, so leaving those seasons out is worth trying.
+FIRST_SEASONS = (1997, 2001)
 
 
 def relative_to_season(df: pd.DataFrame) -> pd.DataFrame:
-    """Subtract each season's minutes-weighted average, since league scoring drifts."""
+    """Subtract each season's minutes-weighted average, since league scoring drifts.
+
+    Also adds ``team_off_rating`` and ``team_def_rating``, the average of his teammates'
+    ratings: on-court ratings are shared, so without this good teams' role players look too good.
+    """
     out = df.copy()
     minutes = out["games_played"] * out["min_per_game"]
     total = minutes.groupby(out["season"]).transform("sum")
     for c in RATINGS:
         out[c] = out[c] - (out[c] * minutes).groupby(out["season"]).transform("sum") / total
+    team = [out["season"], out["team"].astype(str)]
+    others = minutes.groupby(team).transform("sum") - minutes
+    for c in ("off_rating", "def_rating"):
+        share = out[c] * minutes
+        out[f"team_{c}"] = ((share.groupby(team).transform("sum") - share) / others.where(others > 0)).fillna(0.0)
     return out
 
 
@@ -67,9 +79,15 @@ def run(rows: pd.DataFrame) -> dict:
     train, val = rows[s <= LAST_TRAIN_SEASON], rows[(s > LAST_TRAIN_SEASON) & (s <= LAST_VAL_SEASON)]
     test = rows[s > LAST_VAL_SEASON]
     trials = [
-        {"features": f, "model": m, "val_mae": score(val, fit(m, train, cols).predict(val[cols]))["mae"]}
+        {
+            "features": f,
+            "model": m,
+            "first_season": first,
+            "val_mae": score(val, fit(m, train[train["season"] >= first], cols).predict(val[cols]))["mae"],
+        }
         for f, cols in FEATURE_SETS.items()
         for m in ("ridge", "boosting")
+        for first in FIRST_SEASONS
     ]
     best = min(trials, key=lambda t: t["val_mae"])
     cols, both = FEATURE_SETS[best["features"]], pd.concat([train, val])
@@ -85,7 +103,9 @@ def run(rows: pd.DataFrame) -> dict:
         "test": {
             "league_average": score(test, np.full(len(test), average)),
             "straight_line_on_pie": score(test, pie_line),
-            "model": score(test, fit(best["model"], both, cols).predict(test[cols])),
+            "model": score(
+                test, fit(best["model"], both[both["season"] >= best["first_season"]], cols).predict(test[cols])
+            ),
         },
     }
 
@@ -100,7 +120,7 @@ def estimated_history(
     """
     cols = FEATURE_SETS[chosen["features"]]
     known = training_rows(pie, raptor, ids)
-    known = known[known["season"] <= fit_through]
+    known = known[known["season"].between(chosen["first_season"], fit_through)]
     out = relative_to_season(pie).merge(ids, on="nba_id", validate="many_to_one")
     for rating in ("raptor_total", "raptor_offense", "raptor_defense"):
         out[rating] = fit(chosen["model"], known.assign(target=known[rating]), cols).predict(out[cols])

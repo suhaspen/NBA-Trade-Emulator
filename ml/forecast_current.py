@@ -1,13 +1,13 @@
 """
-Forecast current players' RAPTOR for this season and the next two.
+Forecast current players' RAPTOR for the next two seasons.
 
 Steps: estimate every season from 1996-97 with ml/pie_bridge.py, fit the aging model of
-ml/aging_model.py on real RAPTOR to 2021-22, then forecast from the last complete season.
-This season's partial stats are not used as an input, because the model was only ever tested
-on complete seasons. They are used to check the forecast instead.
+ml/aging_model.py on real RAPTOR to 2021-22, then forecast. The starting point is this
+season so far, or last season for players with too few minutes yet. Few minutes are
+pulled toward a low-minutes average, so a part-season moves the forecast less.
 
-Needs data/nba_com/ (python -m history.nba_pie). Writes data/history/current_forecasts.csv.
-Nothing in the web app reads it.
+Needs data/nba_com/ (python -m history.nba_pie). Writes data/player_forecasts.csv, which the
+app shows as an experimental forecast. It does not change any trade value or verdict.
 
   python -m ml.forecast_current
 """
@@ -16,28 +16,33 @@ from __future__ import annotations
 
 import json
 
+import numpy as np
 import pandas as pd
 
 from history.nba_pie import load
-from history.sources import HISTORY_DIR, IDS_CSV, RAPTOR_CSV, ROOT
+from history.sources import IDS_CSV, RAPTOR_CSV, ROOT
 from ml.aging_model import (
     AGE_FEATURES,
     BASE_FEATURES,
     HORIZONS,
     MIN_MINUTES,
+    PLACE_PRIOR_MINUTES,
     add_target,
     build_features,
     fit,
+    fit_place,
     load_history,
     low_minutes_average,
+    place_rows,
     run_horizon,
     score,
 )
 from ml.pie_bridge import METRICS_JSON, estimated_history
 
-FORECASTS_CSV = HISTORY_DIR / "current_forecasts.csv"
+FORECASTS_CSV = ROOT / "data" / "player_forecasts.csv"
 CHECK_JSON = ROOT / "artifacts" / "current_forecast_check.json"
 COLS = BASE_FEATURES + AGE_FEATURES
+MIN_INPUT_MINUTES = 250  # About as accurate as 500 for the players it adds
 
 
 def with_snapshot(pie: pd.DataFrame, pool: pd.DataFrame, season: int) -> pd.DataFrame:
@@ -60,10 +65,20 @@ def choose_model(trials: dict[int, list[dict]]) -> dict:
 
 def forecast(history: pd.DataFrame, inputs: pd.DataFrame, horizon: int, prior: dict, chosen: dict) -> pd.DataFrame:
     """Predictions ``horizon`` seasons ahead for every input row, fitted on real RAPTOR."""
-    rows = add_target(build_features(inputs, prior, chosen["prior_minutes"]), history, horizon)
+    rows = add_target(build_features(inputs, prior, chosen["prior_minutes"], MIN_INPUT_MINUTES), history, horizon)
     rows = rows[rows["age"].notna()].copy()
     known = rows[rows["target_mp"] >= MIN_MINUTES]
     rows["forecast"] = fit(chosen["model"], known, COLS).predict(rows[COLS])
+    return rows
+
+
+def keep_place(history: pd.DataFrame, inputs: pd.DataFrame, horizon: int, prior: dict) -> pd.DataFrame:
+    """Chance of MIN_MINUTES or more ``horizon`` seasons ahead. Complete seasons only: a
+    part-season's minutes would look like a small role."""
+    features = build_features(inputs, prior, PLACE_PRIOR_MINUTES, MIN_INPUT_MINUTES)
+    model = fit_place(place_rows(features, history, horizon))
+    rows = features[features["age"].notna()].copy()
+    rows["chance"] = model.predict_proba(rows[COLS])[:, 1]
     return rows
 
 
@@ -102,27 +117,37 @@ def main() -> None:
     history = load_history()
     prior = low_minutes_average(inputs)
     since_pie = history[history["season"] >= inputs["season"].min()]
-    trials = {h: run_horizon(since_pie, prior, h, inputs)["validation_trials"] for h in HORIZONS}
+    trials = {h: run_horizon(since_pie, prior, h, inputs, MIN_INPUT_MINUTES)["validation_trials"] for h in HORIZONS}
     model = choose_model(trials)
     by_horizon = {h: forecast(history, inputs, h, prior, model) for h in HORIZONS}
 
     out = inputs[(inputs["season"] == season) & inputs["nba_id"].isin(pool["player_id"])]
-    out = out[["nba_id", "player_id", "player_name", "age", "mp", "raptor_total"]]
-    out = out.rename(columns={"raptor_total": "estimate_this_season", "mp": "minutes_this_season"})
-    out["estimate_this_season"] = out["estimate_this_season"].where(out["minutes_this_season"] >= MIN_MINUTES)
-    for h, rows in by_horizon.items():
-        last = rows[rows["season"] == season - 1].set_index("player_id")
-        if h == 1:
-            out["estimate_last_season"] = out["player_id"].map(last["raptor_total"])
-        out[f"forecast_{season - 1 + h}"] = out["player_id"].map(last["forecast"])
-    out = out.sort_values(f"forecast_{season}", ascending=False, na_position="last").round(2)
+    out = out[["nba_id", "player_id", "player_name", "age", "mp"]].rename(columns={"mp": "minutes_this_season"})
+    this_season = (out["minutes_this_season"] >= MIN_INPUT_MINUTES) & out["age"].notna()
+
+    def column(rows: pd.DataFrame, base: int, name: str) -> pd.Series:
+        return out["player_id"].map(rows[rows["season"] == base].set_index("player_id")[name])
+
+    def start_from(ahead: int, name: str) -> pd.Series:
+        """``ahead`` seasons after this one, from this season if he has the minutes."""
+        now, last = by_horizon[ahead], by_horizon[ahead + 1]
+        return column(now, season, name).where(this_season, column(last, season - 1, name))
+
+    for ahead in (1, 2):
+        out[f"forecast_{season + ahead}"] = start_from(ahead, "forecast")
+        chances = keep_place(since_pie, inputs, ahead + 1, prior)
+        out[f"plays_{season + ahead}"] = column(chances, season - 1, "chance")
+    out["starts_from"] = np.where(this_season, season, season - 1)
+    out.loc[out[f"forecast_{season + 1}"].isna(), "starts_from"] = np.nan
+    out["starts_from"] = out["starts_from"].astype("Int64")
+    out = out.sort_values(f"forecast_{season + 1}", ascending=False, na_position="last").round(2)
     out.to_csv(FORECASTS_CSV, index=False)
 
     check = {
         "note": recent_check.__doc__.split("\n\n")[1].replace("\n    ", " ").replace("\n", " ").strip(),
         "chosen": model,
         "players": len(out),
-        "with_forecast": int(out[f"forecast_{season}"].notna().sum()),
+        "with_forecast": int(out[f"forecast_{season + 1}"].notna().sum()),
         "seasons": recent_check(by_horizon[1], inputs, last_real),
     }
     CHECK_JSON.write_text(json.dumps(check, indent=2) + "\n", encoding="utf-8")
