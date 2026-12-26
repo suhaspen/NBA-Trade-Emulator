@@ -4,6 +4,7 @@ import pytest
 
 from cba_rules import (
     BRACKETS,
+    apply_hard_cap,
     check_side,
     expanded_tpe_mm,
     get_band,
@@ -116,6 +117,15 @@ def test_using_cap_room_gives_up_other_exceptions():
     assert check_side([], [10.0, 8.0], None, 2026, cap_room_mm=10.0, exceptions=[mle]).ok is False
     both = check_side([], [10.0, 8.0], None, 2026, cap_room_mm=10.0, exceptions=[room_exc])
     assert routes(both) == [("cap_room", (0,)), ("room_exception", (1,))]
+    gives_up = "This trade uses cap room, which gives up this exception."
+    used = check_side([], [10.0], None, 2026, cap_room_mm=10.0, exceptions=[room_exc, mle])
+    assert used.exception_blocks == (None, gives_up) and used.notes == ()
+    # Room that is entered but not used, or not enough, gives up nothing.
+    for salary in (12.0, 90.0):
+        check = check_side([], [salary], None, 2026, cap_room_mm=1.0, exceptions=[room_exc, mle])
+        assert check.exception_blocks == (None, None)
+    # Nor does a trade that the hard cap stops.
+    assert apply_hard_cap(used, 1, 10.0, 5.0, "first", 2026).exception_blocks == (None, None)
 
 
 def test_trade_exception_has_the_cushion_only_below_the_apron():
@@ -152,6 +162,12 @@ def test_aprons_bar_most_exceptions(bracket):
     check = check_side([], [4.0], bracket, 2026, cap_room_mm=50.0, exceptions=barred)
     assert check.ok is False
     assert len(check.notes) == 5
+    assert check.exception_blocks == (
+        "Made in an earlier season, so not available over the first apron.",
+        *["Not available over the first apron."] * 3,
+    )
+    new = make_exception("trade_exception", 5.0, 2026)
+    assert check_side([], [4.0], bracket, 2026, exceptions=[barred[1], new]).exception_blocks[1] is None
 
 
 def test_minimum_contract_needs_no_salary_at_any_tier():

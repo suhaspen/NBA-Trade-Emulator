@@ -72,6 +72,7 @@ def team_cap_inputs(
                 # They last one year, so this one was made before the league year began on 1 July.
                 "prior_season": expires < date(league_year, 7, 1),
                 "note": f"{e['player']}, to {expires.isoformat()}",
+                "player": e["player"],
                 "expires": expires.isoformat(),
             }
         )

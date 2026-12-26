@@ -300,7 +300,87 @@ def test_sending_ids_changes_nothing_else_for_old_clients(client):
     new, old = out(*CLOSE), out(exc(None, 35.0), exc(None, 35.25))
     assert new["salary"]["team_a_rules"][0].pop("exception_id") == "high"
     assert old["salary"]["team_a_rules"][0].pop("exception_id") is None
+    assert [e.pop("id") for e in new["salary"]["team_a_exceptions"]] == ["low", "high"]
+    assert [e.pop("id") for e in old["salary"]["team_a_exceptions"]] == [None, None]
     assert new == old
+
+
+# --- /api/analyze: the state of each exception sent ---------------------------------------
+
+
+def states(client, incoming, exceptions, sent=(), trade_date=None, **extra):
+    """(id, state, reason) for each exception AAA sent, and whether AAA's side passes."""
+    b = side("BBB", *zip((BOB, CHIP), incoming, strict=False))
+    body = request(side("AAA", *sent, exceptions=exceptions, **extra), b, trade_date=trade_date)
+    salary = analyze(client, body)["salary"]
+    assert salary["team_b_exceptions"] == []
+    rows = salary["team_a_exceptions"]
+    assert [e["kind"] for e in rows] == [e["kind"] for e in exceptions]
+    return [(e["id"], e["state"], e["reason"]) for e in rows], salary["team_a_ok"]
+
+
+MLE = exc("mle", 15.0, "non_taxpayer_mle")
+OLD = exc("old", 20.0, prior_season=True)
+ROOM = exc("room", 9.366, "room_exception")
+GIVEN_UP = "This trade uses cap room, which gives up this exception."
+UNDECIDED = "Not decided, because a salary is not on file."
+
+
+@pytest.mark.parametrize(
+    "incoming, exceptions, extra, expected, ok",
+    [
+        ([20.0], [MLE, exc("tpe", 20.0)], {}, [("mle", "available", None), ("tpe", "used", None)], True),
+        ([90.0], [MLE], {}, [("mle", "available", None)], False),
+        (
+            [20.0],
+            [MLE, OLD, exc("new", 20.0)],
+            OVER,
+            [
+                ("mle", "blocked", "Not available over the first apron."),
+                ("old", "blocked", "Made in an earlier season, so not available over the first apron."),
+                ("new", "used", None),
+            ],
+            True,
+        ),
+        ([5.0, 9.0], [ROOM, MLE], {"cap_room_mm": 5.0}, [("room", "used", None), ("mle", "blocked", GIVEN_UP)], True),
+        ([5.0], [ROOM, MLE], {"cap_room_mm": 5.0}, [("room", "available", None), ("mle", "blocked", GIVEN_UP)], True),
+        # The hard cap stops the trade, so nothing is used.
+        ([20.0], [OLD], {"hard_cap": "first", "first_apron_room_mm": 10}, [("old", "available", None)], False),
+        # The same exception twice, with and without ids: the first is used.
+        ([18.0], [OLD, OLD], {}, [("old", "used", None), ("old", "available", None)], True),
+        ([18.0], [exc(None, 20.0)] * 2, {}, [(None, "used", None), (None, "available", None)], True),
+        ([18.0, 18.0], [exc(None, 20.0)] * 2, {}, [(None, "used", None)] * 2, True),
+    ],
+)
+def test_state_of_each_exception(client, incoming, exceptions, extra, expected, ok):
+    assert states(client, incoming, exceptions, **extra) == (expected, ok)
+
+
+@pytest.mark.parametrize("sends_unknown", [True, False])
+def test_exceptions_are_undecided_when_a_salary_is_unknown(client, sends_unknown):
+    unknown = ALICE if sends_unknown else BOB
+    rows = [{**r, "salary_2023_24": None} if r["player_id"] == unknown else r for r in MINIMAL_PLAYER_ROWS]
+    pool = enrich_player_pool(pd.DataFrame(rows))
+    app.dependency_overrides[get_player_pool] = lambda: pool
+    sent = [exc("tpe", 40.0), MLE, exc("gone", 40.0, expires="2026-12-25")]
+    # Over the apron, where MLE would be blocked if the tier were certain.
+    got, ok = states(client, [None], sent, sent=[(ALICE,)], **OVER)
+    assert ok is None
+    gone = "Expires 25 December 2026, before the trade on 26 December 2026."
+    assert got == [("tpe", None, UNDECIDED), ("mle", None, UNDECIDED), ("gone", "blocked", gone)]
+
+
+def test_exception_works_until_the_day_it_expires(client):
+    tpe = exc("tpe", 20.0, expires="2027-02-05")
+    for day in (None, "2027-02-04", "2027-02-05"):
+        assert states(client, [20.0], [tpe], trade_date=day) == ([("tpe", "used", None)], True)
+    late = "Expires 5 February 2027, before the trade on 10 February 2027."
+    assert states(client, [20.0], [tpe], trade_date="2027-02-10") == ([("tpe", "blocked", late)], False)
+    # An equal one that is still good is used, and the order sent is kept.
+    got, ok = states(client, [20.0], [tpe, exc("new", 20.0)], trade_date="2027-02-10")
+    assert ok is True and got == [("tpe", "blocked", late), ("new", "used", None)]
+    # Without a last day it never expires.
+    assert states(client, [20.0], [exc(None, 20.0)], trade_date="2027-02-10") == ([(None, "used", None)], True)
 
 
 # --- /api/picks ---------------------------------------------------------------------------

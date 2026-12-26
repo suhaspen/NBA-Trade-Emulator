@@ -125,6 +125,10 @@ class ExceptionInput(BaseModel):
     id: str | None = Field(
         None, max_length=100, description="Id from /api/team-cap. A salary rule that uses this exception names it"
     )
+    expires: date | None = Field(
+        None,
+        description="Last day to use it, from /api/team-cap. An exception that has expired by the trade date is not used",
+    )
 
 
 class SideInput(BaseModel):
@@ -162,7 +166,7 @@ class TradeRequest(BaseModel):
         description="Calendar year the season ends; drives pick TV decay and salary matching",
     )
     trade_date: date | None = Field(
-        None, description="Day of the trade, for signing, consent and deadline rules. Omit for today"
+        None, description="Day of the trade, for signing, consent, deadline and exception expiry rules. Omit for today"
     )
 
 
