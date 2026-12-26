@@ -98,11 +98,11 @@ def combine(verdicts: list[bool | None]) -> bool | None:
     return False if False in verdicts else None if None in verdicts else True
 
 
-def ask_app(pool: pd.DataFrame, side_a: dict, side_b: dict, year: int, day: str | None = None) -> dict | str:
-    """Full app result for a two-team trade, or the error a user would see."""
+def ask_app(pool: pd.DataFrame, sides: list[dict], year: int, day: str | None = None) -> dict | str:
+    """Full app result for a trade, or the error a user would see."""
     try:
         when = date.fromisoformat(day) if day else None
-        return analyze_trade(pool, side_a, side_b, league_year=year, trade_date=when)
+        return analyze_trade(pool, *sides[:2], league_year=year, trade_date=when, more_teams=sides[2:])
     except ValueError as e:
         return str(e)
 
@@ -139,21 +139,22 @@ def run_real(data: dict, pools: dict[int, pd.DataFrame]) -> dict:
             sides.append(side)
             plain.append(side["ok_matching_only"])
             full.append(side["ok"])
-        as_shipped = None
-        if len(trade["teams"]) == 2:
-            a, b = trade["teams"]
-            # Salary only: the lists behind the other rules describe late December 2026.
-            as_shipped = ask_app(
-                pool,
-                *(
-                    {
-                        "label": t,
-                        "players": [spec(pool, m["player"]) for m in trade["moves"] if m["from"] == t],
-                    }
-                    for t in (a, b)
-                ),
-                year,
-            )
+        # Salary only: the lists behind the other rules describe late December 2026. Teams that
+        # moved only picks, cash or draft rights are left out, because trades.json has no such moves.
+        in_moves = [t for t in trade["teams"] if any(t in (m["from"], m["to"]) for m in trade["moves"])]
+        as_shipped = ask_app(
+            pool,
+            [
+                {
+                    "label": t,
+                    "players": [
+                        {**spec(pool, m["player"]), "to": m["to"]} for m in trade["moves"] if m["from"] == t
+                    ],
+                }
+                for t in in_moves
+            ],
+            year,
+        )
         trades.append(
             {
                 "id": trade["id"],
@@ -172,8 +173,11 @@ def run_illegal(pools: dict[int, pd.DataFrame]) -> list[dict]:
     for ex in json.loads((HERE / "illegal.json").read_text(encoding="utf-8"))["examples"]:
         year = ex.get("league_year", 2026)
         pool = pools[year]
-        a, b = ({**ex[k], "players": [spec(pool, n) for n in ex[k]["players"]]} for k in "ab")
-        got = ask_app(pool, a, b, year, ex.get("trade_date"))
+        sides = []
+        for side in (ex[k] for k in "abc" if k in ex):
+            to = side.get("to", {})  # player -> team, needed with three teams
+            sides.append({**side, "players": [{**spec(pool, n), "to": to.get(n)} for n in side["players"]]})
+        got = ask_app(pool, sides, year, ex.get("trade_date"))
         if isinstance(got, str):
             result = "caught"
         elif "trade_date" in ex:
@@ -203,7 +207,7 @@ def main() -> None:
     two = [t for t in trades if t["two_team"]]
     groups = {
         "two-team trades": two,
-        "trades with 3+ teams (checked per team; the app itself takes only two)": [
+        "trades with 3+ teams": [
             t for t in trades if not t["two_team"]
         ],
         "teams receiving a player": sides,
@@ -213,13 +217,11 @@ def main() -> None:
         print(f"  salary matching only:          {counts(rows, 'ok_matching_only')}")
         print(f"  with cap room and exceptions:  {counts(rows, 'ok')}")
 
-    errors = [t["id"] for t in two if isinstance(t["as_shipped"], str)]
-    ok = [t["id"] for t in two if isinstance(t["as_shipped"], dict) and t["as_shipped"]["salary"]["trade_legal"]]
-    unsure = [t["id"] for t in two if isinstance(t["as_shipped"], dict) and t["as_shipped"]["salary"]["trade_legal"] is None]
-    print(
-        f"\napp with its own salaries and no extra inputs, two-team only: accepted {len(ok)}, "
-        f"undecided {len(unsure)}, errors {len(errors)} {errors}"
-    )
+    print("\napp with its own salaries and no extra inputs:")
+    for label, rows in (("two-team", two), ("3+ teams", [t for t in trades if not t["two_team"]])):
+        errors = {t["id"]: t["as_shipped"] for t in rows if isinstance(t["as_shipped"], str)}
+        c = Counter(t["as_shipped"]["salary"]["trade_legal"] for t in rows if t["id"] not in errors)
+        print(f"  {label}: accepted {c[True]}, rejected {c[False]}, undecided {c[None]}, errors {len(errors)} {errors}")
 
     print("\nrules behind the accepted teams:")
     for rule, n in Counter(r for s in sides if s["ok"] for r in s["rules"]).most_common():

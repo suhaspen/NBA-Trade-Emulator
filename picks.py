@@ -301,6 +301,17 @@ def _may_not_convey(pick_id: str) -> bool:
     return _any_pick(pick_id).get("status") == UNSURE or pick_id.endswith("_prot")
 
 
+def counts_as_contact(pick_id: str) -> bool | None:
+    """
+    Whether sending this pick counts as dealing with a team in a trade of three or more.
+
+    Only a pick that must convey does, not a swap. None if this one may not convey.
+    """
+    if _any_pick(pick_id)["round"] is None:
+        return False
+    return None if _may_not_convey(pick_id) else True
+
+
 def stepien_problem(
     team: str | None,
     sent: Collection[str],
