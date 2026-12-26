@@ -264,6 +264,8 @@ def api_players(
             # null = unknown, so clients cannot mistake a missing contract for $0
             "salary_mm": round(float(r["salary_mm"]), 2) if pd.notna(r["salary_mm"]) else None,
         }
+        if r.get("two_way"):
+            entry["two_way"] = True
         if "player_id" in r.index and pd.notna(r["player_id"]):
             entry["player_id"] = int(r["player_id"])
         if "ml_value_score" in r.index and pd.notna(r["ml_value_score"]):

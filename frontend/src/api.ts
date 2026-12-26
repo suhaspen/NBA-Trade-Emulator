@@ -89,6 +89,8 @@ export type RosterPlayer = {
   /** null when no contract was found; never treat as $0 */
   salary_mm: number | null;
   player_id?: number;
+  /** On a two-way contract: no cap hit, so no salary to match */
+  two_way?: boolean;
   /** Offline ML 0–100 (PIE regression); optional */
   ml_value_score?: number;
   ml_pie_predicted?: number;
@@ -120,6 +122,11 @@ export type AnalysisResult = {
   verdict_ml?: Record<string, unknown> | null;
   balance_suggestions?: Array<{ category: string; title: string; detail: string }>;
   meta?: Record<string, unknown>;
+};
+
+export type PlayerForecast = {
+  starts_from: string;
+  seasons: Array<{ season: string; rating: number | null; chance_of_regular_role: number | null }>;
 };
 
 export type RadarSeries = {

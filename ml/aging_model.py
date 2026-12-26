@@ -13,8 +13,8 @@ over few minutes is mostly noise. The model is compared with two baselines: "sam
 season", and a straight-line fit on the weighted average of the last three seasons, tuned
 the same way as the model so that it is a fair opponent.
 
-Nothing in the web app reads the output. RAPTOR ends in 2021-22, so forecasts for today's
-players start from estimated ratings: see ml/pie_bridge.py and ml/forecast_current.py.
+It also gives the chance that a player still gets regular minutes, since a rating forecast
+assumes that he does. RAPTOR ends in 2021-22, so forecasts for today's players start from estimated ratings: see ml/pie_bridge.py and ml/forecast_current.py.
 
 Run from the repo root (after python -m history.sources):
   python -m ml.aging_model
@@ -29,7 +29,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from sklearn.ensemble import HistGradientBoostingRegressor
-from sklearn.linear_model import Ridge
+from sklearn.linear_model import LogisticRegression, Ridge
+from sklearn.metrics import roc_auc_score
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
@@ -44,6 +45,7 @@ LAST_TRAIN_SEASON = 2013
 LAST_VAL_SEASON = 2017
 RECENCY_WEIGHTS = (5.0, 4.0, 3.0)  # this season, last season, the one before
 PRIOR_MINUTES_GRID = (250, 500, 1000, 2000)
+PLACE_PRIOR_MINUTES = 1000
 SEED = 42
 
 BASE_FEATURES = ["r0", "weighted3", "offense0", "defense0", "log_mp0", "log_mp3", "seasons_played"]
@@ -76,10 +78,12 @@ def low_minutes_average(history: pd.DataFrame) -> dict[str, float]:
     }
 
 
-def build_features(history: pd.DataFrame, prior: dict[str, float], prior_minutes: float) -> pd.DataFrame:
-    """One row per player-season with MIN_MINUTES or more, using that season and earlier."""
+def build_features(
+    history: pd.DataFrame, prior: dict[str, float], prior_minutes: float, min_minutes: float = MIN_MINUTES
+) -> pd.DataFrame:
+    """One row per player-season with ``min_minutes`` or more, using that season and earlier."""
     lookup = history.set_index(["player_id", "season"])
-    out = history[history["mp"] >= MIN_MINUTES].copy()
+    out = history[history["mp"] >= min_minutes].copy()
 
     def earlier(col: str, lag: int) -> np.ndarray:
         idx = pd.MultiIndex.from_arrays([out["player_id"], out["season"] - lag])
@@ -161,13 +165,14 @@ def run_horizon(
     prior: dict[str, float],
     horizon: int,
     inputs: pd.DataFrame | None = None,
+    min_minutes: float = MIN_MINUTES,
 ) -> dict:
     """Fit and test one horizon. ``inputs`` replaces the ratings the model sees, never the
     ratings it is scored against."""
     inputs = history if inputs is None else inputs
 
     def usable(prior_minutes: float) -> dict[str, pd.DataFrame]:
-        rows = add_target(build_features(inputs, prior, prior_minutes), history, horizon)
+        rows = add_target(build_features(inputs, prior, prior_minutes, min_minutes), history, horizon)
         # Same rows for every model, so a row without an age is left out of all of them.
         rows = rows[(rows["target_mp"] >= MIN_MINUTES) & rows["age"].notna()]
         return split(rows)
@@ -229,6 +234,40 @@ def run_horizon(
     }
 
 
+def place_rows(features: pd.DataFrame, history: pd.DataFrame, horizon: int) -> pd.DataFrame:
+    """Every player, with 1 if he played MIN_MINUTES ``horizon`` seasons later and 0 if not."""
+    rows = add_target(features, history, horizon)
+    rows = rows[(rows["target_season"] <= history["season"].max()) & rows["age"].notna()].copy()
+    rows["kept_place"] = (rows["target_mp"].fillna(0) >= MIN_MINUTES).astype(int)
+    return rows
+
+
+def fit_place(rows: pd.DataFrame):
+    """Chance that a player still gets MIN_MINUTES: the forecasts assume that he does."""
+    model = make_pipeline(StandardScaler(), LogisticRegression(max_iter=1000))
+    return model.fit(rows[BASE_FEATURES + AGE_FEATURES], rows["kept_place"])
+
+
+def score_place(features: pd.DataFrame, history: pd.DataFrame, horizon: int) -> dict:
+    parts = split(place_rows(features, history, horizon))
+    known, test = pd.concat([parts["train"], parts["val"]]), parts["test"]
+    chance = fit_place(known).predict_proba(test[BASE_FEATURES + AGE_FEATURES])[:, 1]
+    y = test["kept_place"].to_numpy()
+    bands = pd.cut(chance, [0, 0.4, 0.6, 0.8, 0.9, 1.0])
+    table = pd.DataFrame({"band": bands, "said": chance, "happened": y}).groupby("band", observed=True)
+    return {
+        "horizon_seasons": horizon,
+        "n_test": len(test),
+        "auc": round(float(roc_auc_score(y, chance)), 3),
+        "brier": round(float(np.mean((chance - y) ** 2)), 4),
+        "brier_same_chance_for_all": round(float(np.mean((known["kept_place"].mean() - y) ** 2)), 4),
+        "calibration": [
+            {"n": len(g), "said": round(float(g["said"].mean()), 2), "happened": round(float(g["happened"].mean()), 2)}
+            for _, g in table
+        ],
+    }
+
+
 def aging_curve(history: pd.DataFrame, prior: dict[str, float]) -> pd.DataFrame:
     """Average one-season change in rating by age, for players with enough minutes in both.
 
@@ -269,9 +308,12 @@ def run(history: pd.DataFrame) -> tuple[dict, pd.DataFrame]:
         },
         "low_minutes_average": {k: round(v, 3) for k, v in prior.items()},
         "horizons": [run_horizon(history, prior, h) for h in HORIZONS],
+        "keeps_500_minutes": [
+            score_place(build_features(history, prior, PLACE_PRIOR_MINUTES), history, h) for h in HORIZONS
+        ],
         "note": (
-            "Players who fell below the minutes cutoff or left the league are not scored, so "
-            "these errors describe players who kept playing. See DATA_GAPS.md."
+            "Players who fell below the minutes cutoff or left the league have no rating to score, "
+            "so the errors describe players who kept playing; keeps_500_minutes covers the rest."
         ),
     }
     return payload, aging_curve(history, prior)
