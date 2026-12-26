@@ -19,11 +19,11 @@ def _slug(name: str) -> str:
 
 
 def team_link(code: str, note: str = "") -> str:
-    return f'<a href="/team/city-{NICKNAMES[code]}/"><img src="x.png">City {NICKNAMES[code].title()}</a><span>{note}</span>'
+    return f'<div><img src="/logos/1.svg"><span>City {NICKNAMES[code].title()}</span></div><span>{note}</span>'
 
 
 def player_link(name: str, note: str = "") -> str:
-    return f'<a href="/player/{_slug(name)}/">{escape(name)}<span>{note}</span></a>'
+    return f'<a href="/player/{_slug(name)}/">{escape(name)}</a><span>{note}</span>'
 
 
 def _short(day: str) -> str:
@@ -69,7 +69,7 @@ class FakeSite:
             if r["kind"] == "recently_traded":
                 other = f"Can't be combined with other players in a trade until {_short(r['ends'])}"
             start = _short(r["ends"]) if r["kind"] == "signed" else "—"
-            rows.append([player_link(r["player"]), team_link(r["team"]), "G", start, "9", other])
+            rows.append([player_link(r["player"], "Celtics, C"), team_link(r["team"]), "G", start, "9", other])
         return rows
 
     def _team_page(self, code: str) -> str:
@@ -82,7 +82,7 @@ class FakeSite:
         rows = [["Salary Cap", f"${CAP * 1e6:,.0f}"], ["Active Salary", f"${active * 1e6:,.0f}"], ["Dead Money", "—"]]
         return (
             f"<h2>Active Roster<span>{self.caps[code]['standard_players']}/15 + 3/3</span></h2>"
-            + _table(["Pos", "Player", "Age", *SEASONS, "Notes"], roster + [["", "Total", "", "$1M", "", "", "", "", ""]])
+            + _table(["Pos", "Player", "Age", *SEASONS, "Notes"], roster)
             + "<h2>Cap Holds</h2>"
             + _table(["Pos", "Player", "Age", *SEASONS, "Notes"], [["G", player_link("David West"), "46", "$2.45M", "", "", "", "", ""]])
             + "<h2>Summary</h2>"
@@ -106,9 +106,9 @@ class FakeSite:
             for r in self.exceptions
         ]
         moves = [
-            [f"{_short(d)} Two-Way", "Two-Way", team_link(t), f"{team_link(t)} signed {player_link(n)} to a two-way deal."]
+            [f"{_short(d)} Two-Way", "Two-Way", team_link(t), f"<span>{team_link(t)}</span>Signed {player_link(n)} to a two-way deal"]
             for t, n, d in self.signings
-        ] + [["12/24/26 Waive", "Waive", team_link("CHI"), "City Bulls waived Drew Peterson."]]
+        ] + [["12/24/26 Waive", "Waive", team_link("CHI"), "Waived Drew Peterson"]]
         out = {
             pg.HARD_CAP: _table(
                 ["Team", "Room", "Hard Cap", "Hard Cap Line", "Apron Salary", "Room Under Hard Cap", "Position"], hard
@@ -119,8 +119,9 @@ class FakeSite:
             pg.TRANSACTIONS: _table(["Date", "Type", "Team", "Transaction"], moves),
             **{f"{pg.SITE}team/city-{NICKNAMES[c]}/": self._team_page(c) for c in self.caps},
         }
+        menu = "".join(f'<a href="/team/city-{n}/">City</a>' for n in NICKNAMES.values())
         return {
-            url: f"<html><body><h1>Tracker</h1><p>Updated {self.updated} · 2026-27 season</p>{body}</body></html>"
+            url: f"<html><body><h1>Tracker</h1><p>Updated {self.updated} · 2026-27 season</p>{menu}{body}</body></html>"
             for url, body in out.items()
         }
 

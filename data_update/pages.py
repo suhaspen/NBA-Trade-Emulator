@@ -58,6 +58,7 @@ class Amount:
 class Cell:
     text: str
     links: list[str] = field(default_factory=list)
+    images: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -72,6 +73,7 @@ class RosterSpot:
     name: str
     salary: Amount | None  # None for a two-way contract
     seasons: int  # seasons with a salary, this one included
+    player_id: str = ""  # NBA.com id, from the address of his photo
 
 
 @dataclass
@@ -138,7 +140,7 @@ def read_tables(page: str) -> list[Table]:
         columns = [_text(c).strip("↕▲▼↑↓ ") for c in head]
         rows = []
         for tr in node.xpath("./tbody/tr") or node.xpath(".//tr")[1:]:
-            cells = [Cell(_text(td), td.xpath(".//a/@href")) for td in tr.xpath("./td|./th")]
+            cells = [Cell(_text(td), td.xpath(".//a/@href"), td.xpath(".//img/@src")) for td in tr.xpath("./td|./th")]
             if len(cells) == len(columns):
                 rows.append(dict(zip(columns, cells)))
         caption = node.xpath("./caption")
@@ -221,7 +223,7 @@ def read_restrictions(page: str) -> list[tuple[str, str, date | None, str]]:
 def read_two_way_signings(page: str) -> list[tuple[str, str, date]]:
     out = []
     for r in _table(page, TRANSACTIONS, "Date", "Type", "Team", "Transaction").rows:
-        if r["Type"].text == "Two-Way" and (m := re.search(r" signed (.+?) to a two-way", r["Transaction"].text)):
+        if r["Type"].text == "Two-Way" and (m := re.search(r"(?i)\bsigned (.+?) to a two-way", r["Transaction"].text)):
             out.append((team_code(r["Team"]), m[1], day(r["Date"].text)))
     return out
 
@@ -243,7 +245,8 @@ def read_team(page: str, url: str, season_id: str) -> TeamPage:
             raise PageError(f"{url}: no salary for {name}.")
         # "UFA / $16.8M" is what he could cost as a free agent, not a season under contract.
         paid = sum(row[s].text.startswith("$") for s in seasons)
-        players.append(RosterSpot(name, salary, paid))
+        photo = next((m[1] for i in row["Player"].images if (m := re.search(r"/(\d+)\.png$", i))), "")
+        players.append(RosterSpot(name, salary, paid, photo))
     summary = _table(page, url, "CAP", season_id)
     lines = {r["CAP"].text.lower(): amount(r[season_id].text) for r in summary.rows if "$" in r[season_id].text}
     if not {"salary cap", "active salary"} <= set(lines):
@@ -299,12 +302,9 @@ def read_league(pages: Pages, season_id: str) -> League:
     html = {url: pages.get(url) for url in LEAGUE_PAGES}
     dates = [updated_on(html[url], url) for url in LEAGUE_PAGES]
     apron, hard_cap = read_hard_cap(html[HARD_CAP])
-    addresses = {}
-    for row in _table(html[HARD_CAP], HARD_CAP, "Team", "Apron Salary").rows:
-        link = next((x for x in row["Team"].links if "/team/" in x), None)
-        if link is None:
-            raise PageError(f"{HARD_CAP}: no team page link for {row['Team'].text!r}.")
-        addresses[team_code(row["Team"])] = urljoin(SITE, link)
+    # The menu links to every team's page.
+    links = lxml_html.fromstring(html[HARD_CAP]).xpath("//a[starts-with(@href, '/team/')]/@href")
+    addresses = {team_code(Cell("", [x])): urljoin(SITE, x) for x in links}
     mid_level = read_mid_level(html[MID_LEVEL])
     for name, found in (("hard cap", apron), ("mid-level", mid_level), ("team page", addresses)):
         if set(found) != set(TEAMS.values()):

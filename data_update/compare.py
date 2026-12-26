@@ -133,6 +133,7 @@ class Comparison:
 
     def rosters(self) -> None:
         out, spots = self.out, [(t, s) for t, page in self.league.teams.items() for s in page.players]
+        by_id = {s.player_id: (t, s) for t, s in spots if s.player_id}
         by_name: dict[str, list[tuple[str, RosterSpot]]] = {}
         for team, spot in spots:
             by_name.setdefault(person(spot.name)[0], []).append((team, spot))
@@ -141,7 +142,10 @@ class Comparison:
         for file in ("players.csv", "absent_players.csv"):
             for row in out.rows[file]:
                 name, code = row["player_name"], row["team"]
-                hits = [h for h in by_name.get(person(name)[0], []) if same_person(h[1].name, name)]
+                if row["player_id"] in by_id:
+                    hits = [by_id[row["player_id"]]]
+                else:
+                    hits = [h for h in by_name.get(person(name)[0], []) if same_person(h[1].name, name)]
                 if len(hits) > 1:
                     hits = [h for h in hits if h[0] == normalize_team(code)]
                     if len(hits) != 1:
