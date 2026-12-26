@@ -1,4 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { apronShort, type Apron, type ApronScale } from "./apron";
+import { MiniLadder } from "./ApronLadder";
 import { animate } from "./motion";
 import { millions } from "./results";
 import type { Face } from "./dealState";
@@ -11,7 +13,15 @@ export type DealTeam = {
   /** Names of what it gets. */
   gets: string[];
   /** From the last check, in $M of known salary; absent until there is one for this deal. */
-  salary?: { in: number; inUnknown: boolean; out: number; outUnknown: boolean; muted: boolean };
+  salary?: {
+    in: number;
+    inUnknown: boolean;
+    out: number;
+    outUnknown: boolean;
+    muted: boolean;
+    /** Absent for a season whose aprons are not published. */
+    apron?: Apron & { scale: ApronScale };
+  };
 };
 
 /** How many names fit in a team's block before the rest are counted. */
@@ -142,7 +152,31 @@ function TeamBlock({ team: t, count }: { team: DealTeam; count: number }) {
           {more > 0 && <li>and {more} more</li>}
         </ul>
       </div>
-      <Salary team={t} />
+      <Money team={t} height={compact ? 3.5 : 4.25} compact={compact} right={count <= 2} />
+    </div>
+  );
+}
+
+/** The salary each way and where that leaves the team against the aprons. */
+function Money({ team, height, compact = false, right = false }: { team: DealTeam; height: number; compact?: boolean; right?: boolean }) {
+  const s = team.salary;
+  if (!s) return null;
+  const words = s.apron && apronShort(s.apron);
+  return (
+    <div className={`flex items-end justify-between gap-x-4 ${right ? "shrink-0 text-right" : ""}`}>
+      <div>
+        <Salary team={team} />
+        {words && (
+          <p className={compact ? "sr-only" : `text-base font-semibold tabular-nums ${s.muted ? "opacity-70" : ""}`}>
+            <FadeOnChange value={words}>{words}</FadeOnChange>
+          </p>
+        )}
+      </div>
+      {s.apron && (
+        <div className={`${s.muted ? "opacity-70" : ""} ${compact ? "-mt-8" : ""}`}>
+          <MiniLadder apron={s.apron} scale={s.apron.scale} height={height} />
+        </div>
+      )}
     </div>
   );
 }
@@ -150,22 +184,34 @@ function TeamBlock({ team: t, count }: { team: DealTeam; count: number }) {
 /** On a phone: the first name with two teams, and a count with more. A sent name lands here too. */
 function SmallBlock({ team: t, count }: { team: DealTeam; count: number }) {
   const more = t.gets.length - 1;
+  const apron = t.salary?.apron;
   return (
-    <span className={`min-w-0 flex-1 py-1.5 ${count > 4 ? "px-1 text-center" : "px-4"}`} style={{ backgroundColor: t.color }}>
-      <span className="block truncate text-sm font-semibold">
-        {t.label}
-        <span className={count > 4 ? "sr-only" : ""}> gets</span>
+    <span
+      className={`flex min-w-0 flex-1 items-center justify-between gap-2 py-1.5 ${count > 4 ? "px-1 text-center" : "px-4"}`}
+      style={{ backgroundColor: t.color }}
+    >
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-semibold">
+          {t.label}
+          <span className={count > 2 ? "sr-only" : ""}> gets</span>
+        </span>
+        <span data-deal-gets={t.label} className="flex gap-1.5 font-display text-xl font-extrabold leading-none max-[20rem]:text-base">
+          {count === 2 ? (
+            <>
+              <span className="truncate">{t.gets[0] ?? "Nothing yet"}</span>
+              {more > 0 && <span className="shrink-0">+{more}</span>}
+            </>
+          ) : (
+            <span className={count > 4 ? "w-full" : ""}>{t.gets.length}</span>
+          )}
+        </span>
       </span>
-      <span data-deal-gets={t.label} className="flex gap-1.5 font-display text-xl font-extrabold leading-none max-[20rem]:text-base">
-        {count === 2 ? (
-          <>
-            <span className="truncate">{t.gets[0] ?? "Nothing yet"}</span>
-            {more > 0 && <span className="shrink-0">+{more}</span>}
-          </>
-        ) : (
-          <span className={count > 4 ? "w-full" : ""}>{t.gets.length}</span>
-        )}
-      </span>
+      {/* With more teams there is no room for it, but the open deal has it. */}
+      {apron && count <= 3 && (
+        <span className={t.salary!.muted ? "opacity-70" : ""}>
+          <MiniLadder apron={apron} scale={apron.scale} height={2.25} />
+        </span>
+      )}
     </span>
   );
 }
@@ -248,7 +294,7 @@ function DealSheet({
               ))}
             </ul>
             <div className="mt-2">
-              <Salary team={t} />
+              <Money team={t} height={5} />
             </div>
           </section>
         ))}
