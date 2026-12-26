@@ -6,6 +6,7 @@ import type { AnalysisResult, BalanceSuggestion, TeamCap } from "./api";
 import App from "./App";
 import { readShareHash, type SharedTrade, type TradeRequest } from "./share";
 import { CHECK_DELAY, SLOW_DELAY } from "./useTradeCheck";
+import { versions, type Version } from "./versions";
 
 // OKC sends Caruso to DEN for Murray. OKC starts $8.6M over the first apron, so it may take back only
 // what it sends. Without that figure the API assumes OKC is below the apron and allows it $9.1M more.
@@ -36,6 +37,7 @@ let respond: (request: TradeRequest) => Response | Promise<Response>;
 let ignoreSignal: boolean;
 /** The suggestions in every answer. */
 let ideas: BalanceSuggestion[];
+const onOpenVersion = vi.fn<(version: Version) => void>();
 
 const answer = (request: TradeRequest) => Response.json(analysis(request));
 
@@ -152,6 +154,9 @@ beforeEach(async () => {
   respond = answer;
   ignoreSignal = false;
   ideas = [];
+  onOpenVersion.mockClear();
+  window.localStorage.clear();
+  await versions.load();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("fetch", fakeFetch);
   // jsdom's Blob cannot be streamed, which packing the trade into the address needs. Use Node's.
@@ -248,7 +253,7 @@ async function wait(ms: number, step = 10) {
 
 async function open(shared: SharedTrade | null = null) {
   root = createRoot(page);
-  await act(async () => root.render(<App shared={shared} linkError="" />));
+  await act(async () => root.render(<App shared={shared} linkError="" onOpenVersion={onOpenVersion} />));
   await until(() => !text().includes("Loading roster") && !text().includes("Loading teams"));
 }
 
@@ -780,4 +785,155 @@ test("a suggestion taken out by hand does not offer Undo again when its player i
   expect(undoButton()).toBeNull();
   await choosePlayer("OKC", JOE);
   expect(undoButton()).toBeNull();
+});
+
+const saved = () => page.querySelector('[aria-labelledby="saved-versions"]')!.textContent!;
+const inStorage = () => JSON.parse(window.localStorage.getItem("trade-versions") ?? "[]") as Version[];
+
+/** Presses a save button. Packing the trade takes a few turns, saved or not. */
+async function save(name = "Save this version") {
+  await click(name);
+  for (let i = 0; i < 10; i++) await tick();
+}
+
+async function openWithSavedTrade() {
+  await openWithTrade();
+  await checked();
+  await save();
+  expect(saved()).toContain("Saved Version 1.");
+}
+
+/** Starts the app on a version, as main.tsx does. */
+async function openVersion(version: Version) {
+  await act(async () => root.unmount());
+  window.history.replaceState({ version: "Version 1" }, "", version.link);
+  checks = [];
+  await open(version);
+  await wait(CHECK_DELAY);
+  await until(() => said() !== "");
+}
+
+test("a trade cannot be saved before its own answer is in", async () => {
+  const release = holdAnswers();
+  await openWithTrade();
+  await wait(CHECK_DELAY);
+  await save();
+  expect(saved()).toContain("Still checking. Save it once the answer is in.");
+  expect(inStorage()).toEqual([]);
+  await release[0]!();
+
+  // The answer on the page is now for the trade before this edit.
+  await type(field<HTMLInputElement>("Trade date"), "2027-01-05");
+  await save();
+  await wait(CHECK_DELAY);
+  await save();
+  expect(results()).toContain(RIGHT);
+  expect(inStorage()).toEqual([]);
+  expect(versions.get().versions).toEqual([]);
+
+  await release[1]!();
+  await save();
+  expect(inStorage()).toHaveLength(1);
+  expect(versions.get().versions[0]!.trade.trade_date).toBe("2027-01-05");
+});
+
+test.each(["the first check", "a check after an edit"])("a trade cannot be saved when %s failed", async (which) => {
+  if (which === "the first check") respond = () => new Response("", { status: 500 });
+  await openWithTrade();
+  if (which !== "the first check") {
+    await checked();
+    respond = () => new Response("", { status: 500 });
+    await type(field<HTMLInputElement>("Trade date"), "2027-01-05");
+  }
+  await wait(CHECK_DELAY);
+  await until(() => bar().includes(FAILED));
+
+  expect(button("Save this version").getAttribute("aria-disabled")).toBe("true");
+  await save();
+  expect(saved()).toContain("The trade in the form has no answer yet, so it can't be saved.");
+  expect(inStorage()).toEqual([]);
+  expect(versions.get().versions).toEqual([]);
+});
+
+test("a saved answer stays labelled as saved while the form moves on", async () => {
+  await openWithSavedTrade();
+  expect(saved()).toContain("In the form now. Same answer today.");
+  expect(button("Saved as Version 1").getAttribute("aria-disabled")).toBe("true");
+
+  await type(field<HTMLInputElement>("Trade date"), "2027-01-05");
+  const expectSavedAnswer = () => {
+    expect(saved()).not.toContain("In the form now");
+    expect(saved()).toContain("Verdict when saved");
+    expect(saved()).toContain(RIGHT);
+  };
+  expectSavedAnswer();
+  await checked();
+  expectSavedAnswer();
+
+  await save();
+  expect(inStorage().map((v) => v.number)).toEqual([1, 2]);
+  expect(versions.get().versions.map((v) => v.trade.trade_date)).toEqual(["2026-12-26", "2027-01-05"]);
+});
+
+test("opening a version restores its trade and checks it again", async () => {
+  await openWithSavedTrade();
+  await choosePlayer("DEN", MURRAY, false);
+  await click("Open Version 1");
+  const version = versions.get().versions[0]!;
+  expect(onOpenVersion.mock.calls).toEqual([[version]]);
+
+  await openVersion(version);
+  expect(text()).toContain(`This is Version 1, saved on ${version.seen.on}.`);
+  expect(text()).toContain("The answer is the same with the data loaded now.");
+  expect(text()).not.toContain("This trade came from a link");
+  expect(hasButton("Undo: Alex Caruso")).toBe(true);
+  expect(hasButton("Undo: Jamal Murray")).toBe(true);
+  expect(field<HTMLInputElement>("Trade date").value).toBe("2026-12-26");
+  expect(checks.at(-1)!.request).toMatchObject({
+    trade_date: "2026-12-26",
+    team_a: { players: [{ player_id: CARUSO }] },
+    team_b: { players: [{ player_id: MURRAY }] },
+  });
+  expect(saved()).toContain("In the form now. Same answer today.");
+  expect(window.location.hash).toBe(version.link);
+  expect(window.history.state).toEqual({ version: "Version 1" });
+});
+
+test("a version whose answer has changed says so and keeps the saved one", async () => {
+  await openWithSavedTrade();
+  const version = versions.get().versions[0]!;
+  respond = (request) => {
+    const now = analysis(request);
+    Object.assign(now.salary, { trade_legal: true, team_a_ok: true });
+    now.trade_rules.status = "allowed";
+    return Response.json(now);
+  };
+
+  await openVersion(version);
+  const ALLOWED = "Allowed under the rules checked";
+  expect(text()).toContain("Answer when saved: Not allowed.");
+  expect(text()).toContain(`The answer is now: ${ALLOWED}.`);
+  expect(text()).not.toContain("or the link was edited");
+  expect(saved()).toContain(`Today's answer: ${ALLOWED}`);
+  expect(saved()).toContain(RIGHT);
+  expect(inStorage()[0]!.answer.status).toBe("not_allowed");
+
+  await save("Update Version 1");
+  expect(inStorage()).toMatchObject([{ number: 1, answer: { status: "allowed" } }]);
+  expect(saved()).toContain("In the form now. Same answer today.");
+});
+
+test("a removed version can be brought back", async () => {
+  await openWithSavedTrade();
+  const before = inStorage();
+  await click("Remove Version 1");
+  expect(saved()).toContain("Removed Version 1.");
+  expect(inStorage()).toEqual([]);
+  expect(document.activeElement).toBe(button("Undo"));
+
+  await click("Undo");
+  expect(saved()).toContain("Version 1 is back.");
+  expect(inStorage()).toEqual(before);
+  expect(hasButton("Remove Version 1")).toBe(true);
+  expect(hasButton("Undo")).toBe(false);
 });

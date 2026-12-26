@@ -178,6 +178,13 @@ Below the verdict in each result:
   link was made. It opens only where the app is running, so a `localhost` link works on one computer.
 - **Save as page** writes the read-only page as one HTML file, which opens in any browser.
 
+**Saved versions**, below those buttons, keeps up to four trades in the browser and puts them side by side: the verdict,
+and for each team what it gets, trade value, salary change and apron position. Lines that differ are bold. Each answer
+is the one from the day it was saved, and is labelled so. "Open" fills in the form and checks the trade again, and says
+whether the answer is still the same. The browser's Back button returns to the trade before it. Versions are stored as
+editable links plus their answer, without player statistics (`frontend/src/versions.ts`). If the browser blocks storage,
+they last until the page is closed or reloaded, and the page says so.
+
 The read-only page says when a salary is unknown and which team's apron position was assumed.
 It leaves out player statistics, because NBA.com limits how they may be republished. Anyone can edit
 a link, and the page says so. It shows edited text as plain text, and links only to the sites listed in `CITED`.
