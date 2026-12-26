@@ -40,17 +40,22 @@ const COLUMNS: Record<number, string> = {
 /** The deal and its verdict, always in view along the bottom. The whole deal opens in a sheet. */
 export function DealBar({
   face,
+  pending,
   teams,
   onReasons,
   onRetry,
 }: {
   face: Face;
+  /** An answer is on its way. */
+  pending: boolean;
   teams: DealTeam[];
   onReasons: () => void;
   onRetry: () => void;
 }) {
   const bar = useRef<HTMLElement>(null);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<{ pointer: boolean } | null>(null);
+  /** A keyboard click has no pointer behind it, and what it opens shows at once. */
+  const openDeal = (e: { detail: number }) => setOpen({ pointer: e.detail > 0 });
 
   // The page needs to know how much the bar covers. index.css and App.tsx use it.
   useLayoutEffect(() => {
@@ -65,16 +70,6 @@ export function DealBar({
     };
   }, []);
 
-  const retry = face.canRetry && (
-    <button
-      type="button"
-      onClick={onRetry}
-      className="my-1.5 min-h-11 shrink-0 self-center rounded-md bg-white px-4 text-base font-semibold text-idlefill focus-visible:outline-white"
-    >
-      Check again
-    </button>
-  );
-
   return (
     <section
       ref={bar}
@@ -82,17 +77,30 @@ export function DealBar({
       className="fixed inset-x-0 bottom-0 z-20 bg-canvas pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_rgb(0_0_0/0.22)]"
     >
       <VerdictLine face={face} onReasons={onReasons}>
-        {retry}
+        <Retry
+          face={face}
+          pending={pending}
+          onRetry={onRetry}
+          className="my-1.5 min-h-11 shrink-0 self-center rounded-md bg-white px-4 text-base font-semibold text-idlefill focus-visible:outline-white aria-disabled:opacity-70"
+        />
         <button
           type="button"
-          onClick={() => setOpen(true)}
+          aria-label="Open the deal"
+          onClick={openDeal}
+          className="hidden w-11 shrink-0 items-center justify-center focus-visible:-outline-offset-4 focus-visible:outline-current short:max-lg:flex"
+        >
+          <Chevron />
+        </button>
+        <button
+          type="button"
+          onClick={openDeal}
           className="shrink-0 text-base font-semibold underline underline-offset-4 focus-visible:-outline-offset-4 focus-visible:outline-current max-lg:hidden"
         >
           Open the deal
         </button>
       </VerdictLine>
 
-      <div className={`grid text-white max-lg:hidden [@media(max-height:30rem)]:hidden ${COLUMNS[teams.length]}`}>
+      <div className={`grid text-white max-lg:hidden short:hidden ${COLUMNS[teams.length]}`}>
         {teams.map((t) => (
           <TeamBlock key={t.label} team={t} count={teams.length} />
         ))}
@@ -100,30 +108,67 @@ export function DealBar({
 
       <button
         type="button"
-        onClick={() => setOpen(true)}
-        className="flex min-h-12 w-full items-stretch text-left text-white focus-visible:-outline-offset-4 lg:hidden"
+        onClick={openDeal}
+        className="flex min-h-12 w-full items-stretch text-left text-white focus-visible:-outline-offset-4 focus-visible:outline-white short:hidden lg:hidden"
       >
         <span className="sr-only">Open the deal. </span>
         {teams.map((t) => (
           <SmallBlock key={t.label} team={t} count={teams.length} />
         ))}
-        <span className="flex w-11 shrink-0 items-center justify-center bg-canvas text-ink" aria-hidden>
-          <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2.5">
-            <path d="M5 15l7-7 7 7" />
-          </svg>
+        <span className="flex w-11 shrink-0 items-center justify-center bg-idlefill">
+          <Chevron />
         </span>
       </button>
 
       {open && (
         <DealSheet
           face={face}
+          pending={pending}
+          pointer={open.pointer}
           teams={teams}
-          onClose={() => setOpen(false)}
+          onClose={() => setOpen(null)}
           onReasons={onReasons}
           onRetry={onRetry}
         />
       )}
     </section>
+  );
+}
+
+const Chevron = () => (
+  <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden>
+    <path d="M5 15l7-7 7 7" />
+  </svg>
+);
+
+/** "Check again" after a failed check. It stays until the answer is in, then leaves its focus to the verdict. */
+function Retry({ face, pending, onRetry, className }: { face: Face; pending: boolean; onRetry: () => void; className: string }) {
+  const button = useRef<HTMLButtonElement>(null);
+  const [asked, setAsked] = useState(false);
+  useLayoutEffect(() => {
+    if (!asked || pending) return;
+    if (!face.canRetry && document.activeElement === button.current) {
+      // Without a verdict to open there is still the deal. A hidden button does not take focus.
+      const near = ["[data-verdict]", "section, dialog"].flatMap((s) => [...button.current!.closest(s)!.querySelectorAll("button")]);
+      near.find((b) => b !== button.current && (b.focus(), document.activeElement === b));
+    }
+    setAsked(false);
+  }, [asked, pending, face.canRetry]);
+  if (!face.canRetry && !asked) return null;
+  return (
+    <button
+      ref={button}
+      type="button"
+      aria-disabled={pending}
+      onClick={() => {
+        if (pending) return;
+        onRetry();
+        setAsked(true);
+      }}
+      className={className}
+    >
+      Check again
+    </button>
   );
 }
 
@@ -167,7 +212,7 @@ function Money({ team, height, compact = false, right = false }: { team: DealTea
       <div>
         <Salary team={team} />
         {words && (
-          <p className={compact ? "sr-only" : `text-base font-semibold tabular-nums ${s.muted ? "opacity-70" : ""}`}>
+          <p className={compact ? "sr-only" : "text-base font-semibold tabular-nums"}>
             <FadeOnChange value={words}>{words}</FadeOnChange>
           </p>
         )}
@@ -222,21 +267,29 @@ function Salary({ team: { salary: s } }: { team: DealTeam }) {
     unknown ? (known > 0 ? `${millions(known)} plus unknown` : "unknown") : millions(known);
   const [getting, sending] = [amount(s.in, s.inUnknown), amount(s.out, s.outUnknown)];
   return (
-    <p className={`shrink-0 text-base font-semibold tabular-nums ${s.muted ? "opacity-70" : ""}`}>
+    <p className="shrink-0 text-base font-semibold tabular-nums">
       Salary in <FadeOnChange value={getting}>{getting}</FadeOnChange>, out{" "}
       <FadeOnChange value={sending}>{sending}</FadeOnChange>
     </p>
   );
 }
 
+/** How far the sheet fades as it comes and goes: only when reduced motion takes its slide away. */
+const faded = () => (matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 1);
+
 function DealSheet({
   face,
+  pending,
+  pointer,
   teams,
   onClose,
   onReasons,
   onRetry,
 }: {
   face: Face;
+  pending: boolean;
+  /** Opened with a pointer, so it slides in. */
+  pointer: boolean;
   teams: DealTeam[];
   onClose: () => void;
   onReasons: () => void;
@@ -248,14 +301,15 @@ function DealSheet({
   useEffect(() => {
     const el = dialog.current!;
     el.showModal();
-    animate(el, "enter", { from: { transform: "translateY(100%)", opacity: 1 }, to: { opacity: 1 } });
+    if (pointer) animate(el, "enter", { from: { transform: "translateY(100%)", opacity: faded() }, to: { opacity: 1 } });
     return () => el.close();
   }, []);
 
-  const close = () => {
+  const close = (slide: boolean) => {
     if (closing.current) return;
     closing.current = true;
-    const leaving = animate(dialog.current!, "leave", { from: { opacity: 1 }, to: { transform: "translateY(100%)", opacity: 1 } });
+    const leaving =
+      slide && animate(dialog.current!, "leave", { from: { opacity: 1 }, to: { transform: "translateY(100%)", opacity: faded() } });
     const end = () => {
       // Closing it while it is still on the page gives focus back to the button that opened it.
       dialog.current?.close();
@@ -271,17 +325,21 @@ function DealSheet({
       aria-label="The deal"
       onCancel={(e) => {
         e.preventDefault();
-        close();
+        close(false);
       }}
-      className="m-0 mt-auto h-dvh max-h-none w-full max-w-none flex-col bg-canvas p-0 text-ink backdrop:bg-black/50 open:flex lg:h-auto lg:max-h-[85dvh]"
+      className="m-0 mt-auto h-dvh max-h-none w-full max-w-none flex-col bg-canvas p-0 text-ink backdrop:bg-black/50 open:flex lg:h-fit lg:max-h-[85dvh]"
     >
       <div className="flex items-center justify-between px-4 py-2 sm:px-8">
         <h2 className="heading">The deal</h2>
-        <button type="button" onClick={close} className="min-h-11 rounded-md px-3 text-base font-semibold text-accent hover:bg-panel">
+        <button type="button" onClick={(e) => close(e.detail > 0)} className="min-h-11 rounded-md px-3 text-base font-semibold text-accent hover:bg-panel">
           Close
         </button>
       </div>
-      <div className="grid flex-1 auto-rows-fr overflow-y-auto text-white lg:grid-cols-2">
+      <div
+        role="region"
+        aria-label="What each team gets"
+        className="grid flex-1 auto-rows-fr overflow-y-auto text-white focus-visible:-outline-offset-4 focus-visible:outline-white lg:grid-cols-2"
+      >
         {teams.map((t) => (
           <section key={t.label} className="px-4 py-4 sm:px-8" style={{ backgroundColor: t.color }}>
             <h3 className="text-lg font-semibold">{t.label} gets</h3>
@@ -308,11 +366,12 @@ function DealSheet({
           onReasons();
         }}
       >
-        {face.canRetry && (
-          <button type="button" onClick={onRetry} className="min-h-11 shrink-0 font-semibold underline focus-visible:outline-white">
-            Check again
-          </button>
-        )}
+        <Retry
+          face={face}
+          pending={pending}
+          onRetry={onRetry}
+          className="min-h-11 shrink-0 font-semibold underline focus-visible:-outline-offset-2 focus-visible:outline-white aria-disabled:opacity-70"
+        />
       </VerdictLine>
     </dialog>
   );

@@ -10,6 +10,8 @@ export function usePicks(
   drafts: TeamDraft[],
   leagueYear: number,
   change: (id: number, change: (t: TeamDraft) => Partial<TeamDraft>) => void,
+  /** Told the names of picks that were taken out of the trade. */
+  onDropped: (names: string[]) => void,
 ): { sheets: Record<string, PickSheet>; reload: (team: string) => void } {
   /** By season and team, so that an answer for another season is never shown for this one. */
   const [loaded, setLoaded] = useState<Record<string, PickSheet>>({});
@@ -34,14 +36,19 @@ export function usePicks(
   useEffect(() => labels.forEach((l) => load(l)), [leagueYear, labels.join()]);
 
   useEffect(() => {
+    const known = Object.values(loaded).flatMap((s) => (s.state === "ready" ? s.picks : []));
+    const dropped: string[] = [];
     for (const d of drafts) {
       const sheet = loaded[keyOf(d.label)];
       if (sheet?.state !== "ready") continue;
       const offered = new Set(sheet.picks.map((p) => p.id));
       if (d.pickIds.some((id) => !offered.has(id))) {
+        const gone = d.pickIds.filter((id) => !offered.has(id));
+        dropped.push(...gone.map((id) => known.find((p) => p.id === id)?.label ?? id.replaceAll("_", " ")));
         change(d.id, (t) => ({ pickIds: t.pickIds.filter((id) => offered.has(id)) }));
       }
     }
+    if (dropped.length > 0) onDropped(dropped);
   }, [loaded, drafts, leagueYear]);
 
   return { sheets: Object.fromEntries(labels.map((l) => [l, loaded[keyOf(l)] ?? LOADING])), reload: (team) => load(team, true) };

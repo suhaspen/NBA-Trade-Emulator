@@ -40,6 +40,15 @@ type Stored = Pick<Version, "number" | "link" | "answer">;
 
 export const versionName = (v: Pick<Version, "number">) => `Version ${v.number}`;
 
+/** What a team's players are paid this season, in minus out. The matching totals average a new rookie extension. */
+function payChange(result: AnalysisResult, team: string): number {
+  const pay = (end: "side" | "to") =>
+    result.profiles
+      .filter((p) => p[end] === team && p.asset_type === "player")
+      .reduce((sum, p) => sum + Number(p.aggregation_salary_mm ?? p.salary_mm ?? 0), 0);
+  return pay("to") - pay("side");
+}
+
 export function answerFrom(request: TradeRequest, result: AnalysisResult): Answer {
   const teams = teamResults(result);
   const nets = netValues(result);
@@ -53,7 +62,7 @@ export function answerFrom(request: TradeRequest, result: AnalysisResult): Answe
       label: t.label,
       gets: t.gets.map((p) => String(p.player_name)),
       net: nets[t.label]!,
-      salaryChange: t.getsUnknown.length + t.sendsUnknown.length > 0 ? null : t.getsMm - t.sendsMm,
+      salaryChange: t.getsUnknown.length + t.sendsUnknown.length > 0 ? null : payChange(result, t.label),
       apron: t.apron,
     })),
   };
@@ -227,8 +236,7 @@ export function compare(answers: Answer[]): Array<{ team: string; rows: Row[] }>
 /** Whether these texts are not all the same. */
 export const differ = (cells: string[]) => new Set(cells).size > 1;
 
-/** Without the sign that rounding leaves on a zero. */
-const valueCell = (net: number) => (Math.abs(net) < 0.05 ? "0.0" : signed(net).replace("-", "−"));
+const valueCell = (net: number) => signed(net).replace("-", "−");
 
 function apronCell(a: Apron): string {
   const cap = a.hardCap ? `. ${a.newHardCap ? "New hard cap" : "Hard cap"} at the ${a.hardCap} apron` : "";

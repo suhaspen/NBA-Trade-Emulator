@@ -4,7 +4,7 @@ import os
 import re
 import unicodedata
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
 from string import ascii_lowercase
@@ -507,7 +507,7 @@ def _salary_suggestion(
             "title": f"{label} would go over its hard cap",
             "detail": (
                 f"{label} adds ${added:.1f}M in this trade but has only ${room:.1f}M of room under its hard cap. "
-                f"Send ~${added - room:.1f}M more or take back that much less."
+                f"Send {_advice(added - room)} more or take back that much less."
             ),
         }
     if check.aggregation_blocked:
@@ -532,8 +532,8 @@ def _salary_suggestion(
     more_out = min_outgoing_mm(incoming_mm, bracket, league_year) - outgoing_mm
     detail = (
         f"{label} sends ${outgoing_mm:.1f}M, so it can take back at most ${check.max_incoming_mm:.1f}M, "
-        f"but ${incoming_mm:.1f}M is coming in (~${over:.1f}M over). "
-        f"Take back ~${over:.1f}M less or send ~${more_out:.1f}M more. "
+        f"but ${incoming_mm:.1f}M is coming in ({_about(over)} over). "
+        f"Take back {_advice(over)} less or send {_advice(more_out)} more. "
         "Cap room or an exception could also cover it, if entered."
     )
     if not check.band.can_aggregate:
@@ -543,6 +543,16 @@ def _salary_suggestion(
         "title": f"{label} takes back too much salary ({check.band.short_label})",
         "detail": detail,
     }
+
+
+def _about(amount_mm: float) -> str:
+    """An approximate amount that never rounds a real gap to nothing."""
+    return f"~${amount_mm:.1f}M" if amount_mm >= 0.05 else "less than $0.1M"
+
+
+def _advice(amount_mm: float) -> str:
+    """How much to change, never rounded down to nothing."""
+    return f"~${max(amount_mm, 0.1):.1f}M"
 
 
 def _tier(side: dict[str, Any], added_mm: float, league_year: int) -> tuple[str, str | None, bool]:
@@ -949,6 +959,9 @@ def _check_salaries(sides: list[_Side], league_year: int, day: date) -> bool | N
         if _unknown_salary_names(side.players + side.got_players):
             # The check ran on known salaries only, so it decides nothing.
             side.ok, side.rules, side.apron_after_mm = None, [], None
+            if not side.tier_assumed and not side.tier_chosen:
+                # Nor is the tier known, or what it rules out.
+                side.tier_note, side.check = None, replace(side.check, notes=())
     results = {s.ok for s in sides}
     return False if False in results else None if None in results else True
 
@@ -1037,10 +1050,10 @@ def build_balance_suggestions(
             out.append(
                 {
                     "category": "general",
-                    "title": "Deal is close on this model",
+                    "title": "The trade is close to even",
                     "detail": (
-                        "Fine-tune with real cap sheets (exceptions, apron tiers, BYC, ST restrictions). "
-                        "Use the pick catalog and player search to stress-test small changes."
+                        "Nothing has to change to balance it. Add or take out a player or a pick, and the "
+                        "answer updates."
                     ),
                 }
             )
@@ -1153,7 +1166,7 @@ def build_verdict(sides: list[_Side], trade_legal: bool | None, column: str = "t
     if margin <= EVEN_MARGIN:
         verdict_team = "Roughly even"
         reason = (
-            "Trade values are close — fair territory for both sides."
+            "The trade values are close, so neither team comes out clearly ahead."
             if len(sides) == 2
             else f"Every team gets back within {EVEN_MARGIN:.0f} points of the trade value it sends."
         )
@@ -1161,14 +1174,13 @@ def build_verdict(sides: list[_Side], trade_legal: bool | None, column: str = "t
         verdict_team = best.label
         other = next(s for s in sides if s is not best)
         reason = (
-            f"{other.label}'s package (TV {_value(other.players + other.picks, column):.1f}) exceeds {best.label} "
-            f"({_value(best.players + best.picks, column):.1f}) by {margin:.1f} points — "
-            f"{best.label} adds more talent/value on paper."
+            f"{best.label} gets {_value(other.players + other.picks, column):.1f} in trade value and sends "
+            f"{_value(best.players + best.picks, column):.1f}, so it comes out {margin:.1f} points ahead."
         )
     else:
         verdict_team = best.label
         ranked = sorted(sides, key=lambda s: -net[s.key])
-        nets = ", ".join(f"{s.label} {net[s.key]:+.1f}" for s in ranked)
+        nets = ", ".join(f"{s.label} {round(net[s.key], 1) + 0.0:+.1f}" for s in ranked)
         reason = f"Trade value received minus value sent: {nets}."
 
     bands = " / ".join(s.check.band.short_label for s in sides)
@@ -1428,9 +1440,9 @@ def analyze_trade(
             "trade_value_blend": "talent, adjusted for age and contract (+15% to -25%), with stars counting extra",
             "ml_scores_loaded": ml_scores_loaded,
             "ml_model_note": (
-                "ml_value_score is from an offline model predicting PIE (NBA.com Player Impact Estimate) from "
-                "box/minutes/salary features, pulled toward replacement level for low-minute players; "
-                "see artifacts/ml_metrics.json. Not live inference."
+                "This model predicts a player's share of what happens on the court (NBA.com's Player Impact "
+                "Estimate) from his box score, minutes and salary. Players with few minutes are pulled toward the "
+                "level of a replacement. The scores were worked out in advance."
             ),
             "forecast_note": (
                 "Experimental, and not part of any value or verdict above. Impact in points per 100 possessions, "

@@ -7,7 +7,7 @@ import { assumedTeams } from "./tradeState";
 import { netText, netValues, VERDICTS } from "./verdict";
 
 const BUTTON =
-  "rounded-md border border-line bg-field px-4 py-2.5 text-sm font-medium text-ink2 transition hover:border-muted hover:bg-panel";
+  "min-h-11 rounded-md border border-line bg-field px-4 text-sm font-medium text-ink2 hover:border-muted hover:bg-panel";
 
 /** On this address the app runs on the reader's own computer, so its links open nowhere else. */
 const LOCAL = ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
@@ -15,6 +15,11 @@ const LOCAL = ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostn
 export function SharePanel({ request, result }: { request: TradeRequest | LinkedTrade; result: AnalysisResult }) {
   const [message, setMessage] = useState("");
   const [uncopied, setUncopied] = useState("");
+  // Both are about the trade before.
+  useEffect(() => {
+    setMessage("");
+    setUncopied("");
+  }, [result]);
 
   const appUrl = async () =>
     `${window.location.origin}${window.location.pathname}${await shareHash(request, result)}`;
@@ -77,7 +82,7 @@ export function SharePanel({ request, result }: { request: TradeRequest | Linked
           aria-label="Trade link"
           value={uncopied}
           onFocus={(e) => e.target.select()}
-          className="mt-2 w-full rounded-md border border-line bg-field px-3 py-2 text-xs text-ink"
+          className="mt-2 min-h-11 w-full rounded-md border border-control bg-field px-3 text-sm text-ink"
         />
       )}
     </div>

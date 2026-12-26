@@ -55,7 +55,7 @@ export function VerdictLine({ face, onReasons, children }: { face: Face; onReaso
   }, [face.status, lit]);
 
   return (
-    <div className="relative overflow-hidden bg-idlefill text-white">
+    <div data-verdict className="relative overflow-hidden bg-idlefill text-white">
       <div
         ref={fill}
         aria-hidden

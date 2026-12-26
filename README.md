@@ -181,7 +181,8 @@ Below the verdict in each result:
 **Saved versions**, below those buttons, keeps up to four trades in the browser and puts them side by side: the verdict,
 and for each team what it gets, trade value, salary change and apron position. Lines that differ are bold. Each answer
 is the one from the day it was saved, and is labelled so. "Open" fills in the form and checks the trade again, and says
-whether the answer is still the same. The browser's Back button returns to the trade before it. Versions are stored as
+whether the answer is still the same. The browser's Back button returns to the trade before it, even one that was not
+checked yet. Versions are stored as
 editable links plus their answer, without player statistics (`frontend/src/versions.ts`). If the browser blocks storage,
 they last until the page is closed or reloaded, and the page says so.
 
@@ -340,7 +341,8 @@ with the rest.
 can hold up a trade: a veto, a recent signing or a salary that is not on file. Search ignores accents, and the list
 sorts by salary, trade value or name. "Send to DEN" puts a player in the trade; with three or more teams, "Send" opens
 a menu of them. He keeps his place in the list, marked "Going to DEN" with "Undo". Boxes for consent and for a two-year
-minimum contract appear under him when they apply. "Can't find a player?" takes typed names.
+minimum contract appear under him when they apply. "Can't find a player?" takes typed names. "Draft rights to unsigned
+players" is a list with a checkbox for each player.
 
 **Draft pick timeline.** Under the rosters, each team is a row and each draft a column; on a phone the picks are grouped by
 year. A pick with conditions has a dashed outline and says why. A draft with no first left is outlined, and once a team sends
@@ -359,6 +361,10 @@ the page. A new change cancels any older check. The last verdict turns gray whil
 A check waits until every team's figures have loaded. If they fail to load, or the sheet does not cover a
 team, the check assumes that team stays below the first apron. The verdict then says so, and the result offers to
 load the figures again or to enter them. The trade date and season are under "Trade settings".
+
+**Changing teams.** When a team is replaced, what was going to it goes to its replacement, and a player who agreed to the
+old team has to agree again. When a team is removed, what was going to it leaves the trade, and the page names it. Picks that a new
+season does not offer leave the same way.
 
 #### Players who count differently for each team
 
