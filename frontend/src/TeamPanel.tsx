@@ -37,7 +37,7 @@ export function emptyTeam(id: number, label: string): TeamDraft {
   };
 }
 
-const pickKey = (id: string) => `pick:${id}`;
+export const pickKey = (id: string) => `pick:${id}`;
 
 /** The team an asset goes to: the one chosen, or the first other team until one is. */
 function destination(t: TeamDraft, key: string, others: string[]): string {
@@ -126,7 +126,14 @@ export function TeamPanel({
         setRoster(players);
         setRosterLoading(false);
         const ids = new Set(players.map((p) => p.player_id));
-        onChange((t) => ({ rosterIds: t.rosterIds.filter((id) => ids.has(id)) }));
+        // A shared trade can hold a player who has since left the list. Keep him in the trade as a typed line.
+        onChange((t) => {
+          const gone = players.length > 0 ? t.rosterIds.filter((id) => !ids.has(id)) : [];
+          return {
+            rosterIds: t.rosterIds.filter((id) => ids.has(id)),
+            manualText: [t.manualText, ...gone.map((id) => `id:${id}`)].filter(Boolean).join("\n"),
+          };
+        });
       });
     return () => {
       stale = true;
@@ -149,8 +156,9 @@ export function TeamPanel({
     };
   }, [leagueYear, value.label]);
 
-  /** Start from the cap sheet. Changing team or season replaces what was typed. */
+  /** Start from the cap sheet, or from a shared link's figures. Changing team or season replaces what was typed. */
   useEffect(() => {
+    if (value.capTools.fromLink === leagueYear) return;
     let stale = false;
     onChange({ capTools: EMPTY_CAP_TOOLS });
     getTeamCap(value.label, leagueYear)
