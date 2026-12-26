@@ -1,4 +1,5 @@
 import type { CashAndRights, PickOption, RosterPlayer } from "./api";
+import { typedNumber } from "./capTools";
 import { lineKey, parsePlayerLines } from "./playerLines";
 import { destination, pickKey, rightsKey, type TeamDraft } from "./teamDraft";
 
@@ -28,7 +29,7 @@ export function sentAssets(
 /** Cash as typed. Text that is not an amount is left out here; the check reports it. */
 export function sentCash(t: TeamDraft, others: string[]): DealAsset[] {
   return others.flatMap((to) => {
-    const amount = Number((t.cash[to] ?? "").replace(/[$,\s]/g, ""));
+    const amount = typedNumber(t.cash[to] ?? "") ?? 0;
     return amount > 0 ? [{ key: `cash:${t.label}:${to}`, name: `$${amount}M in cash`, to }] : [];
   });
 }

@@ -49,9 +49,17 @@ export function fromSheet(row: TeamCap): CapTools {
   };
 }
 
+/** The number in a figure, or null. A comma may only group thousands, so "1,5" is never read as 15. */
+function readNumber(text: string): number | null {
+  const figure = text.replace(/[$\s]/g, "");
+  if (figure.includes(",") && !/^-?[1-9]\d{0,2}(,\d{3})+(\.\d*)?$/.test(figure)) return null;
+  const n = Number(figure.replaceAll(",", ""));
+  return Number.isFinite(n) ? n : null;
+}
+
 export function parseAmount(text: string, what: string, allowNegative = false): number {
-  const n = Number(text.replace(/[$,\s]/g, ""));
-  if (!Number.isFinite(n) || (n < 0 && !allowNegative)) throw new Error(`${what}: enter an amount in $M, such as 14.1.`);
+  const n = readNumber(text);
+  if (n === null || (n < 0 && !allowNegative)) throw new Error(`${what}: enter an amount in $M, such as 14.1.`);
   return n;
 }
 
@@ -86,8 +94,7 @@ export function kindName(kind: string, types: ExceptionType[]): string {
 
 /** The number in a figure as typed, or null when it is blank or not a number yet. */
 export function typedNumber(text: string): number | null {
-  const n = Number(text.replace(/[$,\s]/g, ""));
-  return text.trim() && Number.isFinite(n) ? n : null;
+  return text.trim() ? readNumber(text) : null;
 }
 
 /** Whether two figures as typed mean the same. Blank is not 0. */

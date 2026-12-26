@@ -14,7 +14,11 @@ export function ComparisonChart({ data: { metrics, series }, colors }: { data: C
           </li>
         ))}
       </ul>
-      <div className="mt-4 overflow-x-auto">
+      {/* Only with more than two teams can it be wider than a phone. */}
+      <div
+        className="mt-4 overflow-x-auto focus-visible:-outline-offset-2"
+        {...(series.length > 2 && { role: "region", "aria-label": "Head to head scores", tabIndex: 0 })}
+      >
         <table className="w-full border-collapse tabular-nums" style={{ minWidth: `${14 + 3 * series.length}rem` }}>
           <thead className="text-sm text-muted">
             <tr>

@@ -80,7 +80,11 @@ export function useTradeCheck(
   })();
   const slow = useSlow(progress.kind === "checking" || progress.kind === "waiting");
 
-  return { done: emptied ? null : done, progress, slow, retry: () => setAttempt((n) => n + 1) };
+  const retry = () => {
+    setFailure(null);
+    setAttempt((n) => n + 1);
+  };
+  return { done: emptied ? null : done, progress, slow, retry };
 }
 
 function useSlow(busy: boolean): boolean {

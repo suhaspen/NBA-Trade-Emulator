@@ -21,7 +21,7 @@ const request = (date: string | null = "2027-01-05", okc: Partial<Side> = {}): T
 });
 
 /** OKC sends $20.0M and gets $12.5M, unless `salary` says otherwise. */
-function result({ date = "2027-01-05", other = "DEN", known = true, salary = {} as object } = {}): AnalysisResult {
+function result({ date = "2027-01-05", other = "DEN", known = true, paid = 12.5, salary = {} as object } = {}): AnalysisResult {
   const player = { asset_type: "player", trade_value_score: 71.23, pts: 98.7 };
   return {
     teams: [
@@ -30,7 +30,7 @@ function result({ date = "2027-01-05", other = "DEN", known = true, salary = {} 
     ],
     profiles: [
       { ...player, player_name: "Sent Player", side: "OKC", to: other, salary_mm: 20, salary_known: true },
-      { ...player, player_name: "Got Player", side: other, to: "OKC", salary_mm: known ? 12.5 : null, salary_known: known },
+      { ...player, player_name: "Got Player", side: other, to: "OKC", salary_mm: known ? paid : null, salary_known: known },
     ],
     salary: {
       ...APRONS,
@@ -210,13 +210,18 @@ test("an assumed apron position is called one", () => {
 test("a row differs only when its texts do", () => {
   const base = answerFrom(request(), result());
   // Too small a change to show.
-  const close = answerFrom(request(), result({ salary: { team_a_incoming_mm: 12.51 } }));
+  const close = answerFrom(request(), result({ paid: 12.51 }));
   expect(compare([base, close]).flatMap((g) => g.rows).filter((r) => r.differs)).toEqual([]);
 
-  const more = answerFrom(request(), result({ salary: { team_a_incoming_mm: 14 } }));
+  const more = answerFrom(request(), result({ paid: 14 }));
   expect(cells([base, more], "OKC", "Salary change")).toEqual({ name: "Salary change", cells: ["−$7.5M", "−$6.0M"], differs: true });
   expect(cells([base, more], "OKC", "Gets")).toEqual({ name: "Gets", cells: ["Got Player", "Got Player"], differs: false });
   expect(cells([base, more], "OKC", "Trade value")).toEqual({ name: "Trade value", cells: ["+3.2", "+3.2"], differs: false });
+});
+
+test("salary change is what players are paid, not the average that a new extension is matched at", () => {
+  const extended = answerFrom(request(), result({ salary: { team_a_incoming_mm: 37.3 } }));
+  expect(cells([extended], "OKC", "Salary change").cells).toEqual(["−$7.5M"]);
 });
 
 test("a team that is not in every version says so", () => {

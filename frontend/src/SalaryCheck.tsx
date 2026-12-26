@@ -1,7 +1,7 @@
 import type { SalaryRule } from "./api";
 import { apronText, scaleText, type ApronScale } from "./apron";
 import { ApronLadder } from "./ApronLadder";
-import { millions, salaryTotal, type TeamResult } from "./results";
+import { gapText, millions, salaryTotal, type TeamResult } from "./results";
 
 /** Where the trade leaves each team against the aprons, then its salary answer, with a bar for every rule that has a limit. */
 export function SalaryCheck({
@@ -66,7 +66,7 @@ function Rule({ rule: r, color, scale }: { rule: SalaryRule; color: string; scal
   return (
     <div className="mt-6">
       <p>
-        <a href={r.source} target="_blank" rel="noreferrer" className="font-semibold text-accent underline">
+        <a href={r.source} target="_blank" rel="noreferrer" className="-my-2.5 inline-block py-2.5 font-semibold text-accent underline">
           {r.name}
         </a>
         {r.players.length > 0 && ` for ${r.players.join(", ")}`}
@@ -88,7 +88,7 @@ function Rule({ rule: r, color, scale }: { rule: SalaryRule; color: string; scal
           </div>
           <p className="mt-2.5 font-semibold tabular-nums">
             {millions(r.salary_mm)} against a limit of {millions(limit)}
-            {r.salary_mm > limit && <span className="text-bad">, {millions(r.salary_mm - limit)} over</span>}
+            {r.salary_mm > limit && <span className="text-bad">, {gapText(r.salary_mm - limit)} over</span>}
           </p>
         </>
       )}

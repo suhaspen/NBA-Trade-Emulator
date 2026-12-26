@@ -71,7 +71,7 @@ export function headline(data: AnalysisResult, teams: TeamResult[]): string {
     (c) => c.status === "fail",
   );
   if (over.length !== 1 || otherFailure) return VERDICTS[data.trade_rules.status];
-  return `Not allowed: ${failing[0]!.label} takes back ${millions(over[0]!.salary_mm - over[0]!.limit_mm!)} too much`;
+  return `Not allowed: ${failing[0]!.label} takes back ${gapText(over[0]!.salary_mm - over[0]!.limit_mm!)} too much`;
 }
 
 /** What stops or could stop the trade besides a salary limit: the first reason, and how many more there are. */
@@ -151,6 +151,11 @@ export function forecastAxis(rows: ForecastRow[]): { min: number; max: number } 
 
 export function millions(v: number): string {
   return `${v < 0 ? "−" : ""}$${Math.abs(v).toFixed(1)}M`;
+}
+
+/** How far over a limit, without rounding a real gap to $0.0M. */
+export function gapText(v: number): string {
+  return v < 0.05 ? "less than $0.1M" : millions(v);
 }
 
 /** A salary total that never passes a missing salary off as $0. */
