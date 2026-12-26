@@ -156,7 +156,7 @@ function RuleList({ data }: { data: AnalysisResult }) {
           <li key={i}>
             <p>
               <strong className={CHECK_COLORS[c.status]}>{CHECK_LABELS[c.status]}</strong> for {lowerFirst(team)}:{" "}
-              <a href={c.source} target="_blank" rel="noreferrer" className="font-semibold text-accent underline">
+              <a href={c.source} target="_blank" rel="noreferrer" className="-my-2.5 inline-block py-2.5 font-semibold text-accent underline">
                 {c.rule}
               </a>
             </p>
@@ -165,7 +165,7 @@ function RuleList({ data }: { data: AnalysisResult }) {
         ))}
       </ul>
       <details className="mt-5 text-sm text-muted">
-        <summary className="cursor-pointer font-semibold text-accent">What was checked</summary>
+        <summary className="cursor-pointer py-3 font-semibold text-accent">What was checked</summary>
         <p className="mt-2 max-w-prose">
           That each player is on the team sending him, no-trade clauses and vetoes, recent signings, roster size,
           first-round picks in back-to-back drafts, limits on cash, the trade deadline, that each team sends something
@@ -198,7 +198,7 @@ function ValueNotes({ data }: { data: AnalysisResult }) {
       ) : null}
       {second && (
         <details className="mt-4 text-sm text-muted">
-          <summary className="cursor-pointer font-semibold text-accent">What a second model says</summary>
+          <summary className="cursor-pointer py-3 font-semibold text-accent">What a second model says</summary>
           <p className="mt-2 max-w-prose">
             Its value lean: {String(second.verdict_team)} ({nets}). {String(second.reason)}
           </p>

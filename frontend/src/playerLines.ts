@@ -45,7 +45,8 @@ export function parsePlayerLines(text: string): PlayerLine[] {
     if (!t) continue;
     const idm = t.match(/^id:\s*(\d+)\s*$/i);
     if (idm) {
-      out.push({ query: "", team: null, player_id: parseInt(idm[1]!, 10), match_salary_mm: null });
+      // The same fields as a roster selection, which is how this reads when it comes back from a request.
+      out.push(...playerLinesFromIds([parseInt(idm[1]!, 10)]));
       continue;
     }
     const parts = t.split("|").map((s) => s.trim());

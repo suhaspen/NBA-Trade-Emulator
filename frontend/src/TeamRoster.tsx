@@ -4,11 +4,11 @@ import { lineKey } from "./playerLines";
 import { millions } from "./results";
 import { rosterRows, rosterTags, type RosterRow, type SortBy } from "./rosterRows";
 import { SendButton } from "./SendButton";
-import { destination, type ChangeTeam, type TeamPartProps } from "./teamDraft";
+import { destination, focusTeam, type ChangeTeam, type TeamPartProps } from "./teamDraft";
 import { travelBack, travelToBar } from "./travel";
 
 const FIELD =
-  "min-h-11 rounded-md border border-line bg-field px-3 text-base text-ink outline-none ring-accent/20 focus:border-accent/40 focus:ring-2";
+  "min-h-11 rounded-md border border-control bg-field px-3 text-base text-ink outline-none ring-accent/20 focus:border-accent/40 focus:ring-2";
 
 export type Roster = { state: "loading" | "ready" | "failed"; players: RosterPlayer[]; reload: () => void };
 
@@ -59,7 +59,12 @@ export function TeamRoster({
     return (
       <p className="mt-5 text-base text-wait">
         The {team} roster did not load.{" "}
-        <button type="button" onClick={roster.reload} className="min-h-11 font-semibold text-accent underline">
+        <button type="button" onClick={() => {
+            // This button goes away while the roster loads.
+            focusTeam(team);
+            roster.reload();
+          }}
+          className="min-h-11 font-semibold text-accent underline">
           Load {team} roster
         </button>
       </p>
@@ -82,7 +87,9 @@ export function TeamRoster({
           className={`min-w-40 flex-1 placeholder:text-muted ${FIELD}`}
         />
         <label className="flex items-center gap-2 text-base text-muted">
-          Sort by
+          <span>
+            Sort by<span className="sr-only"> for {team} players</span>
+          </span>
           <select value={sortBy} onChange={(e) => setSortBy(e.target.value as SortBy)} className={FIELD}>
             <option value="salary">Salary</option>
             <option value="value">Trade value</option>
@@ -109,7 +116,7 @@ export function TeamRoster({
   );
 }
 
-const COLUMNS = "wide:grid-cols-[minmax(0,1fr)_2rem_4.75rem_3.75rem_2.75rem_6.75rem] wide:gap-x-3";
+const COLUMNS = "wide:grid-cols-[minmax(0,1fr)_2rem_4.75rem_4.25rem_2.75rem_6.75rem] wide:gap-x-3";
 
 function Row({
   player: p,
@@ -239,7 +246,7 @@ export function ManualPlayers({ value, onChange }: TeamPartProps) {
   return (
     <details className="mt-2" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary className="flex min-h-11 cursor-pointer items-center text-base font-semibold text-accent underline underline-offset-4">
-        Can't find a player?
+        Can't find a player?<span className="sr-only"> {value.label}</span>
       </summary>
       <label className="block text-base">
         Type the players {value.label} sends, one per line
@@ -247,7 +254,7 @@ export function ManualPlayers({ value, onChange }: TeamPartProps) {
           value={value.manualText}
           onChange={(e) => onChange({ manualText: e.target.value })}
           rows={3}
-          className="mt-2 w-full rounded-md border border-line bg-field px-3 py-2 text-base text-ink outline-none ring-accent/20 focus:border-accent/40 focus:ring-2"
+          className="mt-2 w-full rounded-md border border-control bg-field px-3 py-2 text-base text-ink outline-none ring-accent/20 focus:border-accent/40 focus:ring-2"
         />
         <span className="block text-sm text-muted">
           A name, a name and team such as James|LAL, or an NBA.com player number such as id:2544.

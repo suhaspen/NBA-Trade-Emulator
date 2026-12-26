@@ -1,6 +1,6 @@
 import type { ExceptionType, TeamCap } from "./api";
 import { EMPTY_CAP_TOOLS, capToolsBody, parseAmount, type CapTools } from "./capTools";
-import { lineKey, mergeRosterAndManualLines } from "./playerLines";
+import { lineKey, mergeRosterAndManualLines, parsePlayerLines } from "./playerLines";
 import type { CapState } from "./tradeState";
 
 /** Everything the user has entered for one team. */
@@ -69,6 +69,50 @@ export function destination(t: TeamDraft, key: string, others: string[]): string
   const chosen = t.to[key];
   return chosen && others.includes(chosen) ? chosen : others[0]!;
 }
+
+/**
+ * A team's form after another team in the trade is swapped for `next`, or leaves it (null). What was going
+ * there goes to the new team, or out of the trade: it never moves on to a team nobody chose. Consent was
+ * to the old destination, so it goes too.
+ */
+export function afterTeamChange(t: TeamDraft, others: string[], gone: string, next: string | null): TeamDraft {
+  const keys = [
+    ...mergeRosterAndManualLines(t.rosterIds, t.manualText).map(lineKey),
+    ...t.pickIds.map(pickKey),
+    ...t.rightsIds.map(rightsKey),
+  ];
+  const to = Object.fromEntries(keys.map((key) => [key, destination(t, key, others)]));
+  const affected = (key: string) => to[key] === gone;
+  const agreedIds = t.agreedIds.filter((id) => !affected(lineKey({ player_id: id })));
+  const { [gone]: amount, ...cash } = t.cash;
+  if (next !== null) {
+    return {
+      ...t,
+      agreedIds,
+      cash: amount === undefined ? cash : { ...cash, [next]: amount },
+      to: Object.fromEntries(Object.entries(to).map(([key, team]) => [key, team === gone ? next : team])),
+    };
+  }
+  const stays = (id: number) => !affected(lineKey({ player_id: id }));
+  return {
+    ...t,
+    agreedIds,
+    cash,
+    rosterIds: t.rosterIds.filter(stays),
+    minimumIds: t.minimumIds.filter(stays),
+    manualText: t.manualText
+      .split("\n")
+      .filter((line) => !parsePlayerLines(line).some((p) => affected(lineKey(p))))
+      .join("\n"),
+    pickIds: t.pickIds.filter((id) => !affected(pickKey(id))),
+    rightsIds: t.rightsIds.filter((id) => !affected(rightsKey(id))),
+    to: Object.fromEntries(Object.entries(to).filter(([key]) => !affected(key))),
+  };
+}
+
+/** Lets a button that goes away hand its focus to the team's form. */
+export const teamHeadingId = (team: string) => `team-${team}`;
+export const focusTeam = (team: string) => document.getElementById(teamHeadingId(team))?.focus();
 
 /** Request fields for one team. Throws a readable error for an amount that is not a number. */
 export function teamBody(t: TeamDraft, others: string[], types: ExceptionType[]) {

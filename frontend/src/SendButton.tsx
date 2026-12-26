@@ -4,7 +4,7 @@ import { NBA_TEAM_NAMES } from "./teamMeta";
 import { FadeOnChange } from "./VerdictLine";
 
 const BUTTON =
-  "min-h-11 whitespace-nowrap rounded-md px-3 text-base font-semibold text-accent transition-transform duration-[--motion-press] hover:bg-panel active:scale-95 motion-reduce:transform-none";
+  "min-h-11 whitespace-nowrap rounded-md px-3 text-base font-semibold text-accent transition-transform duration-[--motion-press] hover:bg-panel motion-safe:active:scale-95";
 
 /** Least space between the menu and the edge of the screen or the deal bar, in px. */
 const GAP = 8;

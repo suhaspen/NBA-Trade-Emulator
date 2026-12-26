@@ -83,7 +83,7 @@ export function ForecastChart({ rows, note, without, colors }: {
         <p className="mt-1 text-sm text-muted">No forecast for {without.join(", ")}: too few minutes this season and last.</p>
       )}
       <details className="mt-3 text-sm text-muted">
-        <summary className="cursor-pointer font-semibold text-accent">How far to trust this</summary>
+        <summary className="cursor-pointer py-3 font-semibold text-accent">How far to trust this</summary>
         <p className="mt-2 max-w-prose">{note}</p>
       </details>
     </section>

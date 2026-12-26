@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { AnalysisResult, BalanceSuggestion, TeamCap } from "./api";
-import App from "./App";
+import App, { type AddressState, type KeptForm } from "./App";
 import { readShareHash, type SharedTrade, type TradeRequest } from "./share";
 import { CHECK_DELAY, SLOW_DELAY } from "./useTradeCheck";
 import { versions, type Version } from "./versions";
@@ -206,7 +206,7 @@ function deferred<T>() {
 
 const text = () => page.textContent!;
 const bar = () => page.querySelector('[aria-label="The deal"]')!.textContent!;
-const headlineAbove = () => page.querySelector<HTMLElement>("h2[tabindex]:not(#draft-picks)")!;
+const headlineAbove = () => page.querySelector<HTMLElement>("h2[tabindex]:not(#draft-picks):not(#build-a-trade)")!;
 const results = () => headlineAbove().parentElement!.textContent!;
 const said = () => page.querySelector('.sr-only[role="status"]')?.textContent ?? "";
 
@@ -251,9 +251,9 @@ async function wait(ms: number, step = 10) {
   await tick();
 }
 
-async function open(shared: SharedTrade | null = null) {
+async function open(shared: SharedTrade | null = null, kept?: KeptForm) {
   root = createRoot(page);
-  await act(async () => root.render(<App shared={shared} linkError="" onOpenVersion={onOpenVersion} />));
+  await act(async () => root.render(<App shared={shared} kept={kept} linkError="" onOpenVersion={onOpenVersion} />));
   await until(() => !text().includes("Loading roster") && !text().includes("Loading teams"));
 }
 
@@ -511,8 +511,9 @@ test.each<[string, string, () => Response | Promise<Response>]>([
 
   respond = answer;
   await click("Check again");
-  expect(hasButton("Check again")).toBe(false);
+  expect(button("Check again").ariaDisabled).toBe("true");
   await checked();
+  expect(hasButton("Check again")).toBe(false);
   expect(checks[1]!.request).toEqual(checks[0]!.request);
   expectRightVerdict();
 });
@@ -936,4 +937,49 @@ test("a removed version can be brought back", async () => {
   expect(inStorage()).toEqual(before);
   expect(hasButton("Remove Version 1")).toBe(true);
   expect(hasButton("Undo")).toBe(false);
+});
+
+test("removing a team takes out what was going to it, says so, and keeps focus", async () => {
+  await openWithTrade();
+  await checked();
+  await click("Add another team");
+  await click("Undo: Alex Caruso");
+  await click("Send: Alex Caruso");
+  await act(async () => [...page.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((b) => b.textContent!.startsWith("BOS"))!.click());
+  await click("Remove BOS");
+  expect(hasButton("Send to DEN: Alex Caruso")).toBe(true);
+  expect(hasButton("Undo: Jamal Murray")).toBe(true);
+  expect(text()).toContain("Alex Caruso was going to BOS, so no longer in the trade.");
+  expect(document.activeElement!.textContent).toBe("Build a trade");
+});
+
+test("opening a version before the form has an answer keeps the form to go back to", async () => {
+  await openWithSavedTrade();
+  await type(field<HTMLInputElement>("Trade date"), "2027-01-07");
+  await click("Open Version 1");
+  const { form } = window.history.state as NonNullable<AddressState>;
+  expect(form).toMatchObject({ tradeDate: "2027-01-07", leagueYear: 2027 });
+
+  await act(async () => root.unmount());
+  await open(null, structuredClone(form));
+  await checked();
+  expect(checks.at(-1)!.request).toMatchObject({
+    trade_date: "2027-01-07",
+    team_a: { players: [{ player_id: CARUSO }], first_apron_room_mm: -8.634 },
+    team_b: { players: [{ player_id: MURRAY }] },
+  });
+  expect(bar()).toContain(RIGHT);
+});
+
+test("focus goes from Check again to the verdict it brings", async () => {
+  respond = () => new Response("", { status: 500 });
+  await openWithTrade();
+  await wait(CHECK_DELAY);
+  respond = answer;
+  button("Check again").focus();
+  await click("Check again");
+  expect(document.activeElement!.textContent).toBe("Check again");
+  await wait(CHECK_DELAY);
+  await until(() => said() === RIGHT);
+  expect(document.activeElement!.textContent).toContain("See why");
 });

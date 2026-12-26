@@ -2,6 +2,7 @@
 
 import pytest
 
+import trade_logic
 from cba_rules import (
     BRACKETS,
     apply_hard_cap,
@@ -192,3 +193,23 @@ def test_exception_amounts():
     for args in (("trade_exception", None), ("trade_exception", -1.0), ("nope", 1.0)):
         with pytest.raises(ValueError):
             make_exception(*args, 2026)
+
+
+@pytest.mark.parametrize(
+    "outgoing, incoming, limit",
+    [
+        ([20.0], [20.25], 20.25),
+        ([12.0, 8.0], [12.1], 12.25),
+        ([10.0, 10.0], [10.0, 10.0], 20.0),
+        ([10.0, 10.0], [20.2], 20.25),
+        ([20.0], [25.0], max_incoming_mm(20.0, "below_first_apron", 2026)),
+    ],
+)
+def test_the_limit_shown_is_the_one_of_the_rule_named(outgoing, incoming, limit):
+    route = check_side(outgoing, incoming, "below_first_apron", 2026).routes[0]
+    assert route.limit_mm == pytest.approx(limit)
+
+
+def test_a_gap_too_small_to_round_is_not_zero():
+    assert trade_logic._about(0.03) == "less than $0.1M"
+    assert trade_logic._about(0.06) == trade_logic._advice(0.03) == "~$0.1M"

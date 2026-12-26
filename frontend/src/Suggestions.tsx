@@ -72,7 +72,7 @@ function Applied({ text, onUndo }: UndoLine) {
   const undo = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     // The button that was pressed goes away with its suggestion, so focus moves to the way back.
-    undo.current!.focus({ preventScroll: true });
+    undo.current!.focus();
     animate(row.current!, "swap", { from: { opacity: 0 }, to: { opacity: 1 } });
   }, []);
   return (

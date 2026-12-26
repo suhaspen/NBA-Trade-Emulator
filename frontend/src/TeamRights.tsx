@@ -33,22 +33,33 @@ export function TeamRights({
   rights,
 }: TeamPartProps & { rights: CashAndRights["draft_rights"] }) {
   if (rights.length === 0) return null;
+  const chosen = value.rightsIds.length;
   return (
-    <label className="mt-5 block text-sm font-medium text-ink2">
-      Draft rights to unsigned players (multi-select)
-      <select
-        multiple
-        size={Math.min(5, Math.max(2, rights.length))}
-        value={value.rightsIds}
-        onChange={(e) => onChange({ rightsIds: Array.from(e.target.selectedOptions).map((o) => o.value) })}
-        className="mt-2 w-full rounded-md border border-line bg-field px-2 py-2 text-sm text-ink2 outline-none ring-accent/15 transition focus:border-accent/35 focus:ring-2"
-      >
+    <details className="mt-5">
+      <summary className="flex min-h-11 cursor-pointer flex-wrap items-center gap-x-2 text-base">
+        <span className="font-semibold text-accent underline underline-offset-4">
+          Draft rights to unsigned players<span className="sr-only"> of {value.label}</span>
+        </span>
+        {chosen > 0 && <span className="text-ink2">{chosen} in the trade</span>}
+      </summary>
+      <ul className="border-b border-line">
         {rights.map((r) => (
-          <option key={r.id} value={r.id}>
-            {r.label}
-          </option>
+          <li key={r.id} className="border-t border-line">
+            <label className="flex min-h-11 cursor-pointer items-center gap-3 px-3 py-1 text-base">
+              <input
+                type="checkbox"
+                className="size-5 shrink-0 accent-[rgb(var(--accent))]"
+                checked={value.rightsIds.includes(r.id)}
+                onChange={(e) => {
+                  const add = e.target.checked;
+                  onChange((t) => ({ rightsIds: [...t.rightsIds.filter((id) => id !== r.id), ...(add ? [r.id] : [])] }));
+                }}
+              />
+              <span>{r.label}</span>
+            </label>
+          </li>
         ))}
-      </select>
-    </label>
+      </ul>
+    </details>
   );
 }
